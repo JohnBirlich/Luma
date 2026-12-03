@@ -1,0 +1,20 @@
+/* The guest site keeps its own scroll container; Luma only reserves the viewport and
+   shows which track the site is playing. */
+.main-pane.web-pane { overflow: clip; }
+.web-pane > .page-body:not([hidden]) { height: 100%; animation: none; }
+.web-pane .home-page-vk { height: 100%; }
+.web-site { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; border: 1px solid var(--accent-border); border-radius: 13px 13px 0 0; background: var(--panel-bg); }
+.web-site-now { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; padding: 7px 9px; border-top: 1px solid var(--accent-border); background: var(--raised-bg); }
+.web-site-cover { width: 38px; height: 38px; flex: none; border-radius: 9px; object-fit: cover; background: var(--stage-bg); }
+.web-site-cover.is-empty { display: grid; place-items: center; color: var(--muted); }
+.web-site-meta { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.web-site-meta strong, .web-site-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-site-meta strong { font: 700 13px/1.2 var(--display); letter-spacing: -.01em; }
+.web-site-meta small { color: var(--muted); font-size: 11px; }
+.web-site-controls { display: flex; align-items: center; gap: 2px; flex: none; }
+.web-site-controls .icon-button { width: 32px; height: 32px; }
+.web-site-toggle { border: 1px solid var(--accent-border); border-radius: 999px; color: var(--accent-light); }
+.web-site-timeline { display: flex; align-items: center; gap: 7px; flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.web-site-track { display: flex; flex: 1; min-width: 0; }
+.web-site-track input { width: 100%; accent-color: var(--accent-light); }
+@container (max-width: 560px) { .web-site-timeline { display: none; } }

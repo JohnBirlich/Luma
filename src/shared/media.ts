@@ -24,6 +24,7 @@ import type { RadioBrowserQuery, RadioBrowserStation } from './radio-browser.js'
 
 import type { CatalogReply } from './catalog-reply.js';
 import type { VkBounds, VkCollection, VkSiteAction, VkSiteState } from './vk-site.js';
+import type { WebBounds, WebSiteAction, WebSiteId, WebSiteState } from './web-site.js';
 
 export const AUDIO_MIMES = {
   mp3: 'audio/mpeg',
@@ -130,6 +131,15 @@ export interface DesktopBridge {
     cover(link: string): Promise<string | undefined>;
     reset(id: number): Promise<boolean>;
     onState(callback: (id: number, state: VkSiteState) => void): () => void;
+  };
+  /** Яндекс Музыка and the Spotify web player as Luma's own guest players. */
+  webSite: {
+    open(id: number, site: WebSiteId, url: string, bounds: WebBounds | null): Promise<boolean>;
+    layout(id: number, bounds: WebBounds | null, foreground: boolean): Promise<boolean>;
+    close(id: number): Promise<boolean>;
+    command(id: number, action: WebSiteAction, fraction?: number): Promise<boolean>;
+    reset(id: number): Promise<boolean>;
+    onState(callback: (id: number, state: WebSiteState) => void): () => void;
   };
   lyrics: {
     lookup(query: LyricsQuery, refresh?: boolean): Promise<Lyrics | null>;

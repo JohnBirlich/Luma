@@ -1112,9 +1112,9 @@ async function smoke() {
         assert.equal(await run(`window.luma.openOnlineLink(${JSON.stringify(url)}).then(() => false, () => true)`), true);
       }
       // «Обновления» moved to Quick access and Radio opens from the sidebar shortcut,
-      // so the strip itself keeps only the music sections.
+      // so the strip keeps the music sections: VK and the two guest web players.
       assert.deepEqual(await run(`[...document.querySelectorAll('.hub-tabs button')].map(button => button.textContent)`),
-        ['Для вас', 'Моя музыка', 'VK Музыка']);
+        ['Для вас', 'Моя музыка', 'VK Музыка', 'Яндекс Музыка', 'Spotify']);
       failSouthernFixture = false;
       await click('.catalog-request');
       await waitFor('Retry only retries the failed source and keeps the other results', () => run(`
@@ -1143,15 +1143,13 @@ async function smoke() {
         return expected.every((title, index) => headings.filter(h => h === title).length === 1 &&
           (index === 0 || headings.indexOf(title) > headings.indexOf(expected[index - 1]))) && !headings.includes('Жанры и настроения');
       })()`));
-      await waitFor('the Spotify and Yandex Music placeholders share the tab row with VK Music', () => run(`(() => {
+      await waitFor('Yandex Music and Spotify are real tabs next to VK Music', () => run(`(() => {
         const tabs = document.querySelector('.home-page .hub-tabs');
-        const items = [...tabs.children];
-        const vk = items.findIndex((item) => item.dataset.homeTab === 'vk');
-        const soon = [...tabs.querySelectorAll('.hub-tab-soon')];
-        return vk >= 0 && soon.length === 2 && items.indexOf(soon[0]) === vk + 1 && items.indexOf(soon[1]) === vk + 2
-          && soon[0].textContent.trim() === 'SpotifyСкоро' && soon[1].textContent.trim() === 'Яндекс МузыкаСкоро'
-          && soon.every((chip) => chip.querySelector('.hub-tab-soon-badge')?.textContent.trim() === 'Скоро' && !chip.querySelector('svg'))
-          && !document.querySelector('.home-page .service-stub, .home-page .hub-service-rail');
+        const ids = [...tabs.children].map((item) => item.dataset.homeTab);
+        const vk = ids.indexOf('vk');
+        return vk >= 0 && ids[vk + 1] === 'yandex' && ids[vk + 2] === 'spotify'
+          && [...tabs.children].filter((item) => item.tagName === 'BUTTON').length === ids.length
+          && !document.querySelector('.home-page .hub-tab-soon, .home-page .service-stub');
       })()`));
       const originalBounds = window.getBounds();
       const originalZoom = window.webContents.getZoomFactor();
