@@ -52,6 +52,8 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
   const t = useText();
   const { track, tint, appearance, playing, favorite, close, karaoke } = props;
   const site = !!props.source;
+  // VK keeps its own short name; the other services are named in full.
+  const returnLabel = props.source === 'vk' ? t('Вернуться к сайту VK') : t('Вернуться к сайту {0}', props.sourceName ?? t('Сервис'));
   const { hero, effect: scene, effectStrength, motion } = appearance;
   const ambient = karaoke || appearance.theme === 'macos';
   const artworkBackdrop = track.backdropUrl ?? track.artworkUrl;
@@ -99,7 +101,7 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
         <button type="button" className="icon-button immersive-collapse" onClick={close} title={t("Свернуть (Esc)")} aria-label={t("Свернуть полноэкранный плеер")}><ChevronDown size={24} /></button>
         <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong>{site ? t(props.sourceName ?? 'VK Музыка') : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>
         <div className="immersive-header-actions">
-          {site ? <button type="button" className="icon-button immersive-vk-return" onClick={props.openVk} aria-label={t('Вернуться к сайту {0}', props.sourceName ?? t('VK'))} title={t('Вернуться к сайту {0}', props.sourceName ?? t('VK'))}><Globe2 size={20} /></button> : <>
+          {site ? <button type="button" className="icon-button immersive-vk-return" onClick={props.openVk} aria-label={returnLabel} title={returnLabel}><Globe2 size={20} /></button> : <>
             <button type="button" className="icon-button immersive-karaoke-toggle" onClick={props.toggleKaraoke} disabled={!karaoke && (props.live || sessionCatalogId(track.id))}
               aria-pressed={karaoke} aria-label={t('Караоке')} title={t(karaoke ? 'Вернуться к обложке' : 'Караоке (L)')}><MicVocal size={20} /></button>
             <button type="button" className="icon-button immersive-queue-toggle" onClick={karaoke ? () => setKaraokeQueue(!karaokeQueue) : props.toggleQueue}
