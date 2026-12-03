@@ -297,13 +297,13 @@ export function SettingsPage(props: SettingsProps) {
                 {appearance.accent && <button className="text-button" type="button" onClick={() => changeAppearance({ ...appearance, accent: null })}>{t("Цвет темы")}</button>}
               </div>
               {accent !== color && <p className="setting-hint">{t("Акцент скорректирован для читаемости.")}</p>}
-              <ToggleRow title={t("Компактная боковая панель")} detail={t(props.effectiveAppearance.theme === "macos" ? "MacOS использует плавающую навигацию." : "Оставить только иконки на широком экране.")} disabled={props.effectiveAppearance.theme === "macos"} enabled={appearance.compactSidebar} change={() => changeAppearance({ ...appearance, compactSidebar: !appearance.compactSidebar })} />
+              <ToggleRow title={t("Компактная боковая панель")} detail={t("Оставить только иконки на широком экране.")} enabled={appearance.compactSidebar} change={() => changeAppearance({ ...appearance, compactSidebar: !appearance.compactSidebar })} />
               <ToggleRow title={t("Анимации")} detail={t("Плавные переходы, живые фоны и индикатор звука.")} enabled={appearance.motion} change={() => changeAppearance({ ...appearance, motion: !appearance.motion })} />
             </SettingCard>
             <SettingCard title={t("Прочее")}>
               <ToggleRow title={t("Отключить анимацию при смене вкладки")} detail={t("Не влияет на живые фоны и эффекты в плеере.")} enabled={!appearance.tabMotion} change={() => changeAppearance({ ...appearance, tabMotion: !appearance.tabMotion })} />
               <ToggleRow title={t("Показывать полные числа")} detail={t("Например, 1234 вместо 1.2к в счётчиках медиатеки и очереди.")} enabled={appearance.fullNumbers} change={() => changeAppearance({ ...appearance, fullNumbers: !appearance.fullNumbers })} />
-              <ToggleRow title={t("Классический стиль докбара")} detail={t(props.effectiveAppearance.theme === "macos" ? "MacOS использует плавающий плеер." : "Строгая панель управления и классические вкладки на узком экране.")} disabled={props.effectiveAppearance.theme === "macos"} enabled={appearance.classicDock} change={() => changeAppearance({ ...appearance, classicDock: !appearance.classicDock })} />
+              <ToggleRow title={t("Классический стиль докбара")} detail={t(props.effectiveAppearance.theme === "macos" ? "MacOS рисует собственный докбар в стиле Музыки." : "Строгая панель управления и классические вкладки на узком экране.")} disabled={props.effectiveAppearance.theme === "macos"} enabled={appearance.classicDock} change={() => changeAppearance({ ...appearance, classicDock: !appearance.classicDock })} />
               <label className="setting-row select-row"><span><strong>{t("Язык интерфейса")}</strong><small>{t("Меню, настройки и кнопки Luma. Теги, тексты песен и названия плейлистов не переводятся.")}</small></span>
                 <select value={props.uiLanguage} onChange={(event) => props.changeLanguage(event.currentTarget.value as UiLanguage)}>
                   {Object.entries(UI_LANGUAGES).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}

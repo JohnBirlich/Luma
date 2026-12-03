@@ -70,6 +70,13 @@ export function useWebSite(onClosed: () => void) {
     return api && session && !session.resetting ? api.command(session.id, action, fraction).catch(() => false) : Promise.resolve(false);
   }, [api]);
 
+  /** The sleep timer and any local track take the sound back from the site. */
+  const pause = useCallback(() => {
+    const session = active.current;
+    if (!session?.state.track?.playing) return;
+    void command('toggle');
+  }, [command]);
+
   const reset = useCallback(() => {
     const session = active.current;
     if (!api || !session) return Promise.resolve(false);
@@ -81,7 +88,7 @@ export function useWebSite(onClosed: () => void) {
     return api.reset(session.id).then(done, done);
   }, [api, store]);
 
-  return { view, open, close, layout, command, reset };
+  return { view, open, close, layout, command, reset, pause };
 }
 
 export type WebSiteController = ReturnType<typeof useWebSite>;

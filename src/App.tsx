@@ -5,7 +5,7 @@ import { VK_ARTWORK_URL } from './data/artwork';
 import type { Text } from './i18n/text';
 import { textFor } from './i18n/text';
 import { CircleAlert, CircleCheck, FileAudio, X } from 'lucide-react';
-import { GlassNavigation, Sidebar, TitleBar } from './components/Chrome';
+import { Sidebar, TitleBar } from './components/Chrome';
 import type { Page } from './components/Chrome';
 import { LibraryPage, NowPlayingCard } from './components/Collection';
 import { CoverEditor } from './components/CoverEditor';
@@ -37,6 +37,7 @@ import { rememberVkListen, vkHistoryDestination, vkHistoryKey } from './shared/v
 import type { VkHistoryActions } from './components/VkHistory';
 import type { VkHistoryEntry } from './shared/vk-history';
 import type { VkCollection, VkSiteAction } from './shared/vk-site';
+import type { WebSiteAction } from './shared/web-site';
 import { VK_MUSIC_URL } from './shared/vk';
 import { localLibrary } from './data/library';
 import { useTrackDetails } from './data/track-details';
@@ -50,7 +51,7 @@ import { useAudio } from './player/useAudio';
 import { usePresentation } from './player/usePresentation';
 import { useVkSite } from './player/useVkSite';
 import { useWebSite } from './player/useWebSite';
-import { rememberWebListen } from './shared/web-site';
+import { rememberWebListen, WEB_SITE_CONFIG } from './shared/web-site';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
@@ -196,6 +197,7 @@ export default function App() {
   const presentationOpen = presentationKind !== null;
   const homeVisible = page === 'player' && !widget && !modalOpen && !presentationOpen;
   const closeWebSite = useCallback(() => { webSite.close(); }, [webSite]);
+  const pauseWebSite = webSite.pause;
   const vkVisible = !!vkSite.view && homeTab === 'vk' && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
     && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
   const webTab = homeTab === 'yandex' || homeTab === 'spotify' ? homeTab : undefined;
@@ -237,11 +239,29 @@ export default function App() {
   }, [listeningToVk, listenedTitle, listenedArtist, listenedLink, listenedArtwork, playback.rememberRecent]);
   const vkTitle = vkTrack?.title || t('VK Музыка'), vkArtist = vkTrack?.artist ?? '';
   const vkCover = vkEngaged ? vkSite.view?.state.cover : undefined;
-  const vkDisplay = useMemo<PlayingTrack>(() => ({ source: 'vk', id: 'vk-now-playing', title: vkTitle, artist: vkArtist,
+  const vkLink = vkTrack?.link;
+  const vkDisplay = useMemo<PlayingTrack>(() => ({ source: 'vk', sourceName: 'VK Музыка', id: 'vk-now-playing', title: vkTitle, artist: vkArtist,
     album: '', artworkUrl: vkCover ?? VK_ARTWORK_URL, fallbackArtworkUrl: VK_ARTWORK_URL,
-    ...(vkCover ? {} : { color: '#8cbfff' }) }), [vkTitle, vkArtist, vkCover]);
-  const displayTrack = vkEngaged ? vkDisplay : current;
-  const canUseLyrics = !!current && !live && !vkEngaged && !sessionCatalogId(current.id);
+    ...(vkCover ? {} : { color: '#8cbfff' }), ...(vkLink ? { link: vkLink } : {}) }), [vkTitle, vkArtist, vkCover, vkLink]);
+  // Яндекс Музыка and Spotify report what their own page is playing; Luma mirrors that
+  // like the VK guest, so the home player drives every service the same way.
+  const webEngaged = !!webTrack?.title;
+  const webSiteName = webGuestSite ? t(WEB_SITE_CONFIG[webGuestSite].label) : t('Сервис');
+  const webCover = webEngaged ? webSite.view?.state.cover : undefined;
+  const webLink = webTrack?.link;
+  const webDisplay = useMemo<PlayingTrack>(() => ({ source: 'web', sourceName: webSiteName, id: 'web-now-playing',
+    title: webTrack?.title || webSiteName, artist: webTrack?.artist ?? '', album: '',
+    artworkUrl: webCover ?? VK_ARTWORK_URL, fallbackArtworkUrl: VK_ARTWORK_URL,
+    ...(webCover ? {} : { color: '#8cbfff' }), ...(webLink ? { link: webLink } : {}) }),
+    [webTrack?.title, webTrack?.artist, webCover, webLink, webSiteName]);
+  const remoteEngaged = vkEngaged || webEngaged;
+  const remoteBusy = vkEngaged ? !!vkSite.view?.resetting : !!webSite.view?.resetting;
+  const remoteControllable = remoteEngaged && !remoteBusy;
+  const remotePlaying = vkEngaged ? vkTrack?.playing === true : webEngaged ? webTrack?.playing === true : undefined;
+  const remotePosition = vkEngaged ? vkTrack?.timeline?.position : webTrack?.position;
+  const remoteDuration = vkEngaged ? vkTrack?.timeline?.duration : webTrack?.duration;
+  const displayTrack = remoteEngaged ? (vkEngaged ? vkDisplay : webDisplay) : current;
+  const canUseLyrics = !!current && !live && !remoteEngaged && !sessionCatalogId(current.id);
   const karaokeOpen = presentationKind === 'karaoke' && canUseLyrics;
   const showPresentation = useCallback(() => showStage('player'), [showStage]);
   const showKaraoke = useCallback(() => { if (canUseLyrics) showStage('karaoke'); }, [showStage, canUseLyrics]);
@@ -250,8 +270,12 @@ export default function App() {
     const stats = { ...data.stats, localListens: data.stats.localListens + 1, since: data.stats.since || new Date().toISOString() };
     return { ...data, recent: recent === data.recent ? data.recent : recent, stats };
   }), []);
-  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, transition, recover, stopVk);
+  // A local track hands the sound back from whichever guest was playing it.
+  const handoffPlayback = useCallback(() => { pauseWebSite(); return stopVk(); }, [pauseWebSite, stopVk]);
+  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, transition, recover, handoffPlayback);
   const { load, isPlaying, position, play, pause, toggle, seek } = player;
+  // The service takes the sound over: the local deck stops instead of playing under it.
+  useEffect(() => { if (webListening && player.playing) pause(); }, [webListening, player.playing, pause]);
   // Listening statistics are local counters: one per started track plus the seconds the deck really played.
   const vkCounted = useRef('');
   useEffect(() => {
@@ -274,7 +298,7 @@ export default function App() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [player.playing, listeningToVk]);
-  const pausePlayback = useCallback(() => { pause(); pauseVk(); }, [pause, pauseVk]);
+  const pausePlayback = useCallback(() => { pause(); pauseVk(); pauseWebSite(); }, [pause, pauseVk, pauseWebSite]);
   const sleepExpired = useCallback(() => setNotice({ message: 'Таймер сна поставил музыку на паузу' }), []);
   const { deadline: sleepDeadline, change: changeSleepTimer, expire: expireSleep } = useSleepTimer(pausePlayback, sleepExpired);
   useLayoutEffect(() => {
@@ -337,12 +361,12 @@ export default function App() {
     return () => desktop.removeEventListener('change', resized);
   }, [widget, presentationOpen]);
   const localTone = usePalette(current);
-  const vkTone = usePalette(vkEngaged ? vkDisplay : null);
-  const sampledTone = vkEngaged ? vkTone : localTone;
+  const remoteTone = usePalette(remoteEngaged ? displayTrack : null);
+  const sampledTone = remoteEngaged ? remoteTone : localTone;
   const tint = appearance.coverColors ? sampledTone : theme['--accent'];
   const transportPlaying = player.playing || !!player.loading;
-  const displayPlaying = vkEngaged ? vkTrack?.playing === true : transportPlaying;
-  const playbackError = vkEngaged ? '' : player.error;
+  const displayPlaying = remoteEngaged ? remotePlaying === true : transportPlaying;
+  const playbackError = remoteEngaged ? '' : player.error;
   const queued = useMemo(() => queue.order.flatMap((id) => byId.get(id) ?? []), [queue.order, byId]);
   const upcoming = useMemo(() => upcomingIds(queue).flatMap((id) => byId.get(id) ?? []), [queue, byId]);
   const visibleNotice = notice && (notice.error || playback.successNotices) ? notice : undefined;
@@ -467,22 +491,35 @@ export default function App() {
     }),
   }), [next, previous, play, pause, seek, live, connected, playback.seekStep]);
   // The audible guest already owns Chromium's system media session. Do not publish a second controller.
-  const delegateMediaSession = vkVisible || vkEngaged;
+  const delegateMediaSession = vkVisible || webVisible || remoteEngaged;
   useMediaSession(delegateMediaSession ? null : current, player.playing, player.elapsed, player.duration,
-    delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, vkEngaged ? vkTitle : undefined);
+    delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, remoteEngaged ? displayTrack?.title : undefined);
 
   const vkAction = useCallback((action: VkSiteAction, ratio?: number) => commandVk(action, ratio).then((ok) => {
     if (!ok && hasVkSession()) setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
     return ok;
   }), [commandVk, hasVkSession]);
-  const seekVk = useCallback((seconds: number, relative = false) => {
-    const timeline = vkTrack?.timeline;
-    if (timeline?.seek) vkAction('seek', clamp((seconds + (relative ? timeline.position : 0)) / timeline.duration, 0, 1));
-  }, [vkTrack?.timeline, vkAction]);
+  const webAction = useCallback((action: WebSiteAction, ratio?: number) => webSite.command(action, ratio).then((ok) => {
+    if (!ok && webSite.view) setNotice({
+      message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
+    return ok;
+  }), [webSite]);
+  // Each service seeks through its own progress bar: VK's player reads a ratio too, and
+  // the guest presses the bar itself, so no address or media stream is ever touched.
+  const seekRemote = useCallback((seconds: number, relative = false) => {
+    if (!remoteControllable) return;
+    if (vkEngaged) {
+      const timeline = vkTrack?.timeline;
+      if (timeline?.seek) vkAction('seek', clamp((seconds + (relative ? timeline.position : 0)) / timeline.duration, 0, 1));
+      return;
+    }
+    const duration = webTrack?.duration ?? 0;
+    if (duration > 0) void webAction('seek', clamp((seconds + (relative ? webTrack?.position ?? 0 : 0)) / duration, 0, 1));
+  }, [remoteControllable, vkEngaged, vkTrack?.timeline, vkAction, webTrack?.duration, webTrack?.position, webAction]);
   const togglePlayback = useCallback(() => {
-    if (!vkEngaged) toggle();
-    else if (vkTrack?.toggle && !vkSite.view?.resetting) vkAction('toggle');
-  }, [toggle, vkEngaged, vkTrack?.toggle, vkSite.view?.resetting, vkAction]);
+    if (!vkEngaged && !webEngaged) toggle();
+    else if (remoteControllable) void (vkEngaged ? vkAction('toggle') : webAction('toggle'));
+  }, [toggle, vkEngaged, webEngaged, remoteControllable, vkAction, webAction]);
 
   const setVolume = useCallback((value: number) => {
     const volume = clamp(value, 0, 1);
@@ -552,6 +589,9 @@ export default function App() {
     setPage('settings');
   }, [page, exitSettings]);
 
+  // While a guest pane is on screen and not playing through Luma, the page keeps its own
+  // keys: a space typed there belongs to the site, not to the hidden local deck.
+  const guestOwnsKeys = (vkVisible || webVisible) && !remoteEngaged;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || modalOpen) return;
@@ -585,27 +625,28 @@ export default function App() {
         event.preventDefault();
         if (!event.repeat) (presentationKind === 'karaoke' ? closePresentation : showKaraoke)();
       } else if (event.code === 'Space' || event.code === 'KeyK') {
-        if (vkVisible && !vkEngaged) return;
+        if (guestOwnsKeys) return;
         event.preventDefault(); if (!event.repeat) togglePlayback();
       }
       else if (event.code === 'ArrowRight' || event.code === 'ArrowLeft') {
-        if (vkVisible && !vkEngaged) return;
+        if (guestOwnsKeys) return;
         event.preventDefault();
         const forward = event.code === 'ArrowRight';
-        if (vkEngaged) seekVk(forward ? playback.seekStep : -playback.seekStep, true);
+        if (remoteEngaged) seekRemote(forward ? playback.seekStep : -playback.seekStep, true);
         else if (live) {
           if (!event.repeat) (forward ? next : previous)();
         } else seek(forward ? playback.seekStep : -playback.seekStep, true);
       } else if (event.code === 'KeyM' && !event.repeat) {
-        if (!vkEngaged && !vkVisible) mute();
-        else if (vkTrack?.canMute) vkAction('mute');
+        if (!remoteEngaged && !vkVisible) mute();
+        else if (vkEngaged && vkTrack?.canMute) vkAction('mute');
       }
       else if (!presentationOpen && event.code === 'KeyQ' && !event.repeat) setQueueOpen((open) => !open);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [choose, mute, seek, seekVk, togglePlayback, next, previous, live, modalOpen, presentationOpen, presentationKind, showPresentation, showKaraoke,
-    closePresentation, canUseLyrics, displayTrack, queueOpen, widget, changeWidget, openSettings, playback.seekStep, vkVisible, vkEngaged, vkTrack?.canMute, vkAction]);
+  }, [choose, mute, seek, seekRemote, togglePlayback, next, previous, live, modalOpen, presentationOpen, presentationKind, showPresentation, showKaraoke,
+    closePresentation, canUseLyrics, displayTrack, queueOpen, widget, changeWidget, openSettings, playback.seekStep, vkVisible, guestOwnsKeys, remoteEngaged,
+    vkEngaged, vkTrack?.canMute, vkAction]);
 
   function addToQueue(id: string) {
     const state = queueRef.current;
@@ -792,12 +833,29 @@ export default function App() {
     if (track.demo || sessionCatalogId(track.id) || track.online?.source === 'broadcast') return;
     const link = track.id.startsWith('ov-') && readOnlineTrack(track)
       ? readMusicLink(`https://openverse.org/audio/${track.id.slice(3)}/`) : undefined;
-    if (!link) { sharePlaylist(track.title, [track]); return; }
-    const copy = window.luma?.musicLinks ? window.luma.musicLinks.copy(link.url) : navigator.clipboard?.writeText(musicLaunchUrl(link));
-    if (!copy) { sharePlaylist(track.title, [track]); return; }
-    void copy.then(() => setNotice({ message: 'Ссылка для Luma скопирована', detail: 'Её можно открыть в установленной Luma или вставить в окно «Открыть музыкальную ссылку».' }),
-      () => sharePlaylist(track.title, [track]));
+    if (link) {
+      const copy = window.luma?.musicLinks ? window.luma.musicLinks.copy(link.url) : navigator.clipboard?.writeText(musicLaunchUrl(link));
+      if (!copy) { sharePlaylist(track.title, [track]); return; }
+      void copy.then(() => setNotice({ message: 'Ссылка для Luma скопирована', detail: 'Её можно открыть в установленной Luma или вставить в окно «Открыть музыкальную ссылку».' }),
+        () => sharePlaylist(track.title, [track]));
+      return;
+    }
+    // A file from this device is shared as itself: a copy is saved where the user asks.
+    const saveCopy = window.luma?.saveTrackCopy;
+    if (!saveCopy) { sharePlaylist(track.title, [track]); return; }
+    void saveCopy(track.id).then((saved) => {
+      if (saved) setNotice({ message: 'Файл сохранён', detail: (t) => t('Копия «{0}» записана туда, куда вы указали.', track.title) });
+    }, () => setNotice({ message: 'Не удалось сохранить файл.', error: true }));
   };
+  // A listen inside VK, Яндекс Музыке or Spotify is shared as the service's own page.
+  const shareSite = useCallback(() => {
+    const link = displayTrack && 'link' in displayTrack ? displayTrack.link : undefined;
+    if (!link) { setNotice({ message: 'У этого трека нет ссылки на страницу сервиса.' }); return; }
+    const copy = navigator.clipboard?.writeText(link);
+    if (!copy) { setNotice({ message: 'Не удалось скопировать ссылку.', error: true }); return; }
+    void copy.then(() => setNotice({ message: 'Ссылка на трек скопирована', detail: link }),
+      () => setNotice({ message: 'Не удалось скопировать ссылку.', error: true }));
+  }, [displayTrack, setNotice]);
   const seedFavorites = (tracks: readonly Track[]) => {
     const ids = new Set(readFavorites(tracks.map(({ id }) => id)));
     if (!ids.size) return;
@@ -869,6 +927,14 @@ export default function App() {
     if (vkSite.view?.state.phase === 'failed') vkSite.retry();
     returnToVk();
   }, [returnToVk, vkSite, vkVisible]);
+  const showWebTab = useCallback(() => {
+    if (!webGuestSite) return;
+    if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
+    setPage('player');
+    setHomeTab(webGuestSite);
+    setHomeQuery('');
+  }, [webGuestSite]);
+  const returnToSite = vkEngaged ? returnToVk : webEngaged ? showWebTab : returnToVk;
   const openRadio = useCallback(() => {
     navigate('player');
     selectHomeTab('radio');
@@ -1063,6 +1129,17 @@ export default function App() {
   }, [vkAction]);
   const toggleVkShuffle = useCallback(() => pressVkMode({ shuffle: !vkShuffle }), [pressVkMode, vkShuffle]);
   const cycleVkRepeat = useCallback(() => pressVkMode({ repeat: vkRepeat === 'off' ? 'all' : vkRepeat === 'all' ? 'one' : 'off' }), [pressVkMode, vkRepeat]);
+  const webControls: PlaybackProps = {
+    source: 'web', hasTrack: true, canToggle: remoteControllable, playing: displayPlaying,
+    elapsed: remotePosition ?? 0, duration: remoteDuration ?? 0, seekable: remoteControllable && (remoteDuration ?? 0) > 0,
+    shuffle: false, canShuffle: false, repeat: 'off' as Repeat, canRepeat: false,
+    // Neither player hands Luma a volume it may set: the site keeps its own loudness,
+    // so the dock shows the transport and the timeline instead of a dead slider.
+    volume: preferences.volume, canVolume: false, canMute: false,
+    hasPrevious: remoteControllable, hasNext: remoteControllable,
+    togglePlay: togglePlayback, previous: () => void webAction('previous'), next: () => void webAction('next'), seek: seekRemote,
+    toggleRepeat: () => {}, toggleShuffle: () => {}, toggleMute: () => {}, setVolume: () => {},
+  };
   const displayControls: PlaybackProps = vkEngaged ? {
     source: 'vk', hasTrack: true, canToggle: vkControllable && vkTrack.toggle, playing: displayPlaying,
     elapsed: vkTrack?.timeline?.position ?? 0, duration: vkTrack?.timeline?.duration ?? 0, seekable: vkControllable && vkTrack.timeline?.seek === true,
@@ -1079,9 +1156,9 @@ export default function App() {
     vkLike: vkControllable ? { liked: vkTrack.liked === true, toggle: () => vkAction('like') } : undefined,
     vkDislike: vkControllable ? { disliked: vkTrack.disliked === true, toggle: () => vkAction('dislike') } : undefined,
     hasPrevious: vkControllable && vkTrack.previous, hasNext: vkControllable && vkTrack.next,
-    togglePlay: togglePlayback, previous: () => vkAction('previous'), next: () => vkAction('next'), seek: seekVk,
+    togglePlay: togglePlayback, previous: () => vkAction('previous'), next: () => vkAction('next'), seek: seekRemote,
     toggleRepeat: cycleVkRepeat, toggleShuffle: toggleVkShuffle, toggleMute: () => vkAction('mute'), setVolume: (value) => vkAction('volume', value),
-  } : localControls;
+  } : webEngaged ? webControls : localControls;
 
   return (
     <UiText.Provider value={t}><div data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
@@ -1106,8 +1183,7 @@ export default function App() {
       }}>
       {!widget && <TitleBar glass={glass} openSettings={openSettings} settingsActive={page === 'settings'} addMusic={choose} busy={working || !ready}
         openRadio={openRadio} radioActive={radioActive} />}
-      {!widget && (glass ? <GlassNavigation page={page} navigate={navigate} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
-        openRadio={openRadio} radioActive={radioActive} /> : <Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
+      {!widget && (<Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
         fullNumbers={appearance.fullNumbers} queued={queued.length} queueOpen={queueOpen} toggleQueue={toggleQueue} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
         compact={appearance.compactSidebar} toggleCompact={toggleCompact} />)}
       <main className={`main-pane${vkVisible ? ' vk-pane' : ''}${webVisible ? ' web-pane' : ''}`} ref={scrollArea}>
@@ -1127,9 +1203,10 @@ export default function App() {
             playlists={preferences.playlists} playlistTracks={byId} savePlaylist={savePlaylist} removePlaylist={removePlaylist} openPlaylistImport={() => setImportPlaylist(true)}
             openLibrary={goToLibrary} addMusic={choose} openMusicLink={() => setMusicDialog({})}
             sharePlaylist={sharePlaylist} seedFavorites={seedFavorites} openFavorites={() => navigate('favorites')}
-            nowPlaying={<NowPlayingCard vkControls={vkEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
-              playing={vkEngaged ? displayPlaying : player.playing} loading={!vkEngaged && !!player.loading} position={queue.order.indexOf(current?.id ?? '') + 1}
-              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} openVk={returnToVk} closeVk={closeVk}
+            nowPlaying={<NowPlayingCard vkControls={remoteEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
+              playing={remoteEngaged ? displayPlaying : player.playing} loading={!remoteEngaged && !!player.loading} position={queue.order.indexOf(current?.id ?? '') + 1}
+              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} shareSite={remoteEngaged ? shareSite : undefined}
+              openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebSite : closeVk}
               favorite={!!current && (live ? stationIds : favoriteIds).has(current.id)} toggleFavorite={toggleFavorite} openAppearance={() => setShowAppearance(true)}
               openPresentation={showPresentation} openKaraoke={showKaraoke} sleepActive={sleepDeadline !== undefined} openSleepTimer={() => openSettings('playback')} sceneVisible={page === 'player' && !widget && !presentationOpen && !modalOpen}
               readSpectrum={player.readSpectrum} editCover={editTrackCover} editDetails={editTrackDetails} addMusic={choose} />}
@@ -1176,18 +1253,19 @@ export default function App() {
       </main>
       {!widget && queueOpen && <>
         <button type="button" className="queue-scrim" onClick={closeQueue} aria-label={t("Закрыть панель очереди")} />
-        <QueuePanel active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={vkEngaged}
+        <QueuePanel active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
-      {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={vkEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
+      {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
       : <PlayerBar {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock}
         goToPlayer={() => { navigate('player'); scrollArea.current?.scrollTo({ top: 0 }); }} openPresentation={showPresentation} openKaraoke={showKaraoke} queueOpen={queueOpen} toggleQueue={toggleQueue} />}
       {presentationKind && displayTrack && !widget && <FullscreenPlayer {...displayControls} karaoke={karaokeOpen} lyrics={lyrics} clock={player.playing ? position : undefined}
         karaokeStyle={preferences.karaokeStyle} changeKaraokeStyle={(karaokeStyle) => setPreferences((data) => ({ ...data, karaokeStyle }))}
         toggleKaraoke={karaokeOpen ? showPresentation : showKaraoke} upcoming={upcoming} playUpcoming={playTrack} autoNext={playback.autoNext} stage={presentationStage} track={displayTrack} tint={tint} appearance={effectiveAppearance}
+        sourceName={displayTrack && 'sourceName' in displayTrack ? displayTrack.sourceName : undefined}
         favorite={(live ? stationIds : favoriteIds).has(displayTrack.id)} disliked={dislikedIds.has(displayTrack.id)} toggleDislike={toggleDislike} toggleFavorite={toggleFavorite} readSpectrum={player.readSpectrum} sceneVisible={!modalOpen} close={closePresentation}
         toggleQueue={() => setPreferences((data) => ({ ...data, appearance: { ...data.appearance, fullscreenQueue: !data.appearance.fullscreenQueue } }))}
-        openAppearance={() => setShowAppearance(true)} openEqualizer={openEqualizer} openVk={returnToVk} />}
+        openAppearance={() => setShowAppearance(true)} openEqualizer={openEqualizer} openVk={returnToSite} />}
       <audio ref={player.ref} crossOrigin="anonymous" preload="metadata" />
       <audio ref={player.blendRef} data-blend-audio crossOrigin="anonymous" preload="none" />
       <audio ref={player.streamRef} data-online-audio preload="none" />

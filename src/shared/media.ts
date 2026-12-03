@@ -67,7 +67,7 @@ export interface Track extends TrackDisplay {
   audioUrl: string;
 }
 
-export type PlayingTrack = Track | (TrackDisplay & { source: 'vk' });
+export type PlayingTrack = Track | (TrackDisplay & { source: 'vk' | 'web'; sourceName?: string; link?: string });
 
 export interface ImportResult {
   tracks: Track[];
@@ -108,6 +108,8 @@ export interface DesktopBridge {
   importDroppedFiles(files: File[]): Promise<ImportResult>;
   removeTrack(id: string): Promise<Track[]>;
   saveSharedPlaylist(share: SharedPlaylist): Promise<boolean>;
+  /** «Поделиться» a local file: a plain copy of it, saved where the user asks. */
+  saveTrackCopy(id: string): Promise<boolean>;
   discord: {
     status(): Promise<DiscordStatus>;
     update(clientId: string, track: DiscordTrack | null): void;

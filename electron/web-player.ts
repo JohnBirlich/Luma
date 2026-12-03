@@ -126,8 +126,18 @@ export function webInspectScript(site: WebSiteId) {
   const playingMedia = media.find((el) => el.currentTime > 0 || !el.paused) || media[0];
   const artwork = meta && Array.isArray(meta.artwork) ? meta.artwork.slice(0, 4).map((item) => (item && item.src) || '') : [];
   const progress = pick(logic.progress);
+  // «Поделиться» needs the page of this track, not the page of its playlist: the anchor
+  // the site itself puts on the now-playing title wins, then any visible track link.
+  const linkOf = () => {
+    const selector = pick(logic.title);
+    const titleEl = selector ? [...document.querySelectorAll(selector)].find(shown) : undefined;
+    const anchor = titleEl && titleEl.closest('a[href]');
+    const track = anchor || [...document.querySelectorAll('a[href*="/track/"]')].find(shown);
+    return ((track && track.href) || location.href).slice(0, 2048);
+  };
   return {
     host: location.host,
+    href: linkOf(),
     title: (meta && meta.title) || text(pick(logic.title)) || '',
     artist: (meta && meta.artist) || text(pick(logic.artist)) || '',
     artwork,
@@ -155,6 +165,7 @@ export const webSeekScript = (ratio: number) => `(() => {
 
 export interface WebProbeResult {
   host: string;
+  href: string;
   title: string;
   artist: string;
   artwork: string[];
@@ -194,6 +205,7 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
   const controls = (data.controls && typeof data.controls === 'object' ? data.controls : {}) as Record<string, unknown>;
   return {
     host,
+    href: bounded(data.href, 2048),
     title: bounded(data.title, 200),
     artist: bounded(data.artist, 200),
     artwork,

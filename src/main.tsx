@@ -7,6 +7,7 @@ import './styles.css';
 import './scenes.css';
 import './components/home.css';
 import './macos.css';
+import './themes.css';
 
 startDiagnostics();
 createRoot(document.getElementById('root')!).render(<App />);
