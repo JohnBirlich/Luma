@@ -49,6 +49,8 @@ import { verifiedLocalReplacement } from './shared/recording-match';
 import { useAudio } from './player/useAudio';
 import { usePresentation } from './player/usePresentation';
 import { useVkSite } from './player/useVkSite';
+import { useWebSite } from './player/useWebSite';
+import { rememberWebListen } from './shared/web-site';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
@@ -108,7 +110,9 @@ export default function App() {
   const [homeTab, setHomeTab] = useState<HomeTab>('home');
   const [homeQuery, setHomeQuery] = useState('');
   const leaveVkTab = useCallback(() => setHomeTab((tab) => tab === 'vk' ? 'home' : tab), []);
+  const leaveWebTab = useCallback(() => setHomeTab((tab) => tab === 'yandex' || tab === 'spotify' ? 'home' : tab), []);
   const vkSite = useVkSite(leaveVkTab);
+  const webSite = useWebSite(leaveWebTab);
   const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk, pause: pauseVk } = vkSite;
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
   const settingsFrom = useRef<{ page: Exclude<Page, 'settings'>; top: number }>({ page: 'player', top: 0 });
@@ -191,8 +195,35 @@ export default function App() {
   const { kind: presentationKind, show: showStage, close: closePresentation, stage: presentationStage } = usePresentation(appearance.nativeFullscreen);
   const presentationOpen = presentationKind !== null;
   const homeVisible = page === 'player' && !widget && !modalOpen && !presentationOpen;
+  const closeWebSite = useCallback(() => { webSite.close(); }, [webSite]);
   const vkVisible = !!vkSite.view && homeTab === 'vk' && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
     && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
+  const webTab = homeTab === 'yandex' || homeTab === 'spotify' ? homeTab : undefined;
+  const webVisible = !!webSite.view && homeTab === webSite.view.site && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
+    && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
+  // The guest of the selected service is created once and then kept: switching tabs or
+  // opening a dialog never throws away a loading page or its login.
+  const openWebGuest = webSite.open;
+  const webGuestSite = webSite.view?.site;
+  const webGuestPhase = webSite.view?.state.phase;
+  useEffect(() => {
+    if (!webTab || !window.luma?.webSite || !connected) return;
+    if (webGuestSite === webTab) return;
+    openWebGuest(webTab);
+  }, [webTab, connected, openWebGuest, webGuestSite, webGuestPhase]);
+  const webTrack = webSite.view?.state.track;
+  const webListening = webTrack?.playing === true && !webSite.view?.resetting;
+  const webTrackTitle = webTrack?.title, webTrackArtist = webTrack?.artist, webListenCover = webSite.view?.state.cover;
+  useEffect(() => {
+    if (!webListening || !webTrackTitle || !webGuestSite || !playback.rememberRecent) return;
+    setPreferences((data) => {
+      const webRecent = rememberWebListen(data.webRecent, { site: webGuestSite, title: webTrackTitle, artist: webTrackArtist ?? '',
+        ...(webListenCover ? { cover: webListenCover } : {}), at: Date.now() });
+      if (webRecent === data.webRecent) return data;
+      const key: 'yandexListens' | 'spotifyListens' = webGuestSite === 'yandex' ? 'yandexListens' : 'spotifyListens';
+      return { ...data, webRecent, stats: { ...data.stats, [key]: data.stats[key] + 1, since: data.stats.since || new Date().toISOString() } };
+    });
+  }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, playback.rememberRecent]);
   const vkEngaged = vkSite.view?.state.engaged === true;
   const vkTrack = vkEngaged ? vkSite.view?.state.track : undefined;
   const listenedTitle = vkTrack?.title, listenedArtist = vkTrack?.artist, listenedLink = vkTrack?.link, listenedArtwork = vkTrack?.artwork;
@@ -1076,7 +1107,7 @@ export default function App() {
         openRadio={openRadio} radioActive={radioActive} /> : <Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
         fullNumbers={appearance.fullNumbers} queued={queued.length} queueOpen={queueOpen} toggleQueue={toggleQueue} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
         compact={appearance.compactSidebar} toggleCompact={toggleCompact} />)}
-      <main className={`main-pane${vkVisible ? ' vk-pane' : ''}`} ref={scrollArea}>
+      <main className={`main-pane${vkVisible ? ' vk-pane' : ''}${webVisible ? ' web-pane' : ''}`} ref={scrollArea}>
         <div key={basePage} className="page-body" hidden={widget || page === 'settings'}>
         {basePage === 'player' ? <Suspense fallback={<p className="page" role="status">{t('Загружаем…')}</p>}>
           <HomePage tracks={collection} recent={recent} vkRecent={preferences.vkRecent} openRecent={() => navigate('recent')}
@@ -1087,6 +1118,7 @@ export default function App() {
             searchHistory={preferences.searchHistory} rememberSearch={rememberQuery} clearSearchHistory={clearSearchHistory}
             currentId={queue.currentId} playing={transportPlaying} connected={connected} motion={appearance.motion} visible={homeVisible}
             vkSite={vkVisible ? vkSite : undefined} closeVk={closeVk} searchVk={window.luma?.vkSite ? searchVk : undefined}
+            webSite={webSite.view ? webSite : undefined} closeWebSite={closeWebSite}
             busy={working || !ready} play={playTrack} playMix={playAll} playCatalog={playCatalog} chooseOnline={chooseOnline}
             stationIds={stationIds} saveStation={saveStation} tuneDiscoveredStation={tuneDiscoveredStation} loading={!!player.loading}
             playlists={preferences.playlists} playlistTracks={byId} savePlaylist={savePlaylist} removePlaylist={removePlaylist} openPlaylistImport={() => setImportPlaylist(true)}
@@ -1105,7 +1137,8 @@ export default function App() {
           basePage === 'menu' ? <MenuPage localCount={localTracks.length} fullNumbers={appearance.fullNumbers}
             openSettings={openSettings} openLibrary={goToLibrary} openFavorites={() => navigate('favorites')} openRecent={() => navigate('recent')} openMixes={openMixes} openDiagnostics={() => navigate('diagnostics')} openEqualizer={openEqualizer}
             statistics={{ stats: preferences.stats, ticking: player.playing || listeningToVk, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
-              favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length, fullNumbers: appearance.fullNumbers,
+              favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length,
+              webRecentCount: preferences.webRecent.length, fullNumbers: appearance.fullNumbers,
               accounts: { vk: vkSignedIn, vkName: vkSite.view?.state.user || preferences.vkAccount } }} /> :
           basePage === 'mixes' ? <MixesPage tracks={collection} currentId={queue.currentId} playing={player.playing} favorites={favoriteIds} favoriteTracks={favorites} disliked={dislikedIds} recent={recent} fullNumbers={appearance.fullNumbers}
             playAll={playAll} addMix={queueMix} goToLibrary={goToLibrary} /> :

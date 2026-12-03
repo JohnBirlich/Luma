@@ -28,10 +28,12 @@ import { VkHistoryRows } from './VkHistory';
 import type { VkHistoryActions } from './VkHistory';
 import type { VkHistoryEntry } from '../shared/vk-history';
 import type { VkSiteController } from '../player/useVkSite';
+import { WebSitePanel } from './WebSitePanel';
+import type { WebSiteController } from '../player/useWebSite';
 
 // The strip only keeps music: radio opens from the sidebar shortcut and updates
 // live in Settings, where the release screen already belongs.
-const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Музыка' } as const;
+const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Музыка', yandex: 'Яндекс Музыка', spotify: 'Spotify' } as const;
 export type HomeTab = keyof typeof TABS | 'radio';
 interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
   tab: HomeTab;
@@ -72,6 +74,8 @@ interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
   openPlaylistImport(): void;
   openMusicLink(): void;
   vkSite?: VkSiteController;
+  webSite?: WebSiteController;
+  closeWebSite(): void;
   searchVk?(query: string): void;
   closeVk(): void;
   sharePlaylist(title: string, tracks: readonly Track[]): void;
@@ -85,8 +89,9 @@ interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
 export const HomePage = memo(function HomePage(props: HomeProps) {
   const t = useText();
   const { tracks, recent, disliked, favorites, saved, visible, connected, currentId, playing, play, playMix, addMusic, openLibrary, playCatalog } = props;
-  const { tab, query, setQuery, selectTab, vkSite, closeVk } = props;
-  const vkTab = tab === 'vk';
+  const { tab, query, setQuery, selectTab, vkSite, closeVk, webSite, closeWebSite } = props;
+  const webTab = tab === 'yandex' || tab === 'spotify' ? tab : undefined;
+  const vkTab = tab === 'vk' || !!webTab;
   const [composing, setComposing] = useState(false);
   const [tune, setTune] = useState(false);
   const [mixType, setMixType] = useState<MixType>('library');
@@ -124,7 +129,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
     playMix(makeMix(sources, { type, favorites, recent: data.history, offline: !connected || justFiles, disliked,
       seed: Math.floor(Math.random() * (2 ** 32)) }));
   }
-  return <div className={`page home-page${vkTab && vkSite?.view ? ' home-page-vk' : ''}`}>
+  return <div className={`page home-page${vkTab && (vkSite?.view || webSite?.view) ? ' home-page-vk' : ''}`}>
     <header className="hub-masthead">
       {!vkTab && <div className="hub-heading"><div>
         <p className="overline page-kicker"><span />{t('Ваша коллекция')}</p>
@@ -135,9 +140,6 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
         onCompositionEnd={() => setComposing(false)} />{query && <button type="button" className="icon-button" aria-label={t('Очистить поиск')} onClick={() => { setQuery(''); formInput.current?.focus(); }}><X size={14} /></button>}</div></div>}
       <div className="hub-topline"><nav aria-label={t('Разделы на главной')} className="hub-tabs">
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((id) => <button type="button" key={id} data-home-tab={id} aria-current={tab === id && !term ? 'page' : undefined} onClick={() => selectTab(id)}>{t(TABS[id])}</button>)}
-        {([['spotify', 'Spotify'], ['yandex', 'Яндекс Музыка']] as const).map(([id, name]) =>
-          <span key={id} className="hub-tab-soon" data-home-soon={id} aria-disabled="true" title={t('Скоро: вход в аккаунт и перенос плейлистов')}>
-            {t(name)}<span className="hub-tab-soon-badge">{t('Скоро')}</span></span>)}
       </nav><div className="hub-top-actions">
         <button type="button" className="icon-button" disabled={props.busy} onClick={addMusic}
           aria-label={t('Добавить музыку')} title={t('Добавить музыку (Ctrl+O)')}><Plus size={18} aria-hidden="true" /></button>
@@ -212,6 +214,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
       {tab === 'radio' && <RadioStations saved={props.stationIds} activeId={currentId} loading={props.loading} playing={playing} busy={props.busy}
         connected={connected} toggleSave={props.saveStation} play={play} tuneDiscovered={props.tuneDiscoveredStation} />}
       {tab === 'vk' && <VkSitePanel controller={vkSite} connected={connected} close={closeVk} />}
+      {webTab && <WebSitePanel controller={webSite} connected={connected} close={closeWebSite} />}
     </>}
     {!vkTab && <footer className="hub-footer"><Headphones size={14} />{t('Для миксов Luma не нужен аккаунт.')}</footer>}
   </div>;

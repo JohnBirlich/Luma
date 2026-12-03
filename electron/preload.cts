@@ -8,6 +8,7 @@ import type { CredentialService, MusicServiceStatus } from '../src/shared/music-
 
 import type { UpdateDownloadState } from '../src/shared/release-updates.js';
 import type { VkSiteState } from '../src/shared/vk-site.js';
+import type { WebSiteState } from '../src/shared/web-site.js';
 
 const bridge: DesktopBridge = {
   setUiLanguage: (language) => ipcRenderer.invoke('ui:language', language),
@@ -74,6 +75,18 @@ const bridge: DesktopBridge = {
       const listener = (_event: IpcRendererEvent, id: number, state: VkSiteState) => callback(id, state);
       ipcRenderer.on('vk-site:state', listener);
       return () => ipcRenderer.removeListener('vk-site:state', listener);
+    },
+  },
+  webSite: {
+    open: (id, site, url, bounds) => ipcRenderer.invoke('web-site:open', id, site, url, bounds),
+    layout: (id, bounds, foreground) => ipcRenderer.invoke('web-site:layout', id, bounds, foreground),
+    close: (id) => ipcRenderer.invoke('web-site:close', id),
+    command: (id, action, fraction) => ipcRenderer.invoke('web-site:command', id, action, fraction),
+    reset: (id) => ipcRenderer.invoke('web-site:reset', id),
+    onState: (callback) => {
+      const listener = (_event: IpcRendererEvent, id: number, state: WebSiteState) => callback(id, state);
+      ipcRenderer.on('web-site:state', listener);
+      return () => ipcRenderer.removeListener('web-site:state', listener);
     },
   },
   lyrics: {

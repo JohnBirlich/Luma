@@ -67,7 +67,8 @@ async function streamFile(path: string, request: Request, headers: Headers) {
 }
 
 export function createProtocolHandler(root: string, library: DesktopLibrary, devOrigin?: string, cache?: StreamCache, audiusFetch?: AudiusFetch,
-  vkArtwork?: (id: string) => VkArtwork | undefined, vkListen?: (key: string) => Promise<VkArtwork | undefined>) {
+  vkArtwork?: (id: string) => VkArtwork | undefined, vkListen?: (key: string) => Promise<VkArtwork | undefined>,
+  webCover?: (id: string) => { mime: string; bytes: Uint8Array<ArrayBuffer> } | undefined) {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     if (url.protocol !== 'luma:' || url.hostname !== 'app' || url.port || url.username || url.password) return new Response(null, { status: 404 });
@@ -108,6 +109,17 @@ export function createProtocolHandler(root: string, library: DesktopLibrary, dev
       headers.set('Content-Type', image.mime);
       headers.set('Content-Length', String(image.bytes.byteLength));
       return new Response(request.method === 'HEAD' ? null : image.bytes, { headers });
+    }
+    // A mirrored cover of the guest web player (Яндекс Музыка, Spotify) by opaque key.
+    if (webCover) {
+      const cover = /^\/media\/web-cover\/([a-f0-9-]{36})$/u.exec(url.pathname);
+      if (cover) {
+        const image = !url.search && !url.hash ? webCover(cover[1]) : undefined;
+        if (!image) return new Response(null, { status: 404, headers });
+        headers.set('Content-Type', image.mime);
+        headers.set('Content-Length', String(image.bytes.byteLength));
+        return new Response(request.method === 'HEAD' ? null : image.bytes, { headers });
+      }
     }
     const audius = /^\/media\/audius\/([A-Za-z0-9]{3,16})$/.exec(url.pathname);
     if (audius && audiusFetch && !url.search) return streamAudius(audiusFetch, audius[1], request, headers);

@@ -45,6 +45,7 @@ import { createProtocolHandler } from './protocol.js';
 import { verifyWindowsSigner, WINDOWS_VERIFIER_EXE, WindowsUpdates } from './windows-update.js';
 import { AUDIUS_MEDIA_PARTITION, createAudiusFetch } from './audius-network.js';
 import { VkSite } from './vk-site.js';
+import { WebSites } from './web-site.js';
 import { VkCoverCache } from './vk-cover-cache.js';
 
 protocol.registerSchemesAsPrivileged([{
@@ -69,6 +70,7 @@ const discord = new DesktopDiscord(process.platform === 'win32');
 const vkCovers = new VkCoverCache(() => join(app.getPath('userData'), 'vk-listen-covers'));
 const labs = new DesktopLabs(() => join(app.getPath('userData'), 'labs.json'));
 const vkSite = new VkSite(vkCovers, labs);
+const webSites = new WebSites();
 // Covers saved by earlier launches are published without another request.
 void vkSite.warmCovers().catch(() => {});
 const started = performance.now();
@@ -176,6 +178,11 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     await writeFile(filePath, JSON.stringify(playlist, null, 2), 'utf8');
     return true;
   });
+  ipcMain.handle('web-site:open', (event, id, site, url, bounds) => webSites.open(appWindow(event), id, site, url, bounds));
+  ipcMain.handle('web-site:layout', (event, id, bounds, foreground) => webSites.layout(appWindow(event), id, bounds, foreground));
+  ipcMain.handle('web-site:close', (event, id) => webSites.close(appWindow(event), id));
+  ipcMain.handle('web-site:command', (event, id, action, fraction) => webSites.command(appWindow(event), id, action, fraction));
+  ipcMain.handle('web-site:reset', (event, id) => webSites.reset(appWindow(event), id));
   ipcMain.handle('vk-site:open', (event, id, url, bounds) => vkSite.open(appWindow(event), id, url, bounds));
   ipcMain.handle('vk-site:layout', (event, id, bounds, foreground) => vkSite.layout(appWindow(event), id, bounds, foreground));
   ipcMain.handle('vk-site:close', (event, id) => vkSite.close(appWindow(event), id));
@@ -359,7 +366,7 @@ async function createWindow() {
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
   });
-  owner.webContents.on('render-process-gone', () => { vkSite.close(); discord.stop(); void floatOutput.stop(); });
+  owner.webContents.on('render-process-gone', () => { vkSite.close(); webSites.close(); discord.stop(); void floatOutput.stop(); });
   owner.once('closed', () => { discord.stop(); void floatOutput.stop(); });
   window = owner;
   changeWidget = widgetController(owner);
@@ -417,6 +424,7 @@ async function createWindow() {
   owner.on('leave-full-screen', () => syncFullscreen(false));
   owner.on('closed', () => {
     clearTimeout(settle);
+    webSites.close();
     if (window === owner) { window = null; changeFullscreen = undefined; changeWidget = undefined; }
   });
   const sendMaximized = () => owner.webContents.send('window:maximized', owner.isMaximized());
@@ -465,7 +473,7 @@ if (!app.requestSingleInstanceLock()) {
     const cache = await StreamCache.open(join(app.getPath('userData'), 'stream-cache'), net.fetch);
     const audiusFetch = createAudiusFetch(session.fromPartition(AUDIUS_MEDIA_PARTITION, { cache: false }));
     protocol.handle('luma', createProtocolHandler(join(app.getAppPath(), 'dist'), library, devUrl?.origin, cache, audiusFetch,
-      (id) => vkSite.artwork(id), (key) => vkCovers.get(key)));
+      (id) => vkSite.artwork(id), (key) => vkCovers.get(key), (id) => webSites.artwork(id)));
     journal.main('desktop.protocol');
     await labs.load();
     const secretStore = storages(safeStorage, labs.value.unencryptedStorage);

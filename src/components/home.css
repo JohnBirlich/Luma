@@ -278,11 +278,3 @@
 .hub-updates-head { display: flex; align-items: center; margin: 2px 0 10px; }
 .hub-updates-head .text-button { display: inline-flex; align-items: center; gap: 4px; }
 
-/* Services that are not wired yet sit in the tab row itself, next to «VK Музыка»:
-   a plain name with a «Скоро» badge, no icons and no extra section. */
-.hub-tabs .hub-tab-soon { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 13px;
-  border: 1px dashed color-mix(in srgb, var(--line), var(--muted) 45%); border-radius: 999px;
-  font-size: 12px; font-weight: 680; color: var(--quiet); cursor: default; }
-.hub-tab-soon-badge { padding: 1px 6px; border-radius: 999px; border: 1px solid var(--accent-border);
-  background: var(--accent-fill); color: var(--accent-light); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
-@media (max-width: 700px) { .hub-tabs .hub-tab-soon { padding: 6px 9px; font-size: 11px; } }

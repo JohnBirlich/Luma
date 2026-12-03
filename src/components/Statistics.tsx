@@ -14,6 +14,8 @@ export interface StatisticsData {
   favoriteCount: number;
   recentCount: number;
   vkRecentCount: number;
+  /** Listen records of the Яндекс Музыка and Spotify guests. */
+  webRecentCount: number;
   fullNumbers: boolean;
   /** Which accounts are signed in right now; the rest are placeholders for later. */
   accounts: { vk: boolean; vkName?: string };
@@ -56,14 +58,14 @@ export function Statistics({ data }: { data: StatisticsData }) {
     const date = new Date(data.stats.since);
     return Number.isNaN(date.getTime()) ? undefined : new Intl.DateTimeFormat(t.language, { day: '2-digit', month: 'long', year: 'numeric' }).format(date);
   }, [data.stats.since, t.language]);
-  const total = data.stats.localListens + data.stats.vkListens;
+  const total = data.stats.localListens + data.stats.vkListens + data.stats.yandexListens + data.stats.spotifyListens;
   const groups: Array<{ icon: typeof Headphones; label: string; rows: Array<[string, string]> }> = [
     {
       icon: Headphones, label: t('Прослушано'), rows: [
         [t('Локальные треки'), number(data.stats.localListens)],
         [t('Треки из VK Музыки'), number(data.stats.vkListens)],
-        [t('Треки из Spotify'), number(0)],
-        [t('Треки из Яндекс Музыки'), number(0)],
+        [t('Треки из Spotify'), number(data.stats.spotifyListens)],
+        [t('Треки из Яндекс Музыки'), number(data.stats.yandexListens)],
         [t('Всего треков'), number(total)],
         [t('Время в плеере'), duration(seconds, t.language)],
         ...(since ? [[t('Считаем с'), since] as [string, string]] : []),
@@ -81,6 +83,7 @@ export function Statistics({ data }: { data: StatisticsData }) {
       icon: History, label: t('История'), rows: [
         [t('Записи локальной истории'), number(data.recentCount)],
         [t('Записи VK Музыки'), number(data.vkRecentCount)],
+        [t('Записи Яндекс Музыки и Spotify'), number(data.webRecentCount)],
       ],
     },
   ];
