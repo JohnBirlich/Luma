@@ -69,3 +69,29 @@ test('web listens are sanitised, deduplicated and capped', () => {
   const many = Array.from({ length: 80 }, (_, index) => ({ site: 'yandex' as const, title: `Трек ${index}`, artist: '', at: index }));
   assert.equal(readWebListens(many).length, 60);
 });
+
+test('each service is driven by its own player markup', async () => {
+  const { readWebProbe, webInspectScript } = await import('../electron/web-player');
+  const yandex = webInspectScript('yandex');
+  const spotify = webInspectScript('spotify');
+  assert.match(yandex, /PlayerBar/u);
+  assert.match(yandex, /Пауза/u);
+  assert.match(spotify, /control-button-playpause/u);
+  assert.match(spotify, /progress-bar/u);
+  assert.notEqual(yandex, spotify, 'the two sites never share one selector set');
+
+  const read = readWebProbe({
+    host: 'music.yandex.ru', title: ' Судно ', artist: 'Молчат Дома', playing: true, position: 12.5, duration: 210,
+    controls: {
+      toggle: { x: 640, y: 700 }, previous: { x: 600, y: 700 },
+      next: { x: 700.4, y: 700 }, progress: { left: 100, width: 800, y: 720 },
+    },
+  });
+  assert.deepEqual(read?.controls, {
+    toggle: { x: 640, y: 700 }, previous: { x: 600, y: 700 }, next: { x: 700, y: 700 }, progress: { left: 100, width: 800, y: 720 },
+  });
+  const guarded = readWebProbe({ host: 'open.spotify.com', controls: {
+    toggle: { x: -5, y: 10 }, progress: { left: 10, width: 4, y: 10 }, next: 'click', previous: null,
+  } });
+  assert.deepEqual(guarded?.controls, {}, 'offscreen points and tiny bars are refused');
+});

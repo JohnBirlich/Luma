@@ -1208,6 +1208,8 @@ export const english: Record<string, string> = {
   "Вход проходит на официальном сайте внутри Luma. Luma не читает и не отправляет данные входа — их обрабатывает сам сервис, а сессия хранится отдельно от обычного браузера.": "Sign-in goes through the official site inside Luma. Luma neither reads nor sends your credentials: the service handles them, and this session is stored apart from your regular browser.",
   "Загружаем сайт…": "Loading the site…",
   "Сайт не загрузился": "The site did not load",
+  "Сайт долго не отвечает": "The site is not responding",
+  "Сайт VK долго не отвечает": "The VK site is not responding",
   "Сейчас играет на сайте": "Playing on the site",
   "Перемотка": "Seek",
   "Веб-плеер Яндекс Музыки и Spotify доступен в приложении для Windows.": "The Yandex Music and Spotify web player is available in the Windows app.",
