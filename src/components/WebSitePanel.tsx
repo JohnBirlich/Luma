@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { WebSiteController } from '../player/useWebSite';
@@ -27,6 +27,15 @@ export function WebSitePanel({ controller, connected, close }: {
   const panel = useRef<HTMLElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState('');
+  // A page that never leaves "loading" is as broken as a failed one: offer a retry.
+  const [stalled, setStalled] = useState(false);
+  const phase = view?.state.phase;
+  useEffect(() => {
+    setStalled(false);
+    if (phase !== 'loading') return;
+    const timer = window.setTimeout(() => setStalled(true), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
   const id = view?.id;
   const layoutView = controller?.layout;
   useLayoutEffect(() => {
@@ -90,9 +99,11 @@ export function WebSitePanel({ controller, connected, close }: {
     </div>}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
-      {state.phase === 'loading' && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}
-      {state.phase === 'failed' && <div className="vk-site-error" role="status"><h3>{t('Сайт не загрузился')}</h3><p>{t('Проверьте сеть и повторите попытку.')}</p>
-        <button className="button primary-button" type="button" onClick={() => send('reload')}>{t('Повторить')}</button></div>}
+      {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}
+      {(state.phase === 'failed' || (state.phase === 'loading' && stalled)) && <div className="vk-site-error" role="status">
+        <h3>{t(state.phase === 'failed' ? 'Сайт не загрузился' : 'Сайт долго не отвечает')}</h3>
+        <p>{t('Проверьте сеть и повторите попытку.')}</p>
+        <button className="button primary-button" type="button" onClick={() => { setStalled(false); send('reload'); }}>{t('Повторить')}</button></div>}
     </div>
     {track && <footer className="web-site-now" aria-label={t('Сейчас играет на сайте')}>
       {state.cover ? <img className="web-site-cover" src={state.cover} alt="" />

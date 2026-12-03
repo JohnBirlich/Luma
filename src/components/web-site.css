@@ -1,8 +1,9 @@
-/* The guest site keeps its own scroll container; Luma only reserves the viewport and
-   shows which track the site is playing. */
+/* The guest site is a native sibling, not a DOM scroller: the pane reserves its whole
+   viewport, exactly like the VK tab does. */
 .main-pane.web-pane { overflow: clip; }
 .web-pane > .page-body:not([hidden]) { height: 100%; animation: none; }
-.web-pane .home-page-vk { height: 100%; }
+.web-pane .home-page-vk { height: 100%; display: flex; flex-direction: column; gap: 9px; padding-block: 10px; }
+.web-pane .home-page-vk .hub-masthead { flex: none; }
 .web-site { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; border: 1px solid var(--accent-border); border-radius: 13px 13px 0 0; background: var(--panel-bg); }
 .web-site-now { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; padding: 7px 9px; border-top: 1px solid var(--accent-border); background: var(--raised-bg); }
 .web-site-cover { width: 38px; height: 38px; flex: none; border-radius: 9px; object-fit: cover; background: var(--stage-bg); }

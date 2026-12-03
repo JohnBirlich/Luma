@@ -3,8 +3,8 @@ import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebSite, webCoverUrl, webSiteHome } from '../src/shared/web-site.js';
 import type { WebSiteId, WebSiteState } from '../src/shared/web-site.js';
-import { readWebProbe, webPlayerProbe, webSeekScript } from './web-player.js';
-import type { WebProbeResult } from './web-player.js';
+import { readWebProbe, webInspectScript, webSeekScript } from './web-player.js';
+import type { WebControls, WebProbeResult } from './web-player.js';
 
 interface Guest {
   id: number;
@@ -17,6 +17,8 @@ interface Guest {
   /** Current cover: one per mirrored track, so a stale fetch can be dropped. */
   cover?: { key: string; id: string; image?: WebCover };
   reading: boolean;
+  /** Where the site's own transport was last seen, so a command can press it. */
+  controls?: WebControls;
 }
 
 const MAX_COVER_BYTES = 3_000_000;
@@ -99,7 +101,6 @@ export class WebSites {
     contents.on('will-navigate', (event, target) => {
       if (!WEB_SITE_CONFIG[site].hosts.some((host) => target.startsWith(`https://${host}/`) || target === `https://${host}`)) event.preventDefault();
     });
-    owner.contentView.addChildView(view);
     const box = readWebBounds(bounds);
     view.setBounds(box ?? { x: 0, y: 0, width: 0, height: 0 });
     view.setVisible(false);
@@ -129,11 +130,15 @@ export class WebSites {
     if (!box) {
       guest.shown = false;
       guest.view.setVisible(false);
+      // Detach as well: a hidden sibling view must never sit above another guest.
+      try { guest.owner.contentView.removeChildView(guest.view); } catch { /* not attached */ }
       return true;
     }
     guest.view.setBounds(box);
+    // Re-adding an attached child raises it, so the visible guest is always on top.
+    guest.owner.contentView.addChildView(guest.view);
     guest.view.setVisible(true);
-    if (foreground === true) guest.owner.contentView.addChildView(guest.view);
+    void foreground;
     if (!guest.shown) {
       guest.shown = true;
       void this.read(guest);
@@ -176,17 +181,52 @@ export class WebSites {
     if (command === 'seek') {
       const fraction = typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : undefined;
       if (fraction === undefined) return false;
+      // The page's own progress bar is the target: a press in the middle of it is what a
+      // listener would do, and it works even when the media comes from a blob stream.
+      const seekable = guest.controls?.progress ?? (await this.controls(guest))?.progress;
+      if (seekable) {
+        const x = Math.round(seekable.left + seekable.width * Math.min(1, Math.max(0, fraction)));
+        this.press(contents, x, seekable.y);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        void this.read(guest);
+        return true;
+      }
       const moved = await contents.executeJavaScript(webSeekScript(fraction), true).catch(() => false);
       void this.read(guest);
       return moved === true;
     }
-    // Media keys are the page's own contract: the site reacts through navigator.mediaSession.
+    // The site's own button is pressed with a real input event, exactly like VK's transport.
+    const target = guest.controls?.[command] ?? (await this.controls(guest))?.[command];
+    if (target && 'x' in target) {
+      this.press(contents, target.x, target.y);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      void this.read(guest);
+      return true;
+    }
+    // A site that frames its transport elsewhere still answers its own media keys.
     const key = command === 'toggle' ? 'MediaPlayPause' : command === 'next' ? 'MediaNextTrack' : 'MediaPreviousTrack';
     contents.sendInputEvent({ type: 'keyDown', keyCode: key });
     contents.sendInputEvent({ type: 'keyUp', keyCode: key });
     await new Promise((resolve) => setTimeout(resolve, 350));
     void this.read(guest);
     return true;
+  }
+
+  private press(contents: Electron.WebContents, x: number, y: number) {
+    contents.sendInputEvent({ type: 'mouseMove', x, y });
+    contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+  }
+
+  /** Re-inspects the page when a command arrives before the next poll. */
+  private async controls(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return undefined;
+    const raw = await contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
+    const result = readWebProbe(raw);
+    if (!result) return undefined;
+    guest.controls = result.controls;
+    return result.controls;
   }
 
   /** A clean profile: the site forgets the account and Luma drops every mirrored cover. */
@@ -205,7 +245,7 @@ export class WebSites {
     if (guest.reading || contents.isDestroyed() || !guest.shown) return;
     guest.reading = true;
     try {
-      const raw = await contents.executeJavaScript(webPlayerProbe, true).catch(() => undefined);
+      const raw = await contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
       const result = readWebProbe(raw);
       if (this.guests.get(guest.id) !== guest) return;
       if (!result) { this.publishSite(guest); return; }
@@ -216,6 +256,7 @@ export class WebSites {
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
       } : undefined;
+      guest.controls = result.controls;
       this.publishSite(guest);
       this.publish(guest, { track });
       await this.syncCover(guest, result);

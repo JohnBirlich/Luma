@@ -1143,6 +1143,16 @@ async function smoke() {
         return expected.every((title, index) => headings.filter(h => h === title).length === 1 &&
           (index === 0 || headings.indexOf(title) > headings.indexOf(expected[index - 1]))) && !headings.includes('Жанры и настроения');
       })()`));
+      await click('[data-home-tab="yandex"]');
+      await waitFor('the web player pane reserves the whole site viewport', () => run(`(() => {
+        const panel = document.querySelector('.home-page .web-site');
+        const slot = panel?.querySelector('.vk-site-slot');
+        if (!panel || !slot) return false;
+        const box = slot.getBoundingClientRect(), pane = document.querySelector('.main-pane').getBoundingClientRect();
+        return box.width > 320 && box.height > 200 && box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1;
+      })()`));
+      await click('[data-home-tab="home"]');
+      await waitFor('the home feed comes back after the guest tab', () => run(`!!document.querySelector('.home-page .hub-hero') && !document.querySelector('.home-page .web-site')`));
       await waitFor('Yandex Music and Spotify are real tabs next to VK Music', () => run(`(() => {
         const tabs = document.querySelector('.home-page .hub-tabs');
         const ids = [...tabs.children].map((item) => item.dataset.homeTab);

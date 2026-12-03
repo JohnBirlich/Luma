@@ -195,6 +195,8 @@ export class VkSite {
 
   private visibility(active: VkView) {
     const show = this.inForeground(active) && active.shown && !active.confirming && active.state.phase === 'ready';
+    // A guest of another service may have been added later; VK has to come back on top.
+    if (show && !active.view.webContents.isDestroyed()) active.owner.contentView.addChildView(active.view);
     active.view.setVisible(show);
     // Only the already-selected, verified music document can outlive its native slot.
     if (!active.view.webContents.isDestroyed()) active.view.webContents.setAudioMuted(!this.musicReady(active) || !(show || active.state.engaged));

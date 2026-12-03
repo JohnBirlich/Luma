@@ -864,8 +864,11 @@ export default function App() {
     if (tab === 'vk' && vkVisible) return;
     setHomeTab(tab); setHomeQuery('');
     scrollArea.current?.scrollTo({ top: 0 });
-    if (tab === 'vk') returnToVk();
-  }, [returnToVk, vkVisible]);
+    if (tab !== 'vk') return;
+    // A guest that failed earlier is reloaded instead of showing the same dead screen.
+    if (vkSite.view?.state.phase === 'failed') vkSite.retry();
+    returnToVk();
+  }, [returnToVk, vkSite, vkVisible]);
   const openRadio = useCallback(() => {
     navigate('player');
     selectHomeTab('radio');

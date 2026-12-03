@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, RotateCcw, RotateCw, ScanLine, X } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { VkSiteController } from '../player/useVkSite';
@@ -22,6 +22,15 @@ function SiteView({ view, layout: layoutView, command: send, retry, reset, close
   const slot = useRef<HTMLDivElement>(null);
   const { id, state, resetting } = view;
   const [notice, setNotice] = useState('');
+  // VK sometimes answers slowly: a stuck "loading" screen must offer a way out.
+  const [stalled, setStalled] = useState(false);
+  const phase = state.phase;
+  useEffect(() => {
+    setStalled(false);
+    if (phase !== 'loading') return;
+    const timer = window.setTimeout(() => setStalled(true), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
   useLayoutEffect(() => {
     const node = slot.current, section = panel.current, pane = node?.closest('.main-pane');
     if (!node || !section || !pane) return;
@@ -75,7 +84,10 @@ function SiteView({ view, layout: layoutView, command: send, retry, reset, close
     </div> : null}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
-      {state.phase === 'loading' && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт VK…')}</p>}
+      {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт VK…')}</p>}
+      {state.phase === 'loading' && stalled && <div className="vk-site-error" role="status"><h3>{t('Сайт VK долго не отвечает')}</h3>
+        <p>{t('Проверьте сеть и повторите попытку.')}</p>
+        <button className="button primary-button" type="button" onClick={() => { setStalled(false); command('reload'); }}>{t('Повторить')}</button></div>}
       {state.phase === 'failed' && <div className="vk-site-error" role="status"><h3>{t('Сайт VK не загрузился')}</h3><p>{t('Проверьте сеть и повторите попытку.')}</p>
         <button className="button primary-button" type="button" onClick={retry}>{t('Повторить')}</button></div>}
     </div>
