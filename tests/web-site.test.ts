@@ -20,6 +20,9 @@ test('a guest address must be one of the service hosts, over https, without tric
 
 test('bounds are rounded, clamped and refused when unusable', () => {
   assert.deepEqual(readWebBounds({ x: -8, y: 12.4, width: 640, height: 480 }), { x: 0, y: 12, width: 640, height: 480 });
+  // The window's zoom is applied here, so the native view covers exactly what the pane shows.
+  assert.deepEqual(readWebBounds({ x: 10, y: 20, width: 640, height: 480 }, 1.25), { x: 13, y: 25, width: 800, height: 600 });
+  assert.deepEqual(readWebBounds({ x: 10, y: 20, width: 640, height: 480 }, 0), { x: 10, y: 20, width: 640, height: 480 });
   assert.equal(readWebBounds({ x: 0, y: 0, width: 40, height: 480 }), null);
   assert.equal(readWebBounds(null), null);
   assert.equal(readWebBounds({ x: 0, y: 0, width: Number.NaN, height: 480 }), undefined);
@@ -33,11 +36,16 @@ test('the mirrored track keeps only bounded text and plausible seconds', () => {
   assert.equal(readWebNowPlaying(null), undefined);
   assert.deepEqual(readWebNowPlaying({ title: 'Трек', playing: false, position: -1, duration: 0 }),
     { title: 'Трек', artist: '', playing: false });
+  assert.equal(readWebNowPlaying({ title: 'Трек', link: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT' })?.link,
+    'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT');
+  for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'not a url', 42]) {
+    assert.equal(readWebNowPlaying({ title: 'Трек', link: bad })?.link, undefined, String(bad));
+  }
   assert.equal(readWebNowPlaying({ title: 'x'.repeat(400) })?.title.length, 160);
 });
 
 test('only known actions reach the guest console', () => {
-  for (const action of ['previous', 'toggle', 'next', 'seek', 'back', 'reload', 'home']) assert.equal(readWebAction(action), action);
+  for (const action of ['previous', 'toggle', 'next', 'seek', 'back', 'reload', 'home', 'login']) assert.equal(readWebAction(action), action);
   for (const value of ['play', 'eval', '', null, 42]) assert.equal(readWebAction(value), undefined);
 });
 

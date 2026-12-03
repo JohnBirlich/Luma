@@ -12,14 +12,13 @@ interface RadioShortcutProps { openRadio(): void; radioActive: boolean }
 
 // Luma's own radio is offered in every section, the VK Music pane included; only
 // the guest's own «Радио» entry is hidden inside the embedded site.
-function RadioShortcut({ place, openRadio, radioActive }: RadioShortcutProps & { place: 'sidebar' | 'dock' | 'title' }) {
+function RadioShortcut({ place, openRadio, radioActive }: RadioShortcutProps & { place: 'sidebar' | 'title' }) {
   const t = useText();
   const label = t('Радио');
-  const icon = <Radio size={place === 'dock' ? 21 : 18} aria-hidden="true" />;
+  const icon = <Radio size={18} aria-hidden="true" />;
   return <button type="button" className={`radio-shortcut radio-${place}${place === 'sidebar' ? ' nav-item' : place === 'title' ? ' icon-button' : ''}`}
     aria-label={label} title={label} aria-current={radioActive ? 'page' : undefined} onClick={openRadio}>
-    {place === 'dock' ? <><i className="glass-dock-icon" aria-hidden="true">{icon}</i><span>{label}</span></> :
-      place === 'sidebar' ? <><span className="nav-glyph">{icon}</span><span className="nav-copy">{label}</span></> : icon}
+    {place === 'sidebar' ? <><span className="nav-glyph">{icon}</span><span className="nav-copy">{label}</span></> : icon}
   </button>;
 }
 
@@ -73,7 +72,6 @@ const PRIMARY_PAGES = [
 ] as const;
 const MENU_PAGE = { id: 'menu', label: 'Меню', icon: Menu } as const;
 const NAVIGATION = [...PRIMARY_PAGES, MENU_PAGE];
-const GLASS_NAVIGATION = [...PRIMARY_PAGES, { id: 'favorites', icon: Heart, label: 'Избранное' } as const, MENU_PAGE];
 
 interface SidebarProps extends RadioShortcutProps {
   page: Page;
@@ -150,19 +148,4 @@ export function Sidebar(props: SidebarProps) {
       </div>
     </aside>
   );
-}
-
-export function GlassNavigation({ page, navigate, openEqualizer, eqEnabled, openRadio, radioActive }:
-  Pick<SidebarProps, 'page' | 'navigate' | 'openEqualizer' | 'eqEnabled'> & RadioShortcutProps) {
-  const t = useText();
-  const active = page === 'settings' || page === 'diagnostics' || page === 'recent' ? 'menu' : page === 'mixes' ? 'library' : page;
-  return <div className="glass-dock">
-    <nav className="glass-navigation" aria-label={t('Разделы плеера')}>
-      {GLASS_NAVIGATION.map(({ id, icon: Icon, label }) => <button key={id} type="button" aria-current={active === id && !(id === 'player' && radioActive) ? 'page' : undefined}
-        onClick={() => navigate(id)} aria-label={t(label)} title={t(label)} data-dock-item={id}>
-        <i className="glass-dock-icon" aria-hidden="true"><Icon size={21} strokeWidth={2.15} /></i><span>{t(label)}</span></button>)}
-    <button type="button" className="glass-sound" aria-label={t('Эквалайзер')} title={t('Эквалайзер')} aria-haspopup="dialog" onClick={openEqualizer}>
-      <i className="glass-dock-icon" aria-hidden="true"><SlidersHorizontal size={21} /></i><span>EQ</span>{eqEnabled && <i className="enabled-dot" />}
-    </button><RadioShortcut place="dock" openRadio={openRadio} radioActive={radioActive} /></nav>
-  </div>;
 }

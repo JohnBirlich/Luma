@@ -93,6 +93,8 @@ interface NowPlayingProps {
   openKaraoke(): void;
   openVk(): void;
   closeVk(): void;
+  /** ВК/Яндекс/Spotify: «поделиться» copies the service's own page of the track. */
+  shareSite?(): void;
   sceneVisible: boolean;
   playing: boolean;
   loading: boolean;
@@ -111,25 +113,32 @@ export function NowPlayingCard(props: NowPlayingProps) {
   const { hero, effect, effectStrength, motion } = appearance;
   const reveal = useVisualMotion(motion && props.sceneVisible);
   const trackKey = track && ('source' in track ? JSON.stringify([track.source, track.title, track.artist]) : track.id);
-  const vk = !!track && 'source' in track;
-  const native = vk ? null : track;
+  const site = !!track && 'source' in track;
+  const siteName = track && 'sourceName' in track && typeof track.sourceName === 'string' ? track.sourceName : undefined;
+  const remote = track && 'source' in track ? track.source : undefined;
+  const native = site ? null : track;
+  // VK keeps its own short name; the other services are named in full.
+  const returnLabel = remote === 'vk' ? t('Вернуться к сайту VK') : t('Вернуться к сайту {0}', siteName ?? t('Сервис'));
+  const closeLabel = remote === 'vk' ? t('Закрыть сайт VK и остановить воспроизведение')
+    : t('Закрыть сайт {0} и остановить воспроизведение', siteName ?? t('Сервис'));
   const radio = track?.online?.source === 'broadcast';
   const showPicture = !!track && effect === 'off' && (hero === 'cover' || hero === 'blur');
   const centered = hero === 'center';
-  const featured = (radio || vk) && (hero === 'cover' || hero === 'blur');
+  const featured = (radio || site) && (hero === 'cover' || hero === 'blur');
   const toggleLabel = track ? props.loading ? t('Отменить загрузку') : playing ? t('Пауза') : t('Воспроизвести') : t('Добавить музыку');
   return (
-    <section className="home-now" aria-labelledby="home-now-title" data-playback-source={vk ? 'vk' : radio ? 'radio' : undefined}>
+    <section className="home-now" aria-labelledby="home-now-title" data-playback-source={remote ?? (radio ? 'radio' : undefined)}>
       <header className="home-now-header">
         <h2 id="home-now-title">{t("Сейчас играет")}</h2>
         <div className="page-actions">
           <button type="button" className="button outline-button scene-open" onClick={props.openAppearance} aria-label={t("Оформление экрана «Сейчас играет»")} title={t("Оформление")} aria-haspopup="dialog"><Palette size={17} /></button>
           <button type="button" className="button outline-button sleep-timer-open" onClick={props.openSleepTimer} aria-pressed={props.sleepActive}
             aria-label={t('Таймер сна')} title={t('Таймер сна')}><Clock3 size={17} /></button>
-          {vk && <button type="button" className="button outline-button" onClick={props.closeVk}
-            aria-label={t('Закрыть сайт VK и остановить воспроизведение')} title={t('Закрыть сайт VK и остановить воспроизведение')}><X size={17} /></button>}
-          {native && !native.demo && !radio && !sessionCatalogId(native.id) && <button type="button" className="button outline-button"
-            onClick={() => props.shareTrack(native)} aria-label={t('Поделиться треком')} title={t('Поделиться треком')}><Share2 size={16} /></button>}
+          {site && <button type="button" className="button outline-button" onClick={props.closeVk}
+            aria-label={closeLabel} title={closeLabel}><X size={17} /></button>}
+          {track && !radio && (site || (native && !native.demo && !sessionCatalogId(native.id))) && <button type="button" className="button outline-button"
+            onClick={() => { if (site) props.shareSite?.(); else if (native) props.shareTrack(native); }}
+            aria-label={t('Поделиться треком')} title={site ? t('Скопировать ссылку на трек') : t('Поделиться треком')}><Share2 size={16} /></button>}
           {native && !native.demo && !native.online && <button type="button" className="button outline-button track-details-button" onClick={() => props.editDetails(native.id)}
             aria-label={t("Редактировать данные трека")} title={t("Редактировать данные трека")} aria-haspopup="dialog"><Pencil size={16} /></button>}
           {native && !radio && !sessionCatalogId(native.id) && <button type="button" className="button outline-button track-cover-button" onClick={() => props.editCover(native.id)}
@@ -138,13 +147,13 @@ export function NowPlayingCard(props: NowPlayingProps) {
         </div>
       </header>
       <section aria-label={t("Текущий трек")} data-effect={effect} data-track-motion={reveal || undefined} className={`hero hero-style-${hero}${effect !== 'off' ? ' hero-with-effect' : ''}${track?.backdropUrl ? ' hero-wide' : ''}${!track ? ' hero-empty' : ''}${featured ? ' hero-featured-art' : ''}`} style={{ '--hero-track-tone': tint, '--hero-tone': 'var(--hero-track-tone)' } as CSSProperties}>
-        <SceneBackground effect={effect} tone={track ? 'var(--hero-track-tone)' : undefined} strength={effectStrength} tempo={appearance.effectTempo} animate={playing} visible={motion && props.sceneVisible} sample={!vk && playing && appearance.audioReactive && !track?.online ? props.readSpectrum : undefined} />
+        <SceneBackground effect={effect} tone={track ? 'var(--hero-track-tone)' : undefined} strength={effectStrength} tempo={appearance.effectTempo} animate={playing} visible={motion && props.sceneVisible} sample={!site && playing && appearance.audioReactive && !track?.online ? props.readSpectrum : undefined} />
         {showPicture && !featured && <Artwork className="hero-image" track={track} imageUrl={track?.backdropUrl} reveal={reveal} />}
         {hero === 'vinyl' && <VinylRecord className="hero-disc" track={track} reveal={reveal} animate={hero === 'vinyl' && motion && playing && props.sceneVisible} />}
         <div className="hero-scrim" aria-hidden="true" />
         {centered && <Artwork track={track} className="hero-center-art" reveal={reveal} />}
         <div className="hero-content">
-          <div className="hero-label"><Signal playing={playing} /> {vk ? t('VK Музыка') : radio ? t("Прямой эфир") : track?.demo ? t("Демо-трек") : track?.online ? t("Онлайн-трек") : track ? t("Воспроизведение") : t("Ваша коллекция")}</div>
+          <div className="hero-label"><Signal playing={playing} /> {site ? t(siteName ?? 'VK Музыка') : radio ? t("Прямой эфир") : track?.demo ? t("Демо-трек") : track?.online ? t("Онлайн-трек") : track ? t("Воспроизведение") : t("Ваша коллекция")}</div>
           <div className="hero-track track-swap" key={trackKey}>
             <h2 title={track?.title}>{track?.title ?? t("Время для музыки")}</h2>
             <div className="hero-meta">
@@ -152,14 +161,17 @@ export function NowPlayingCard(props: NowPlayingProps) {
                 {track.artist && <span className="hero-dot" />}{track.online ? <OnlineCredit track={{ online: track.online }} /> : <span>{track.album}</span>}</>}</> : <span>{t("Добавьте аудиофайлы, чтобы начать.")}</span>}
             </div>
           </div>
-          {vk && props.vkControls && <div className="hero-vk-timeline"><SeekTimeline {...props.vkControls} /></div>}
+          {site && props.vkControls && <div className="hero-vk-timeline"><SeekTimeline {...props.vkControls} /></div>}
           <div className="hero-actions-row">
             {props.vkControls ? <TransportControls {...props.vkControls} /> : <button type="button" className="button primary-button hero-action" aria-label={toggleLabel} disabled={props.canToggle === false} onClick={track ? props.toggle : props.addMusic}>
               {track ? playing || props.loading ? <Pause size={16} fill="currentColor" /> : <Play className="play-icon" size={16} fill="currentColor" /> : <Plus size={18} />}
               <span>{toggleLabel}</span>
             </button>}
             {track && <>
-              {vk ? <>{props.vkControls?.vkLike && <VkLikeControl {...props.vkControls.vkLike} />}{props.vkControls?.vkDislike && <VkDislikeControl {...props.vkControls.vkDislike} />}{props.vkControls?.vkFavorite && <VkFavoriteControl {...props.vkControls.vkFavorite} />}<button type="button" className="icon-button hero-vk-return" onClick={props.openVk} aria-label={t('Вернуться к сайту VK')} title={t('Вернуться к сайту VK')}><Globe2 size={17} /></button></> : <>
+              {site ? <>{remote === 'vk' && props.vkControls?.vkLike && <VkLikeControl {...props.vkControls.vkLike} />}
+                {remote === 'vk' && props.vkControls?.vkDislike && <VkDislikeControl {...props.vkControls.vkDislike} />}
+                {remote === 'vk' && props.vkControls?.vkFavorite && <VkFavoriteControl {...props.vkControls.vkFavorite} />}
+                <button type="button" className="icon-button hero-vk-return" onClick={props.openVk} aria-label={returnLabel} title={returnLabel}><Globe2 size={17} /></button></> : <>
                 <FavoriteButton track={track} selected={props.favorite} toggle={props.toggleFavorite} />
                 {!radio && <DislikeButton track={track} selected={props.disliked.has(track.id)} toggle={props.toggleDislike} />}
                 <button type="button" className="icon-button hero-karaoke" disabled={radio || sessionCatalogId(track.id)} onClick={props.openKaraoke} aria-label={t("Караоке")} title={t("Караоке (L)")} aria-haspopup="dialog"><MicVocal size={17} /></button>

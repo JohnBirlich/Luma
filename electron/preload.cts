@@ -42,6 +42,7 @@ const bridge: DesktopBridge = {
   importDroppedFiles: (files) => ipcRenderer.invoke('library:drop', files.map((file) => webUtils.getPathForFile(file)).filter(Boolean)),
   removeTrack: (id) => ipcRenderer.invoke('library:remove', id),
   saveSharedPlaylist: (share) => ipcRenderer.invoke('playlist:share', share),
+  saveTrackCopy: (id) => ipcRenderer.invoke('library:save-copy', id),
   discord: {
     status: () => ipcRenderer.invoke('discord:status'),
     update: (client, track) => ipcRenderer.send('discord:update', client, track),

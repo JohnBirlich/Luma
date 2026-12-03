@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
+import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, LogIn, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { WebSiteController } from '../player/useWebSite';
 import { WEB_SITE_CONFIG } from '../shared/web-site';
@@ -14,8 +14,6 @@ function showBounds(slot: HTMLElement, pane: Element): WebBounds | null {
   const width = Math.min(box.right, clip.right, innerWidth) - x, height = Math.min(box.bottom, clip.bottom, innerHeight) - y;
   return width >= 170 && height >= 82 ? { x, y, width, height } : null;
 }
-
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export function WebSitePanel({ controller, connected, close }: {
   controller?: Pick<WebSiteController, 'view' | 'layout' | 'command' | 'reset'>;
@@ -72,14 +70,12 @@ export function WebSitePanel({ controller, connected, close }: {
 
   const { state, resetting, site } = view;
   const config = WEB_SITE_CONFIG[site];
-  const track = state.track;
   const send = (action: WebSiteAction, fraction?: number) => {
     setNotice('');
     void controller.command(action, fraction).then((ok) => {
       if (!ok) setNotice(action === 'seek' ? 'Перемотка сейчас недоступна на сайте.' : 'Эта команда сейчас недоступна на сайте.');
     });
   };
-  const progress = track?.duration && track.duration > 0 ? Math.min(1, (track.position ?? 0) / track.duration) : 0;
   return <section className="web-site" ref={panel} aria-label={t('Веб-плеер {0}', config.label)} onKeyDown={(event) => {
     if (event.key === 'Escape') { event.preventDefault(); close(); }
   }}>
@@ -89,6 +85,8 @@ export function WebSitePanel({ controller, connected, close }: {
       <span className="vk-site-origin" role="status"><LockKeyhole size={13} /><strong>{state.host || config.label}</strong>
         <small>{t(state.phase === 'loading' ? 'Загружаем…' : state.phase === 'failed' ? 'Недоступно' : 'Официальный сайт')}</small></span>
       <button className="icon-button" type="button" disabled={state.phase !== 'ready' || resetting} aria-label={t('На главную сайта')} title={t('На главную сайта')} onClick={() => send('home')}><Globe2 size={17} /></button>
+      <button className="button outline-button web-site-login-open" type="button" disabled={resetting} onClick={() => send('login')}
+        title={t('Войти в {0}', config.label)} aria-label={t('Войти в {0}', config.label)}><LogIn size={15} /><span>{t('Войти')}</span></button>
       <button className="icon-button" type="button" disabled={resetting || state.phase === 'loading'} aria-label={t('Сбросить сессию сайта')} title={t('Сбросить сессию сайта')}
         onClick={() => { setNotice(''); void controller.reset(); }}><RotateCcw size={17} /></button>
       <button className="icon-button" type="button" aria-label={t('Закрыть веб-плеер')} title={t('Закрыть веб-плеер')} onClick={close}><X size={19} /></button>
@@ -105,23 +103,5 @@ export function WebSitePanel({ controller, connected, close }: {
         <p>{t('Проверьте сеть и повторите попытку.')}</p>
         <button className="button primary-button" type="button" onClick={() => { setStalled(false); send('reload'); }}>{t('Повторить')}</button></div>}
     </div>
-    {track && <footer className="web-site-now" aria-label={t('Сейчас играет на сайте')}>
-      {state.cover ? <img className="web-site-cover" src={state.cover} alt="" />
-        : <span className="web-site-cover is-empty" aria-hidden="true"><LockKeyhole size={15} /></span>}
-      <div className="web-site-meta"><strong>{track.title}</strong><small>{track.artist || config.label}</small></div>
-      <div className="web-site-controls">
-        <button className="icon-button" type="button" aria-label={t('Предыдущий трек')} title={t('Предыдущий трек')} onClick={() => send('previous')}><SkipBack size={16} /></button>
-        <button className="icon-button web-site-toggle" type="button" aria-label={t(track.playing ? 'Пауза' : 'Играть')} title={t(track.playing ? 'Пауза' : 'Играть')} onClick={() => send('toggle')}>
-          {track.playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button>
-        <button className="icon-button" type="button" aria-label={t('Следующий трек')} title={t('Следующий трек')} onClick={() => send('next')}><SkipForward size={16} /></button>
-      </div>
-      <div className="web-site-timeline">
-        <span>{clock(track.position ?? 0)}</span>
-        <label className="web-site-track"><span className="sr-only">{t('Перемотка')}</span>
-          <input type="range" min="0" max="1000" value={Math.round(progress * 1000)} disabled={!track.duration}
-            onChange={(event) => send('seek', Number(event.currentTarget.value) / 1000)} /></label>
-        <span>{track.duration ? clock(track.duration) : '--:--'}</span>
-      </div>
-    </footer>}
   </section>;
 }

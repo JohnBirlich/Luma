@@ -277,7 +277,7 @@ async function smoke() {
   assert.notEqual(fallback.picture.src, first.picture.src, 'broken cover does not keep the previous track’s artwork');
   assert.equal(window.getTitle(), `Ty Zdes' — ${APP_NAME}`);
   assert.equal((await run('window.luma.getAppInfo()')).version, version);
-  const go = (name) => run(`[...document.querySelectorAll('nav .nav-item, .glass-navigation button')].find((item) => item.getAttribute('aria-label') === ${JSON.stringify(name)}).click()`);
+  const go = (name) => run(`[...document.querySelectorAll('nav .nav-item, .sidebar .nav-item')].find((item) => item.getAttribute('aria-label') === ${JSON.stringify(name)}).click()`);
   await go('Главная');
   assert.ok(!(await run(`document.querySelector('.lyrics-card')?.textContent.includes('Локальная строка')`)), 'previous lyrics do not carry over');
   await waitFor('appearance button', () => run(`!!document.querySelector('.scene-open')`));
@@ -2077,12 +2077,20 @@ async function smoke() {
       palettes.add(await run(`getComputedStyle(document.querySelector('.setting-card')).background`));
     }
     assert.equal(palettes.size, 5);
-    assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !document.querySelector('.sidebar')
-      && !!document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
-    assert.equal(await run(`document.querySelectorAll('.glass-dock-icon').length`), 7);
-    assert.equal(await run(`document.querySelector('.glass-navigation button.radio-dock')?.getAttribute('aria-label')`), 'Радио');
-    await click('.glass-sound');
-    await waitFor('the glass Dock opens the same EQ', () => run(`!!document.querySelector('.equalizer-dialog[open] .eq-response-path')`));
+    // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
+    assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
+      && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
+    assert.equal(await run(`document.querySelectorAll('.sidebar .nav-item').length`), 9);
+    assert.equal(await run(`document.querySelector('.sidebar .radio-shortcut')?.getAttribute('aria-label')`), 'Радио');
+    assert.equal(await run(`(() => {
+      const shell = document.querySelector('.app-shell');
+      const bar = document.querySelector('.sidebar').getBoundingClientRect();
+      const main = document.querySelector('.main-pane').getBoundingClientRect();
+      const player = document.querySelector('.player-bar').getBoundingClientRect();
+      return bar.right <= main.left + 1 && main.width > bar.width * 2 && Math.abs(player.width - shell.clientWidth) < 2;
+    })()`), true, 'the source list sits beside the content and the transport spans the window');
+    await click('.sidebar [aria-label="Эквалайзер из боковой панели"]');
+    await waitFor('the MacOS source list opens the same EQ', () => run(`!!document.querySelector('.equalizer-dialog[open] .eq-response-path')`));
     await click('.equalizer-content .dialog-footer .primary-button');
     await click('.settings-back');
     await click('.settings-page [aria-label="Интеграции"]');
@@ -2117,9 +2125,9 @@ async function smoke() {
     await click('.title-settings');
     await waitFor('settings index reopens after using the back arrow', () => run(`!!document.querySelector('.settings-reset') && !!document.querySelector('.settings-page [aria-label="Appearance"]')`));
     await closeSettings();
-    await click('.glass-navigation button.radio-dock[aria-label="Radio"]');
-    await waitFor('glass Dock Radio opens the native station list in English', () => run(`!!document.querySelector('.radio-shelves')
-      && document.querySelector('.glass-navigation button.radio-dock')?.getAttribute('aria-current') === 'page'
+    await click('.sidebar .radio-shortcut[aria-label="Radio"]');
+    await waitFor('MacOS Radio opens the native station list in English', () => run(`!!document.querySelector('.radio-shelves')
+      && document.querySelector('.sidebar .radio-shortcut')?.getAttribute('aria-current') === 'page'
       && document.querySelector('${onlineAudio}').paused`));
     const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
     window.webContents.reload();
@@ -2251,7 +2259,7 @@ async function smoke() {
     return raw.includes('"code":4') ? raw : undefined;
   });
   assert.doesNotMatch(persisted, /private-test|desktop\.failed/u);
-  // The glass shell has no sidebar; diagnostics is available from Menu in either layout.
+  // MacOS keeps the same source list; diagnostics is available from it and from Menu.
   await go('Меню');
   await click('.menu-page [aria-label="Диагностика"]');
   await waitFor('diagnostics page', () => run(`document.querySelector('h1')?.textContent === 'Диагностика' && !!document.querySelector('.journal-entry.level-error')`));

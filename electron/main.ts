@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, APP_PROFILE_DIR, APP_USER_MODEL_ID, RELEASES_URL } from '../src/shared/app-info.js';
 import { WIDGET_SHORTCUT } from '../src/shared/customization.js';
@@ -313,6 +313,18 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     return true;
   });
   ipcMain.handle('library:audio-format', (event, id: unknown) => { appWindow(event); return library.audioFormat(id); });
+  ipcMain.handle('library:save-copy', async (event, id: unknown) => {
+    const owner = appWindow(event);
+    const source = typeof id === 'string' ? library.mediaPath(id, 'audio') : undefined;
+    if (!source) return false;
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      title: t('Сохранить трек как файл'), defaultPath: basename(source), filters: [{ name: t('Аудиофайл'), extensions: [extname(source).slice(1).toLowerCase() || 'mp3'] }],
+    });
+    if (canceled || !filePath) return false;
+    if (resolve(filePath) === resolve(source)) return true;
+    await copyFile(source, filePath);
+    return true;
+  });
   ipcMain.handle('library:list', (event) => { appWindow(event); return library.list(); });
   ipcMain.handle('library:choose', async (event) => {
     const owner = appWindow(event);

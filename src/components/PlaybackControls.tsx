@@ -10,7 +10,7 @@ export interface TransportProps {
   canToggle?: boolean;
   canShuffle?: boolean;
   canRepeat?: boolean;
-  source?: 'vk';
+  source?: 'vk' | 'web';
   live?: boolean;
   playing: boolean;
   shuffle: boolean;
@@ -25,7 +25,7 @@ export interface TransportProps {
 }
 
 export interface TimelineProps { live?: boolean; elapsed: number; duration: number; seekable?: boolean; seek(seconds: number): void }
-export interface VolumeProps { source?: 'vk'; volume: number; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
+export interface VolumeProps { source?: 'vk' | 'web'; volume: number; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
 export interface VkFavoriteProps { selected: boolean; toggle(): void }
 /** VK's own feedback pair, mirrored so Luma offers the same controls as its library player. */
 export interface VkLikeProps { liked?: boolean; toggle(): void }
@@ -37,19 +37,19 @@ export type PlaybackProps = TransportProps & TimelineProps & VolumeProps & {
 export function TransportControls({ hasTrack, canToggle, canShuffle, canRepeat, source, live, playing, shuffle, repeat, hasPrevious, hasNext, togglePlay, toggleShuffle, toggleRepeat, previous, next }: TransportProps) {
   const t = useText();
   const playLabel = live ? t(playing ? "Остановить эфир" : "Слушать эфир") : t(playing ? "Пауза" : "Воспроизвести");
-  const repeatLabel = repeat === 'one' ? t("Повтор: один трек") : repeat === 'all' ? t(source === 'vk' ? 'Повтор: все треки VK' : 'Повтор: вся очередь') : t("Повтор выключен");
+  const repeatLabel = repeat === 'one' ? t("Повтор: один трек") : repeat === 'all' ? t(source === 'vk' ? 'Повтор: все треки VK' : source === 'web' ? 'Повтор: все треки сервиса' : 'Повтор: вся очередь') : t("Повтор выключен");
   const previousLabel = t(live ? 'Предыдущая станция' : 'Предыдущий трек');
   const nextLabel = t(live ? 'Следующая станция' : 'Следующий трек');
-  const shuffleLabel = t(source === 'vk' ? 'Перемешать треки VK' : 'Перемешать очередь');
+  const shuffleLabel = t(source === 'vk' ? 'Перемешать треки VK' : source === 'web' ? 'Перемешать треки сервиса' : 'Перемешать очередь');
   return <div className="transport-controls">
-    {(source !== 'vk' || canShuffle) && <button type="button" className="icon-button mode-button" onClick={toggleShuffle} aria-pressed={!live && shuffle}
+    {(!source || canShuffle) && <button type="button" className="icon-button mode-button" onClick={toggleShuffle} aria-pressed={!live && shuffle}
       title={shuffleLabel} aria-label={shuffleLabel} disabled={!hasTrack || live}><Shuffle size={17} /></button>}
     <button type="button" className="icon-button step-button" onClick={previous} title={previousLabel} aria-label={previousLabel} disabled={!hasPrevious}><SkipBack size={19} fill="currentColor" /></button>
     <button type="button" className="play-button" onClick={togglePlay} title={live ? playLabel : t(playing ? "Пауза (Пробел)" : "Воспроизвести (Пробел)")} aria-label={playLabel} disabled={!hasTrack || canToggle === false}>
       {playing ? <Pause size={18} fill="currentColor" /> : <Play className="play-icon" size={18} fill="currentColor" />}
     </button>
     <button type="button" className="icon-button step-button" onClick={next} title={nextLabel} aria-label={nextLabel} disabled={!hasNext}><SkipForward size={19} fill="currentColor" /></button>
-    {(source !== 'vk' || canRepeat) && <button type="button" className="icon-button mode-button" onClick={toggleRepeat} aria-pressed={!live && repeat !== 'off'}
+    {(!source || canRepeat) && <button type="button" className="icon-button mode-button" onClick={toggleRepeat} aria-pressed={!live && repeat !== 'off'}
       title={repeatLabel} aria-label={repeatLabel} disabled={!hasTrack || live}>{repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}</button>}
   </div>;
 }
@@ -70,12 +70,12 @@ export function SeekTimeline({ elapsed, duration, seek, live, seekable }: Timeli
 
 export function VolumeControl({ source, volume, canVolume, canMute, setVolume, toggleMute }: VolumeProps) {
   const t = useText();
-  if (source === 'vk' && !canVolume) return null;
+  if (source && !canVolume) return null;
   const percent = Math.round(volume * 100);
   const label = volume ? t("Выключить звук") : t("Включить звук");
   const Volume = volume === 0 ? VolumeX : volume <= 0.45 ? Volume1 : Volume2;
   return <div className="volume">
-    {(source !== 'vk' || canMute) && <button type="button" className="icon-button" onClick={toggleMute} title={`${label} (M)`} aria-label={label}><Volume size={19} /></button>}
+    {(!source || canMute) && <button type="button" className="icon-button" onClick={toggleMute} title={`${label} (M)`} aria-label={label}><Volume size={19} /></button>}
     <input type="range" className="range" min={0} max={100} value={percent} aria-label={t("Громкость")} aria-valuetext={`${percent}%`}
       onChange={(event) => setVolume(event.currentTarget.valueAsNumber / 100)} style={{ '--filled': `${percent}%` } as CSSProperties} />
   </div>;

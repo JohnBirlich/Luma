@@ -22,6 +22,7 @@ import { UpcomingTracks } from './UpcomingTracks';
 
 interface FullscreenPlayerProps extends PlaybackProps {
   track: TrackDisplay;
+  sourceName?: string;
   karaoke: boolean;
   karaokeStyle: KaraokeStyle;
   changeKaraokeStyle(style: KaraokeStyle): void;
@@ -50,7 +51,9 @@ interface FullscreenPlayerProps extends PlaybackProps {
 export function FullscreenPlayer(props: FullscreenPlayerProps) {
   const t = useText();
   const { track, tint, appearance, playing, favorite, close, karaoke } = props;
-  const vk = props.source === 'vk';
+  const site = !!props.source;
+  // VK keeps its own short name; the other services are named in full.
+  const returnLabel = props.source === 'vk' ? t('Вернуться к сайту VK') : t('Вернуться к сайту {0}', props.sourceName ?? t('Сервис'));
   const { hero, effect: scene, effectStrength, motion } = appearance;
   const ambient = karaoke || appearance.theme === 'macos';
   const artworkBackdrop = track.backdropUrl ?? track.artworkUrl;
@@ -58,7 +61,7 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
   const [karaokeQueue, setKaraokeQueue] = useState(false);
   const swipe = useRef<{ x: number; y: number } | undefined>(undefined);
   const [karaokeTools, setKaraokeTools] = useState<HTMLDivElement | null>(null);
-  const queueVisible = !vk && (karaoke ? karaokeQueue : appearance.fullscreenQueue);
+  const queueVisible = !site && (karaoke ? karaokeQueue : appearance.fullscreenQueue);
   function jumpToQueue() {
     const panel = ref.current?.querySelector<HTMLElement>('#immersive-upcoming');
     panel?.focus({ preventScroll: true });
@@ -92,13 +95,13 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
       {!ambient && scene === 'off' && artworkBackdrop && (hero === 'cover' || appearance.coverColors) &&
         <Artwork track={track} className="immersive-backdrop" imageUrl={artworkBackdrop} />}
       <SceneBackground effect={scene} tone={tint} strength={effectStrength * (karaoke ? .62 : 1)} tempo={appearance.effectTempo}
-        animate={playing} visible={motion && props.sceneVisible} sample={!vk && playing && appearance.audioReactive && !track.online ? props.readSpectrum : undefined} />
+        animate={playing} visible={motion && props.sceneVisible} sample={!site && playing && appearance.audioReactive && !track.online ? props.readSpectrum : undefined} />
       {(!ambient || scene !== 'off') && <div aria-hidden="true" className="immersive-scrim" />}
       <header className="immersive-header">
         <button type="button" className="icon-button immersive-collapse" onClick={close} title={t("Свернуть (Esc)")} aria-label={t("Свернуть полноэкранный плеер")}><ChevronDown size={24} /></button>
-        <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong>{vk ? t('VK Музыка') : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>
+        <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong>{site ? t(props.sourceName ?? 'VK Музыка') : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>
         <div className="immersive-header-actions">
-          {vk ? <button type="button" className="icon-button immersive-vk-return" onClick={props.openVk} aria-label={t('Вернуться к сайту VK')} title={t('Вернуться к сайту VK')}><Globe2 size={20} /></button> : <>
+          {site ? <button type="button" className="icon-button immersive-vk-return" onClick={props.openVk} aria-label={returnLabel} title={returnLabel}><Globe2 size={20} /></button> : <>
             <button type="button" className="icon-button immersive-karaoke-toggle" onClick={props.toggleKaraoke} disabled={!karaoke && (props.live || sessionCatalogId(track.id))}
               aria-pressed={karaoke} aria-label={t('Караоке')} title={t(karaoke ? 'Вернуться к обложке' : 'Караоке (L)')}><MicVocal size={20} /></button>
             <button type="button" className="icon-button immersive-queue-toggle" onClick={karaoke ? () => setKaraokeQueue(!karaokeQueue) : props.toggleQueue}
@@ -137,7 +140,7 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
           <div className="immersive-meta">
             <div key={`${track.title}\n${track.artist}`} className="track-swap"><h1 id="immersive-title" title={track.title}>{track.title}</h1>{track.artist && <p title={track.artist}>{track.artist}</p>}
               {(track.online || track.album) && <small title={track.album}>{track.online ? <OnlineCredit track={{ online: track.online }} /> : track.album}</small>}</div>
-            {vk ? (props.vkLike || props.vkDislike || props.vkFavorite) && <div className="immersive-feedback">
+            {site ? (props.vkLike || props.vkDislike || props.vkFavorite) && <div className="immersive-feedback">
               {props.vkLike && <VkLikeControl {...props.vkLike} />}
               {props.vkDislike && <VkDislikeControl {...props.vkDislike} />}
               {props.vkFavorite && <VkFavoriteControl {...props.vkFavorite} />}</div> : <div className="immersive-feedback">

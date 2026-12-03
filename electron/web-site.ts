@@ -1,8 +1,9 @@
 import { session, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebSite, webCoverUrl, webSiteHome } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
 import type { WebSiteId, WebSiteState } from '../src/shared/web-site.js';
+import { webCosmeticScript } from './web-appearance.js';
 import { readWebProbe, webInspectScript, webSeekScript } from './web-player.js';
 import type { WebControls, WebProbeResult } from './web-player.js';
 
@@ -86,10 +87,20 @@ export class WebSites {
     const contents = view.webContents;
     contents.setAudioMuted(false);
     const publish = () => this.publishSite(guest);
+    // Spotify and Yandex open album and playlist pages in a popup window; Luma keeps
+    // every press inside the same guest so the music plays where the tab is.
+    contents.setWindowOpenHandler(({ url }) => {
+      const same = WEB_SITE_CONFIG[site].hosts.some((host) => url.startsWith(`https://${host}`));
+      if (same) void contents.loadURL(url).catch(() => {});
+      return { action: 'deny' };
+    });
     contents.on('dom-ready', () => {
+      this.applyCosmetics(guest);
       this.publish(guest, { phase: 'ready' });
       void this.read(guest);
     });
+    contents.on('did-navigate', () => this.applyCosmetics(guest));
+    contents.on('did-navigate-in-page', () => this.applyCosmetics(guest));
     contents.on('did-fail-load', (_event, code, description, address, isMainFrame) => {
       if (!isMainFrame || code === -3 /* aborted */) return;
       this.publish(guest, { phase: 'failed' });
@@ -98,10 +109,11 @@ export class WebSites {
     });
     contents.on('did-navigate', publish);
     contents.on('did-navigate-in-page', publish);
+    contents.on('did-finish-load', () => this.applyCosmetics(guest));
     contents.on('will-navigate', (event, target) => {
       if (!WEB_SITE_CONFIG[site].hosts.some((host) => target.startsWith(`https://${host}/`) || target === `https://${host}`)) event.preventDefault();
     });
-    const box = readWebBounds(bounds);
+    const box = readWebBounds(bounds, owner.webContents.getZoomFactor());
     view.setBounds(box ?? { x: 0, y: 0, width: 0, height: 0 });
     view.setVisible(false);
     const start = typeof url === 'string' ? url : '';
@@ -109,6 +121,13 @@ export class WebSites {
     void contents.loadURL(safe).catch(() => this.publish(guest, { phase: 'failed' }));
     guest.poll = setInterval(() => void this.read(guest), 1_200);
     return true;
+  }
+
+  private applyCosmetics(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return;
+    const code = webCosmeticScript(guest.site);
+    void contents.executeJavaScript(code, true).catch(() => {});
   }
 
   private publishSite(guest: Guest) {
@@ -126,10 +145,12 @@ export class WebSites {
   layout(owner: BrowserWindow, id: unknown, bounds: unknown, foreground?: unknown) {
     const guest = this.find(owner, id);
     if (!guest || guest.view.webContents.isDestroyed()) return false;
-    const box = readWebBounds(bounds);
+    const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
     if (!box) {
       guest.shown = false;
       guest.view.setVisible(false);
+      // Leaving the pane is not a pause: the service keeps its sound until the user stops it.
+      guest.view.webContents.setAudioMuted(false);
       // Detach as well: a hidden sibling view must never sit above another guest.
       try { guest.owner.contentView.removeChildView(guest.view); } catch { /* not attached */ }
       return true;
@@ -138,6 +159,7 @@ export class WebSites {
     // Re-adding an attached child raises it, so the visible guest is always on top.
     guest.owner.contentView.addChildView(guest.view);
     guest.view.setVisible(true);
+    guest.view.webContents.setAudioMuted(false);
     void foreground;
     if (!guest.shown) {
       guest.shown = true;
@@ -178,6 +200,7 @@ export class WebSites {
     }
     if (command === 'reload') { contents.reload(); return true; }
     if (command === 'home') { void contents.loadURL(webSiteHome(guest.site)).catch(() => {}); return true; }
+    if (command === 'login') { void contents.loadURL(WEB_SITE_CONFIG[guest.site].login).catch(() => {}); return true; }
     if (command === 'seek') {
       const fraction = typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : undefined;
       if (fraction === undefined) return false;
@@ -242,17 +265,22 @@ export class WebSites {
 
   private async read(guest: Guest) {
     const contents = guest.view.webContents;
-    if (guest.reading || contents.isDestroyed() || !guest.shown) return;
+    // A guest that is playing keeps reporting while its pane is away: the dock on the
+    // home screen mirrors the service, so it must not freeze the moment the tab closes.
+    const playing = guest.state.track?.playing === true;
+    if (guest.reading || contents.isDestroyed() || (!guest.shown && !playing)) return;
     guest.reading = true;
     try {
       const raw = await contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
       const result = readWebProbe(raw);
       if (this.guests.get(guest.id) !== guest) return;
       if (!result) { this.publishSite(guest); return; }
+      const link = webSiteUrl(guest.site, result.href);
       const track = result.title ? {
         title: result.title,
         artist: result.artist,
         playing: result.playing,
+        ...(link ? { link } : {}),
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
       } : undefined;

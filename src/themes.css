@@ -1,0 +1,98 @@
+/* Character for the coloured themes. «Стандартная» (amber) is deliberately absent:
+   it is the plain dark material and must stay exactly as it has always looked.
+   Each theme below gets its own depth (gradient washes), its own glass (rim, glow)
+   and its own motion-free texture, all built from that theme's accent. */
+
+/* ── Океан: deep water, caustic light from above ───────────────────────────── */
+[data-theme='ocean'] .app-shell {
+  background:
+    radial-gradient(120% 80% at 50% -12%, #2a6f9c3d, transparent 62%),
+    radial-gradient(90% 60% at 92% 92%, #164a6b3d, transparent 66%),
+    linear-gradient(168deg, #0d1a27, var(--stage-bg) 46%, #0a1622);
+}
+[data-theme='ocean'] .main-pane {
+  background: linear-gradient(180deg, #1230472e, transparent 22%), color-mix(in srgb, var(--stage-bg), #0b1b2a 34%);
+}
+[data-theme='ocean'] .sidebar { background: linear-gradient(180deg, #12283a, var(--sidebar-bg) 62%, #0e202f); }
+[data-theme='ocean'] .title-bar { background: linear-gradient(180deg, #16324a, var(--chrome-bg) 88%); border-bottom-color: #8ecffc26; }
+[data-theme='ocean'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .menu-items, .menu-about, .online-panel, .mix-card, .track-card) {
+  border-color: #8ecffc26;
+  background: linear-gradient(158deg, #1b33475c, transparent 58%), var(--panel-bg);
+  box-shadow: inset 0 1px #8ecffc1a, 0 10px 28px #04121e66;
+}
+[data-theme='ocean'] .hero { box-shadow: inset 0 0 0 1px #8ecffc1f, 0 18px 48px #04121e73; }
+[data-theme='ocean'] .hero-scrim { background: linear-gradient(90deg, #0a1a28f2 2%, #0a1a28cc 40%, #0a1a2847 76%, #0a1a2814); }
+[data-theme='ocean'] .nav-item[aria-current='page'] { background: linear-gradient(96deg, #8ecffc26, #8ecffc0d); border-color: #8ecffc40; }
+[data-theme='ocean'] .primary-button { background: linear-gradient(150deg, #a9deff, var(--accent) 58%, #4a92c6); border-color: #a9deff59; }
+[data-theme='ocean'] .player-bar { background: linear-gradient(180deg, #0e2233f0, var(--chrome-bg)); border-top: 1px solid #8ecffc26; }
+[data-theme='ocean'] .play-button { box-shadow: inset 0 1px #ffffff2e, 0 4px 18px #8ecffc3d; }
+[data-theme='ocean'] .range::-webkit-slider-runnable-track { background-image: linear-gradient(90deg, #6fb9ea, var(--accent)); }
+
+/* ── Сирень: nebula glass ──────────────────────────────────────────────────── */
+[data-theme='violet'] .app-shell {
+  background:
+    radial-gradient(80% 60% at 18% 6%, #b689f652, transparent 58%),
+    radial-gradient(70% 56% at 88% 84%, #f78fc94d, transparent 62%),
+    linear-gradient(158deg, #1b1226, var(--stage-bg) 52%, #150f1f);
+}
+[data-theme='violet'] .main-pane { background: radial-gradient(120% 70% at 50% 0%, #4a2a6b3d, transparent 54%), var(--stage-bg); }
+[data-theme='violet'] .sidebar { background: linear-gradient(184deg, #241834, var(--sidebar-bg) 68%, #1b1226); }
+[data-theme='violet'] .title-bar { background: linear-gradient(180deg, #251936, var(--chrome-bg) 90%); border-bottom-color: #ceb1fb26; }
+[data-theme='violet'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .menu-items, .menu-about, .online-panel, .mix-card, .track-card) {
+  border-color: #ceb1fb2e;
+  background: linear-gradient(150deg, #3a245480, #2a1c3d1f 56%), #ffffff08;
+  box-shadow: inset 0 1px #ceb1fb21, 0 12px 30px #0d0716a6;
+}
+[data-theme='violet'] .hero { box-shadow: inset 0 0 0 1px #ceb1fb26, 0 20px 52px #0d071699; }
+[data-theme='violet'] .hero-scrim { background: linear-gradient(90deg, #150e1ff5 2%, #150e1fd6 38%, #150e1f52 74%, #150e1f12); }
+[data-theme='violet'] .nav-item[aria-current='page'] { background: linear-gradient(96deg, #ceb1fb2e, #f78fc918); border-color: #ceb1fb45; }
+[data-theme='violet'] .primary-button { background: linear-gradient(150deg, #e6d4ff, var(--accent) 56%, #9d7ad1); border-color: #e6d4ff5c; }
+[data-theme='violet'] .player-bar { background: linear-gradient(180deg, #20162ee8, var(--chrome-bg)); border-top: 1px solid #ceb1fb24; }
+[data-theme='violet'] .play-button { box-shadow: inset 0 1px #ffffff30, 0 4px 20px #ceb1fb4a; }
+[data-theme='violet'] .range::-webkit-slider-runnable-track { background-image: linear-gradient(90deg, #f78fc9, var(--accent)); }
+[data-theme='violet'] .hub-hero::before { background: linear-gradient(91deg, #2a1145d9, #4a256b47 56%, transparent); }
+
+/* ── Хвоя: forest moss with a fine grain ───────────────────────────────────── */
+[data-theme='pine'] .app-shell {
+  background:
+    radial-gradient(100% 70% at 50% -14%, #4f8f6440, transparent 60%),
+    linear-gradient(172deg, #0f1b16, var(--stage-bg) 48%, #0b1512);
+}
+[data-theme='pine'] .app-shell::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: repeating-linear-gradient(103deg, #a4dfb40a 0 1px, transparent 1px 5px);
+  opacity: .5;
+}
+[data-theme='pine'] .app-shell > * { z-index: 1; }
+[data-theme='pine'] .main-pane { background: linear-gradient(180deg, #14332259, transparent 26%), var(--stage-bg); }
+[data-theme='pine'] .sidebar { background: linear-gradient(178deg, #17281f, var(--sidebar-bg) 64%, #101d17); }
+[data-theme='pine'] .title-bar { background: linear-gradient(180deg, #182a22, var(--chrome-bg) 90%); border-bottom-color: #a4dfb426; }
+[data-theme='pine'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .menu-items, .menu-about, .online-panel, .mix-card, .track-card) {
+  border-color: #a4dfb426;
+  background: linear-gradient(160deg, #20422f45, #182a2214 62%), var(--panel-bg);
+  box-shadow: inset 0 1px #a4dfb41c, 0 10px 26px #050d0aa6;
+}
+[data-theme='pine'] .hero { box-shadow: inset 0 0 0 1px #a4dfb421, 0 18px 46px #050d0a99; }
+[data-theme='pine'] .hero-scrim { background: linear-gradient(90deg, #0c1712f5 2%, #0c1712d1 40%, #0c171249 76%, #0c171214); }
+[data-theme='pine'] .nav-item[aria-current='page'] { background: linear-gradient(96deg, #a4dfb42b, #a4dfb40f); border-color: #a4dfb43d; }
+[data-theme='pine'] .primary-button { background: linear-gradient(150deg, #c6f0d0, var(--accent) 58%, #6bab7d); border-color: #c6f0d054; }
+[data-theme='pine'] .player-bar { background: linear-gradient(180deg, #14261deb, var(--chrome-bg)); border-top: 1px solid #a4dfb421; }
+[data-theme='pine'] .play-button { box-shadow: inset 0 1px #ffffff2b, 0 4px 18px #a4dfb43d; }
+[data-theme='pine'] .range::-webkit-slider-runnable-track { background-image: linear-gradient(90deg, #8fd6a4, var(--accent)); }
+
+/* The two glows above also reach the light MacOS material only as a tint, never as texture. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme='ocean'] .app-shell::after,
+  [data-theme='violet'] .app-shell::after {
+    content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(42% 34% at 74% 12%, var(--accent-shadow), transparent 70%);
+    opacity: .5; animation: theme-drift 26s ease-in-out infinite alternate;
+  }
+  [data-theme='ocean'] .app-shell > *, [data-theme='violet'] .app-shell > * { z-index: 1; }
+}
+@keyframes theme-drift {
+  from { transform: translate3d(-3%, -2%, 0) scale(1); }
+  to { transform: translate3d(4%, 3%, 0) scale(1.12); }
+}
+[data-theme='ocean'] .app-shell.motion-off::after,
+[data-theme='violet'] .app-shell.motion-off::after { animation: none; }

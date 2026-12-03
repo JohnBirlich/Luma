@@ -19,3 +19,7 @@
 .web-site-track { display: flex; flex: 1; min-width: 0; }
 .web-site-track input { width: 100%; accent-color: var(--accent-light); }
 @container (max-width: 560px) { .web-site-timeline { display: none; } }
+/* The site's own player is mirrored into Luma's player bar, so the panel keeps only the
+   site itself and a way to sign in. */
+.web-site-login-open { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 10px; font-size: 12px; }
+@container (max-width: 460px) { .web-site-login-open span { display: none; } }

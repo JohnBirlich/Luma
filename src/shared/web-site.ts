@@ -23,6 +23,8 @@ export interface WebSiteConfig {
   auth: readonly string[];
   /** Hosts allowed to serve the cover Luma mirrors into its own player. */
   artwork: readonly string[];
+  /** The site's own sign-in page, opened from Luma's panel bar. */
+  login: string;
 }
 
 export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
@@ -33,6 +35,7 @@ export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
     hosts: ['music.yandex.ru', 'music.yandex.com', 'yandex.ru', 'passport.yandex.ru', 'passport.yandex.com', 'oauth.yandex.ru'],
     auth: ['passport.yandex.ru', 'passport.yandex.com', 'oauth.yandex.ru'],
     artwork: ['avatars.yandex.net', 'music.yandex.ru', 'music.yandex.com'],
+    login: 'https://passport.yandex.ru/auth?retpath=https%3A%2F%2Fmusic.yandex.ru%2F',
   },
   spotify: {
     label: 'Spotify',
@@ -41,6 +44,7 @@ export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
     hosts: ['open.spotify.com', 'accounts.spotify.com'],
     auth: ['accounts.spotify.com'],
     artwork: ['i.scdn.co'],
+    login: 'https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F',
   },
 };
 
@@ -48,6 +52,8 @@ export interface WebNowPlaying {
   title: string;
   artist: string;
   playing: boolean;
+  /** The service's own page of this track; copied when the user shares the listen. */
+  link?: string;
   /** Seconds into the track and its length, when the page exposes an <audio> element. */
   position?: number;
   duration?: number;
@@ -66,22 +72,29 @@ export interface WebSiteState {
 
 export const WEB_TRANSPORT = ['previous', 'toggle', 'next'] as const;
 export type WebTransport = typeof WEB_TRANSPORT[number];
-export type WebSiteAction = WebTransport | 'seek' | 'back' | 'reload' | 'home';
+export type WebSiteAction = WebTransport | 'seek' | 'back' | 'reload' | 'home' | 'login';
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
-  typeof value === 'string' && ([...WEB_TRANSPORT, 'seek', 'back', 'reload', 'home'] as readonly string[]).includes(value)
+  typeof value === 'string' && ([...WEB_TRANSPORT, 'seek', 'back', 'reload', 'home', 'login'] as readonly string[]).includes(value)
     ? value as WebSiteAction : undefined;
 
 export interface WebBounds { x: number; y: number; width: number; height: number }
 
-export function readWebBounds(value: unknown): WebBounds | null | undefined {
+/**
+ * The renderer reports CSS pixels, while a native view is placed in window pixels: the
+ * window's own zoom factor is applied here, exactly like the VK guest does. Without it
+ * the site keeps laying itself out for a viewport that is not the one on screen.
+ */
+export function readWebBounds(value: unknown, zoom = 1): WebBounds | null | undefined {
   if (value === null) return null;
   if (!value || typeof value !== 'object') return undefined;
   const box = value as Partial<WebBounds>;
   const numbers = [box.x, box.y, box.width, box.height];
   if (!numbers.every((part) => typeof part === 'number' && Number.isFinite(part))) return undefined;
+  const factor = Number.isFinite(zoom) && zoom > 0.2 && zoom < 5 ? zoom : 1;
   const [x, y, width, height] = numbers as number[];
   if (width < 120 || height < 80 || width > 8192 || height > 8192) return null;
-  return { x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)), width: Math.round(width), height: Math.round(height) };
+  const left = Math.round(x * factor), top = Math.round(y * factor);
+  return { x: Math.max(0, left), y: Math.max(0, top), width: Math.max(1, Math.round(width * factor)), height: Math.max(1, Math.round(height * factor)) };
 }
 
 const text = (value: unknown, limit = 160) => typeof value === 'string'
@@ -97,10 +110,13 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
   const seconds = (input: unknown) => typeof input === 'number' && Number.isFinite(input) && input >= 0 && input < 24 * 3600
     ? Math.round(input * 10) / 10 : undefined;
   const position = seconds(data.position), duration = seconds(data.duration);
+  const address = typeof data.link === 'string' && data.link.length < 512 ? data.link : '';
+  const link = address && URL.canParse(address) && /^https?:$/.test(new URL(address).protocol) ? address : undefined;
   return {
     title,
     artist: text(data.artist, 120),
     playing: data.playing === true,
+    ...(link ? { link } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration && duration > 0 ? { duration } : {}),
   };

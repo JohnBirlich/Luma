@@ -19,8 +19,9 @@ interface PlayerBarProps extends PlaybackProps {
 export function PlayerBar(props: PlayerBarProps) {
   const t = useText();
   const { track } = props;
-  const vk = props.source === 'vk';
-  const artist = vk ? [track?.artist, t('VK Музыка')].filter(Boolean).join(' · ') : track?.artist ?? t('Добавьте музыку');
+  const site = !!props.source;
+  const siteName = props.track && 'sourceName' in props.track && typeof props.track.sourceName === 'string' ? props.track.sourceName : undefined;
+  const artist = site ? [track?.artist, t(siteName || 'VK Музыка')].filter(Boolean).join(' · ') : track?.artist ?? t('Добавьте музыку');
   return (
     <footer className={`player-bar${props.classic ? ' classic-player-bar' : ''}`} data-playback-source={props.source} aria-label={t("Управление воспроизведением")}>
       <button className="playing-mini" type="button" onClick={props.goToPlayer} aria-label={t("Открыть экран «Сейчас играет»")}>
@@ -30,7 +31,7 @@ export function PlayerBar(props: PlayerBarProps) {
       <div className="transport"><TransportControls {...props} /><SeekTimeline {...props} /></div>
       <div className="player-side-controls">
         <VolumeControl {...props} />
-        {!vk && <><span className="utility-divider" />
+        {!site && <><span className="utility-divider" />
           <button type="button" className="icon-button karaoke-toggle" aria-haspopup="dialog" disabled={!track || props.live || sessionCatalogId(track.id)} onClick={props.openKaraoke}
             title={t("Караоке (L)")} aria-label={t("Караоке")}><MicVocal size={18} /></button></>}
         <button type="button" className="icon-button presentation-toggle" aria-haspopup="dialog" disabled={!track} onClick={props.openPresentation}
