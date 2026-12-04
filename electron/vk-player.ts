@@ -190,14 +190,31 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   // so each is matched by any of its marker, label or icon, and the closest one to
   // the play button wins. “Не нравится” is never allowed to answer for “Нравится”.
   const dislikedLabel = /(?:не нрав|не понрав|не рекоменд|дизлайк|dislike|\bhate\b)/i;
+  // VK draws some switches as plain divs, so a class or test id is a better handle than
+  // a button wrapper: the site's own marker answers first, the label and icon after it.
+  const likeSelectors = '.top_audio_player_like, .audio_page_player_like, .audio_page_player2_like, .audio_player_btn_like,'
+    + ' [data-testid="audio-player-like"], [data-testid="MusicPlayer_Like"], [data-testid="music-player-like"],'
+    + ' [class*="Player__like"], [class*="AudioInfo__like"], [class*="player__like"], [class*="_like_button"]';
+  const dislikeSelectors = '.top_audio_player_dislike, .audio_page_player_dislike, .audio_page_player2_dislike,'
+    + ' [data-testid="audio-player-dislike"], [data-testid="MusicPlayer_Dislike"], [class*="Player__dislike"], [class*="player__dislike"]';
+  const likeIcon = /vkuiIcon--(?:like|heart|thumbs_up)(?:_(?:outline|filled|active))?_/i;
+  const likeWord = /(?:нравится|понрав|\blike\b|favorite|love)/i;
+  // `pick` accepts a selector for the icon, so the same glyphs are addressed by class.
+  const likeIconSelector = 'svg[class*="vkuiIcon--like"], svg[class*="vkuiIcon--heart"], svg[class*="vkuiIcon--thumbs_up"]';
+  const dislikeIconSelector = 'svg[class*="vkuiIcon--dislike"], svg[class*="vkuiIcon--thumbs_down"], svg[class*="vkuiIcon--thumb_down"]';
   const controls = {
     ...transport,
-    shuffle: findControl(/(?:перемеш|вперемешк|в случайном порядке|случайный порядок|shuffle)/i, /vkuiIcon--shuffle(?:_(?:outline|filled|active))?_/i),
-    repeat: findControl(/(?:повтор|зацикл|repeat)/i, /vkuiIcon--repeat(?:_(?:outline|filled|active))?_/i),
-    like: findControl(/(?:нравится|понрав|\blike\b|favorite|love)/i,
-      /vkuiIcon--(?:like|heart|thumbs_up)(?:_(?:outline|filled|active))?_/i, dislikedLabel),
-    dislike: findControl(dislikedLabel, /vkuiIcon--(?:dislike|thumbs_down|thumb_down)(?:_(?:outline|filled|active))?_/i),
-    favorite: pick(roots, '.audio_page_player2_add, [data-testid="audio-player-library"], [data-testid*="library" i]',
+    shuffle: pick(roots, '.top_audio_player_shuffle, .audio_page_player_shuffle, .audio_page_player2_shuffle, [data-testid="audio-player-shuffle"], [class*="Player__shuffle"], [class*="player__shuffle"]',
+      /(?:перемеш|вперемешк|в случайном порядке|случайный порядок|shuffle)/i, 'svg[class*="vkuiIcon--shuffle"]')
+      || findControl(/(?:перемеш|вперемешк|в случайном порядке|случайный порядок|shuffle)/i, /vkuiIcon--shuffle(?:_(?:outline|filled|active))?_/i),
+    repeat: pick(roots, '.top_audio_player_repeat, .audio_page_player_repeat, .audio_page_player2_repeat, [data-testid="audio-player-repeat"], [class*="Player__repeat"], [class*="player__repeat"]',
+      /(?:повтор|зацикл|repeat)/i, 'svg[class*="vkuiIcon--repeat"]')
+      || findControl(/(?:повтор|зацикл|repeat)/i, /vkuiIcon--repeat(?:_(?:outline|filled|active))?_/i),
+    like: pick(roots, likeSelectors, likeWord, likeIconSelector)
+      || findControl(likeWord, likeIcon, dislikedLabel),
+    dislike: pick(roots, dislikeSelectors, dislikedLabel, dislikeIconSelector)
+      || findControl(dislikedLabel, /vkuiIcon--(?:dislike|thumbs_down|thumb_down)(?:_(?:outline|filled|active))?_/i),
+    favorite: pick(roots, '.audio_page_player2_add, .top_audio_player_add, .audio_page_player_add, [data-testid="audio-player-library"], [data-testid*="library" i], [class*="Player__add"], [class*="player__add"]',
       /^(?:(?:добавить|удалить) аудиозапись|добавить в (?:мою (?:музыку|коллекцию)|аудиозаписи)|удалить из (?:моей музыки|моей коллекции|аудиозаписей)|add to (?:my music|library)|remove from (?:my music|library))$/i),
     mute: pick(roots, '', /^(?:(?:выключить|включить) звук|mute|unmute)$/i),
   };

@@ -83,6 +83,7 @@ const bridge: DesktopBridge = {
     layout: (id, bounds, foreground) => ipcRenderer.invoke('web-site:layout', id, bounds, foreground),
     close: (id) => ipcRenderer.invoke('web-site:close', id),
     command: (id, action, fraction) => ipcRenderer.invoke('web-site:command', id, action, fraction),
+    pause: () => ipcRenderer.invoke('web-site:pause'),
     reset: (id) => ipcRenderer.invoke('web-site:reset', id),
     onState: (callback) => {
       const listener = (_event: IpcRendererEvent, id: number, state: WebSiteState) => callback(id, state);

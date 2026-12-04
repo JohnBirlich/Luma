@@ -57,6 +57,16 @@ export interface WebNowPlaying {
   /** Seconds into the track and its length, when the page exposes an <audio> element. */
   position?: number;
   duration?: number;
+  /** Marks the service itself renders; a field is present only when the site offers it. */
+  liked?: boolean;
+  disliked?: boolean;
+  /** Saved to the service's own library (Spotify's heart, Я.Музыка's «+»). */
+  favorite?: boolean;
+  shuffle?: boolean;
+  repeat?: 'off' | 'one' | 'all';
+  /** The service's own loudness and mute flag, when the page exposes one. */
+  volume?: number;
+  muted?: boolean;
 }
 
 export interface WebSiteState {
@@ -72,10 +82,13 @@ export interface WebSiteState {
 
 export const WEB_TRANSPORT = ['previous', 'toggle', 'next'] as const;
 export type WebTransport = typeof WEB_TRANSPORT[number];
-export type WebSiteAction = WebTransport | 'seek' | 'back' | 'reload' | 'home' | 'login';
+/** The switches a service may render; each site reports only the ones it has. */
+export const WEB_SWITCHES = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'] as const;
+export type WebSwitch = typeof WEB_SWITCHES[number];
+const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login'];
+export type WebSiteAction = WebTransport | WebSwitch | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login';
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
-  typeof value === 'string' && ([...WEB_TRANSPORT, 'seek', 'back', 'reload', 'home', 'login'] as readonly string[]).includes(value)
-    ? value as WebSiteAction : undefined;
+  typeof value === 'string' && WEB_ACTIONS.includes(value) ? value as WebSiteAction : undefined;
 
 export interface WebBounds { x: number; y: number; width: number; height: number }
 
@@ -112,6 +125,21 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
   const position = seconds(data.position), duration = seconds(data.duration);
   const address = typeof data.link === 'string' && data.link.length < 512 ? data.link : '';
   const link = address && URL.canParse(address) && /^https?:$/.test(new URL(address).protocol) ? address : undefined;
+  const mark = (input: unknown) => typeof input === 'boolean' ? input : undefined;
+  const repeat: 'off' | 'one' | 'all' | undefined = data.repeat === 'off' || data.repeat === 'one' || data.repeat === 'all' ? data.repeat : undefined;
+  const volume = typeof data.volume === 'number' && Number.isFinite(data.volume) && data.volume >= 0 && data.volume <= 1
+    ? Math.round(data.volume * 100) / 100 : undefined;
+  const flags = {
+    ...(mark(data.liked) === undefined ? {} : { liked: mark(data.liked) }),
+    ...(mark(data.disliked) === undefined ? {} : { disliked: mark(data.disliked) }),
+    ...(mark(data.favorite) === undefined ? {} : { favorite: mark(data.favorite) }),
+    ...(mark(data.shuffle) === undefined ? {} : { shuffle: mark(data.shuffle) }),
+    ...(repeat ? { repeat } : {}),
+    ...(volume === undefined ? {} : { volume }),
+    ...(typeof data.muted === 'boolean' ? { muted: data.muted } : {}),
+  };
+  // A track with no mark of its own keeps the fields out, so the dock only offers a
+  // switch the service actually renders for the track that is playing.
   return {
     title,
     artist: text(data.artist, 120),
@@ -119,6 +147,7 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
     ...(link ? { link } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration && duration > 0 ? { duration } : {}),
+    ...flags,
   };
 }
 

@@ -2,9 +2,9 @@ import { session, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
-import type { WebSiteId, WebSiteState } from '../src/shared/web-site.js';
-import { webCosmeticScript } from './web-appearance.js';
-import { readWebProbe, webInspectScript, webSeekScript } from './web-player.js';
+import type { WebBounds, WebNowPlaying, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
+import { webCosmeticScript, webParkScript } from './web-appearance.js';
+import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
 import type { WebControls, WebProbeResult } from './web-player.js';
 
 interface Guest {
@@ -20,9 +20,31 @@ interface Guest {
   reading: boolean;
   /** Where the site's own transport was last seen, so a command can press it. */
   controls?: WebControls;
+  /** A guest that is playing stays attached to the window even with its pane closed. */
+  attached: boolean;
+  /** The page has been told its pane is away and must keep playing. */
+  parked: boolean;
 }
 
 const MAX_COVER_BYTES = 3_000_000;
+/** The track field behind each switch a service may render. */
+const MARK: Record<string, 'liked' | 'disliked' | 'favorite' | 'shuffle' | 'repeat'> = {
+  like: 'liked', dislike: 'disliked', favorite: 'favorite', shuffle: 'shuffle', repeat: 'repeat',
+};
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Services repeat the artist inside their own title («Артист — Трек», or the artist as the
+ * whole title). The card shows the pair once, so a track never looks broken on the stage.
+ */
+function splitCredit(title: string, artist: string) {
+  const value = title.replace(/\s+/gu, ' ').trim();
+  if (!artist || !value) return { title: value, artist };
+  const quoted = artist.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const prefixed = new RegExp(`^${quoted}\\s*[—–\\-·:]\\s*(.+)$`, 'iu').exec(value);
+  if (prefixed) return { title: prefixed[1].trim(), artist };
+  return { title: value === artist ? value : value, artist };
+}
 export interface WebCover { mime: string; bytes: Uint8Array<ArrayBuffer> }
 const covers = new Map<string, WebCover>();
 
@@ -33,6 +55,8 @@ const covers = new Map<string, WebCover>();
  */
 export class WebSites {
   private readonly guests = new Map<number, Guest>();
+  /** One live guest per service and window, so a tab switch never restarts a player. */
+  private readonly bySite = new Map<string, Guest>();
   private readonly sessions = new Map<WebSiteId, Session>();
 
   artwork(id: string) {
@@ -68,7 +92,13 @@ export class WebSites {
   open(owner: BrowserWindow, id: unknown, siteValue: unknown, url: unknown, bounds: unknown) {
     const site = readWebSite(siteValue);
     if (!site || typeof id !== 'number') return false;
-    this.close(owner);
+    // Coming back to a service Luma already opened is not a reload: the same guest is
+    // brought forward, so a track that kept playing is still at its own position.
+    const parked = this.bySite.get(`${owner.id}:${site}`);
+    if (parked && !parked.view.webContents.isDestroyed()) {
+      this.reuse(parked, id, bounds);
+      return true;
+    }
     const view = new WebContentsView({
       webPreferences: {
         partition: WEB_SITE_CONFIG[site].partition,
@@ -79,10 +109,13 @@ export class WebSites {
       },
     });
     const guest: Guest = {
-      id, site, owner, view, shown: false, reading: false,
+      id, site, owner, view, shown: false, reading: false, attached: false, parked: false,
       state: { host: '', phase: 'loading', back: false, signIn: false },
     };
     this.guests.set(id, guest);
+    this.bySite.set(`${owner.id}:${site}`, guest);
+    // Opening one service silences the other: only one site may own the sound.
+    this.pauseOthers(owner, guest);
     this.partition(site);
     const contents = view.webContents;
     contents.setAudioMuted(false);
@@ -96,6 +129,8 @@ export class WebSites {
     });
     contents.on('dom-ready', () => {
       this.applyCosmetics(guest);
+      // A page that reloaded while its pane was closed is told again where it lives.
+      if (guest.parked && !contents.isDestroyed()) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
       this.publish(guest, { phase: 'ready' });
       void this.read(guest);
     });
@@ -146,26 +181,67 @@ export class WebSites {
     const guest = this.find(owner, id);
     if (!guest || guest.view.webContents.isDestroyed()) return false;
     const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
+    void foreground;
     if (!box) {
       guest.shown = false;
-      guest.view.setVisible(false);
       // Leaving the pane is not a pause: the service keeps its sound until the user stops it.
-      guest.view.webContents.setAudioMuted(false);
-      // Detach as well: a hidden sibling view must never sit above another guest.
-      try { guest.owner.contentView.removeChildView(guest.view); } catch { /* not attached */ }
+      this.park(guest);
       return true;
     }
-    guest.view.setBounds(box);
-    // Re-adding an attached child raises it, so the visible guest is always on top.
-    guest.owner.contentView.addChildView(guest.view);
-    guest.view.setVisible(true);
-    guest.view.webContents.setAudioMuted(false);
-    void foreground;
+    this.mount(guest, box);
     if (!guest.shown) {
       guest.shown = true;
       void this.read(guest);
     }
     return true;
+  }
+
+  /** Puts the guest back on screen at its pane's box, above every other guest. */
+  private mount(guest: Guest, box: WebBounds) {
+    const owner = guest.owner;
+    if (owner.isDestroyed() || guest.view.webContents.isDestroyed()) return;
+    guest.view.setBounds(box);
+    // Re-adding an attached child raises it, so the visible guest is always on top.
+    try { owner.contentView.addChildView(guest.view); guest.attached = true; } catch { /* window gone */ }
+    guest.view.setVisible(true);
+    guest.view.webContents.setAudioMuted(false);
+    void guest.view.webContents.executeJavaScript(webParkScript(false), true).catch(() => {});
+    guest.parked = false;
+  }
+
+  /**
+   * The pane is closed: the view stops painting, but a guest that owns the sound stays
+   * attached to the window so the page keeps running exactly as it did.
+   */
+  private park(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return;
+    contents.setAudioMuted(false);
+    guest.view.setVisible(false);
+    guest.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    // The page is told it is still on screen, so a player that stops on a hidden tab
+    // never notices that its pane was closed.
+    if (!guest.parked) {
+      guest.parked = true;
+      void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
+    }
+    if (guest.state.track?.playing === true) {
+      if (!guest.attached && !guest.owner.isDestroyed()) {
+        try { guest.owner.contentView.addChildView(guest.view); guest.attached = true; } catch { /* window gone */ }
+      }
+      return;
+    }
+    if (guest.attached) {
+      try { guest.owner.contentView.removeChildView(guest.view); } catch { /* not attached */ }
+      guest.attached = false;
+    }
+  }
+
+  /** A parked guest is re-checked whenever it starts or stops playing on its own. */
+  private settle(guest: Guest) {
+    if (guest.shown || guest.view.webContents.isDestroyed()) return;
+    const playing = guest.state.track?.playing === true;
+    if (playing !== guest.attached) this.park(guest);
   }
 
   close(owner?: BrowserWindow, id?: unknown) {
@@ -179,8 +255,11 @@ export class WebSites {
 
   private dispose(guest: Guest) {
     this.guests.delete(guest.id);
+    const key = `${guest.owner.id}:${guest.site}`;
+    if (this.bySite.get(key) === guest) this.bySite.delete(key);
     if (guest.poll) clearInterval(guest.poll);
     guest.cover = undefined;
+    guest.attached = false;
     try {
       guest.owner.contentView.removeChildView(guest.view);
     } catch { /* the window may already be gone */ }
@@ -199,40 +278,118 @@ export class WebSites {
       return true;
     }
     if (command === 'reload') { contents.reload(); return true; }
-    if (command === 'home') { void contents.loadURL(webSiteHome(guest.site)).catch(() => {}); return true; }
-    if (command === 'login') { void contents.loadURL(WEB_SITE_CONFIG[guest.site].login).catch(() => {}); return true; }
+    if (command === 'home') { this.load(guest, webSiteHome(guest.site)); return true; }
+    if (command === 'login') { this.load(guest, WEB_SITE_CONFIG[guest.site].login); return true; }
     if (command === 'seek') {
-      const fraction = typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : undefined;
+      const fraction = typeof ratio === 'number' && Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : undefined;
       if (fraction === undefined) return false;
       // The page's own progress bar is the target: a press in the middle of it is what a
       // listener would do, and it works even when the media comes from a blob stream.
+      const moved = await contents.executeJavaScript(webSeekScript(guest.site, fraction), true).catch(() => false);
       const seekable = guest.controls?.progress ?? (await this.controls(guest))?.progress;
-      if (seekable) {
-        const x = Math.round(seekable.left + seekable.width * Math.min(1, Math.max(0, fraction)));
-        this.press(contents, x, seekable.y);
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        void this.read(guest);
-        return true;
+      if (moved !== true && seekable) {
+        this.press(contents, Math.round(seekable.left + seekable.width * fraction), seekable.y);
       }
-      const moved = await contents.executeJavaScript(webSeekScript(fraction), true).catch(() => false);
+      await delay(260);
       void this.read(guest);
-      return moved === true;
+      return moved === true || !!seekable;
     }
-    // The site's own button is pressed with a real input event, exactly like VK's transport.
-    const target = guest.controls?.[command] ?? (await this.controls(guest))?.[command];
-    if (target && 'x' in target) {
-      this.press(contents, target.x, target.y);
-      await new Promise((resolve) => setTimeout(resolve, 250));
+    if (command === 'volume' || command === 'mute') {
+      const level = typeof ratio === 'number' && Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : undefined;
+      if (command === 'volume' && level === undefined) return false;
+      const changed = await contents.executeJavaScript(webLevelScript(guest.site, command, level), true).catch(() => false);
+      await delay(160);
+      void this.read(guest);
+      return changed === true;
+    }
+    const switchField = MARK[command];
+    const before = switchField ? this.mark(guest.state.track, switchField) : undefined;
+    if (!await this.play(guest, command)) {
+      // A site that frames its transport elsewhere still answers its own media keys.
+      const key = command === 'toggle' ? 'MediaPlayPause' : command === 'next' ? 'MediaNextTrack' : command === 'previous' ? 'MediaPreviousTrack' : '';
+      if (!key) return false;
+      contents.sendInputEvent({ type: 'keyDown', keyCode: key });
+      contents.sendInputEvent({ type: 'keyUp', keyCode: key });
+      await delay(360);
       void this.read(guest);
       return true;
     }
-    // A site that frames its transport elsewhere still answers its own media keys.
-    const key = command === 'toggle' ? 'MediaPlayPause' : command === 'next' ? 'MediaNextTrack' : 'MediaPreviousTrack';
-    contents.sendInputEvent({ type: 'keyDown', keyCode: key });
-    contents.sendInputEvent({ type: 'keyUp', keyCode: key });
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    void this.read(guest);
+    await delay(240);
+    let result = await this.read(guest);
+    if (!switchField || before === undefined) return true;
+    // A mark that did not move may still be waiting for the service: give it a moment,
+    // then press the very point Luma last saw, which is a genuine click on the button.
+    for (const wait of [180, 320]) {
+      await delay(wait);
+      if (this.mark(result, switchField) !== before) return true;
+      if (!guest.shown && !guest.attached) break;
+      const control = command as keyof WebControls;
+      const point = guest.controls?.[control] ?? (await this.controls(guest))?.[control];
+      if (!point || !('x' in point)) break;
+      this.press(contents, point.x, point.y);
+      result = await this.read(guest);
+    }
     return true;
+  }
+
+  /** Presses the site's own control, inside the page first so it works while parked. */
+  private async play(guest: Guest, command: WebSiteAction) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return false;
+    const clicked = await contents.executeJavaScript(webActionScript(guest.site, command), true).catch(() => false);
+    if (clicked === true) return true;
+    const control = command as keyof WebControls;
+    const target = guest.controls?.[control] ?? (await this.controls(guest))?.[control];
+    if (target && 'x' in target) {
+      this.press(contents, target.x, target.y);
+      return true;
+    }
+    return false;
+  }
+
+  /** Luma's own playback took over: every service guest goes quiet. */
+  pause(owner: BrowserWindow) {
+    for (const guest of [...this.guests.values()]) {
+      if (guest.owner !== owner || guest.state.track?.playing !== true) continue;
+      void this.play(guest, 'toggle');
+    }
+    return true;
+  }
+
+  /** Opens one service at a time: another site's sound never runs underneath. */
+  private pauseOthers(owner: BrowserWindow, keep: Guest) {
+    for (const other of [...this.guests.values()]) {
+      if (other === keep || other.owner !== owner || other.state.track?.playing !== true) continue;
+      void this.play(other, 'toggle');
+    }
+  }
+
+  private load(guest: Guest, url: string) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return;
+    const safe = WEB_SITE_CONFIG[guest.site].hosts.some((host) => url.startsWith(`https://${host}`)) ? url : webSiteHome(guest.site);
+    void contents.loadURL(safe).catch(() => {});
+  }
+
+  private mark(track: WebNowPlaying | undefined, field: 'liked' | 'disliked' | 'favorite' | 'shuffle' | 'repeat') {
+    if (!track) return undefined;
+    const value = track[field];
+    return typeof value === 'boolean' || typeof value === 'string' ? value : undefined;
+  }
+
+  /** Hands a service Luma already has alive to the renderer's fresh pane. */
+  private reuse(guest: Guest, id: number, bounds: unknown) {
+    if (guest.id !== id) {
+      this.guests.delete(guest.id);
+      guest.id = id;
+      this.guests.set(id, guest);
+    }
+    this.pauseOthers(guest.owner, guest);
+    // The new pane may have missed the states sent to the old one.
+    this.publish(guest, {});
+    void this.read(guest);
+    const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
+    if (box) { this.mount(guest, box); guest.shown = true; }
   }
 
   private press(contents: Electron.WebContents, x: number, y: number) {
@@ -276,18 +433,30 @@ export class WebSites {
       if (this.guests.get(guest.id) !== guest) return;
       if (!result) { this.publishSite(guest); return; }
       const link = webSiteUrl(guest.site, result.href);
-      const track = result.title ? {
-        title: result.title,
-        artist: result.artist,
+      // The service's own marks travel with the track: Luma only offers a switch the site
+      // renders for this very track, and its state is the state the site shows.
+      const credit = splitCredit(result.title, result.artist);
+      const track = credit.title ? {
+        title: credit.title,
+        artist: credit.artist,
         playing: result.playing,
         ...(link ? { link } : {}),
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
+        ...(result.liked === undefined ? {} : { liked: result.liked }),
+        ...(result.disliked === undefined ? {} : { disliked: result.disliked }),
+        ...(result.favorite === undefined ? {} : { favorite: result.favorite }),
+        ...(result.shuffle === undefined ? {} : { shuffle: result.shuffle }),
+        ...(result.repeat === undefined ? {} : { repeat: result.repeat }),
+        ...(result.volume === undefined ? {} : { volume: Math.round(result.volume * 100) / 100 }),
+        ...(result.muted === undefined ? {} : { muted: result.muted }),
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
       this.publish(guest, { track });
+      this.settle(guest);
       await this.syncCover(guest, result);
+      return result;
     } finally {
       guest.reading = false;
     }

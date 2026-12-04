@@ -36,6 +36,18 @@ export function webCosmeticScript(site: WebSiteId) {
   return `(() => {
   const hosts = ${JSON.stringify(WEB_SITE_CONFIG[site].hosts)};
   if (!hosts.includes(location.host)) return false;
+  // A parked guest keeps its sound: Luma's pane is elsewhere, but the page is told it is
+  // still on screen, so a player that stops on a hidden tab never notices the move.
+  if (!document.documentElement.hasAttribute('data-luma-visibility')) {
+    const proto = Object.getPrototypeOf(document);
+    const hidden = Object.getOwnPropertyDescriptor(proto, 'hidden');
+    const state = Object.getOwnPropertyDescriptor(proto, 'visibilityState');
+    if (hidden && hidden.get && state && state.get) {
+      document.documentElement.setAttribute('data-luma-visibility', '1');
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__lumaParked === true ? false : hidden.get.call(document) });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__lumaParked === true ? 'visible' : state.get.call(document) });
+    }
+  }
   let style = document.getElementById(${JSON.stringify(marker)});
   if (!style) {
     style = document.createElement('style');
@@ -46,3 +58,6 @@ export function webCosmeticScript(site: WebSiteId) {
   return true;
 })()`;
 }
+
+/** Tells a parked guest that its pane is away, without letting it believe it is hidden. */
+export const webParkScript = (parked: boolean) => `(() => { window.__lumaParked = ${parked ? 'true' : 'false'}; return true; })()`;

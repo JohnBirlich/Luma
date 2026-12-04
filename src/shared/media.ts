@@ -140,6 +140,8 @@ export interface DesktopBridge {
     layout(id: number, bounds: WebBounds | null, foreground: boolean): Promise<boolean>;
     close(id: number): Promise<boolean>;
     command(id: number, action: WebSiteAction, fraction?: number): Promise<boolean>;
+    /** Silences every open web guest, used when Luma's own playback takes over. */
+    pause(): Promise<boolean>;
     reset(id: number): Promise<boolean>;
     onState(callback: (id: number, state: WebSiteState) => void): () => void;
   };

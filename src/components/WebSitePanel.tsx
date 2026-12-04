@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, LogIn, RotateCcw, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { WebSiteController } from '../player/useWebSite';
 import { WEB_SITE_CONFIG } from '../shared/web-site';
@@ -85,8 +85,6 @@ export function WebSitePanel({ controller, connected, close }: {
       <span className="vk-site-origin" role="status"><LockKeyhole size={13} /><strong>{state.host || config.label}</strong>
         <small>{t(state.phase === 'loading' ? 'Загружаем…' : state.phase === 'failed' ? 'Недоступно' : 'Официальный сайт')}</small></span>
       <button className="icon-button" type="button" disabled={state.phase !== 'ready' || resetting} aria-label={t('На главную сайта')} title={t('На главную сайта')} onClick={() => send('home')}><Globe2 size={17} /></button>
-      <button className="button outline-button web-site-login-open" type="button" disabled={resetting} onClick={() => send('login')}
-        title={t('Войти в {0}', config.label)} aria-label={t('Войти в {0}', config.label)}><LogIn size={15} /><span>{t('Войти')}</span></button>
       <button className="icon-button" type="button" disabled={resetting || state.phase === 'loading'} aria-label={t('Сбросить сессию сайта')} title={t('Сбросить сессию сайта')}
         onClick={() => { setNotice(''); void controller.reset(); }}><RotateCcw size={17} /></button>
       <button className="icon-button" type="button" aria-label={t('Закрыть веб-плеер')} title={t('Закрыть веб-плеер')} onClick={close}><X size={19} /></button>
