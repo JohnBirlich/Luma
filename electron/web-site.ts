@@ -1,7 +1,7 @@
 import { session, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebFailure, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
 import type { WebBounds, WebNowPlaying, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
@@ -24,6 +24,10 @@ interface Guest {
   attached: boolean;
   /** The page has been told its pane is away and must keep playing. */
   parked: boolean;
+  /** A failed pane is reloaded once by itself before it is ever reported as broken. */
+  retried: boolean;
+  /** The document that really finished loading; an attempted address is never enough. */
+  loaded: string;
 }
 
 const MAX_COVER_BYTES = 3_000_000;
@@ -32,6 +36,9 @@ const MARK: Record<string, 'liked' | 'disliked' | 'favorite' | 'shuffle' | 'repe
   like: 'liked', dislike: 'disliked', favorite: 'favorite', shuffle: 'shuffle', repeat: 'repeat',
 };
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Only the service's own https page counts as loaded; a Chromium error page does not. */
+const isServicePage = (url: string) => /^https:\/\//u.test(url);
 
 /**
  * Services repeat the artist inside their own title («Артист — Трек», or the artist as the
@@ -109,7 +116,7 @@ export class WebSites {
       },
     });
     const guest: Guest = {
-      id, site, owner, view, shown: false, reading: false, attached: false, parked: false,
+      id, site, owner, view, shown: false, reading: false, attached: false, parked: false, retried: false, loaded: '',
       state: { host: '', phase: 'loading', back: false, signIn: false },
     };
     this.guests.set(id, guest);
@@ -127,24 +134,33 @@ export class WebSites {
       if (same) void contents.loadURL(url).catch(() => {});
       return { action: 'deny' };
     });
+    contents.on('did-start-loading', () => { guest.loaded = ''; });
     contents.on('dom-ready', () => {
+      guest.loaded = contents.getURL();
       this.applyCosmetics(guest);
       // A page that reloaded while its pane was closed is told again where it lives.
       if (guest.parked && !contents.isDestroyed()) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
-      this.publish(guest, { phase: 'ready' });
+      guest.retried = false;
+      this.publish(guest, { phase: 'ready', error: undefined });
       void this.read(guest);
     });
+    // The pane's phase follows the page that is really there: a stop of loading on an
+    // https document means the site is up, whatever an earlier event said.
+    contents.on('did-stop-loading', () => this.syncPhase(guest));
     contents.on('did-navigate', () => this.applyCosmetics(guest));
     contents.on('did-navigate-in-page', () => this.applyCosmetics(guest));
     contents.on('did-fail-load', (_event, code, description, address, isMainFrame) => {
-      if (!isMainFrame || code === -3 /* aborted */) return;
-      this.publish(guest, { phase: 'failed' });
-      void description;
-      void address;
+      // -3 is an aborted navigation: the page moved on by itself while starting, which is
+      // how both Яндекс Музыка and Spotify begin. It is not a failed pane.
+      if (!isMainFrame || code === -3 || code === 0 || contents.isDestroyed()) return;
+      const current = contents.getURL();
+      // A superseded navigation, or one that already landed on the service's own page.
+      if (/^https:\/\//u.test(current) && current !== address) return this.syncPhase(guest);
+      this.publish(guest, { phase: 'failed', error: readWebFailure(code, description) });
     });
     contents.on('did-navigate', publish);
     contents.on('did-navigate-in-page', publish);
-    contents.on('did-finish-load', () => this.applyCosmetics(guest));
+    contents.on('did-finish-load', () => { guest.loaded = contents.getURL(); this.applyCosmetics(guest); });
     contents.on('will-navigate', (event, target) => {
       if (!WEB_SITE_CONFIG[site].hosts.some((host) => target.startsWith(`https://${host}/`) || target === `https://${host}`)) event.preventDefault();
     });
@@ -153,7 +169,20 @@ export class WebSites {
     view.setVisible(false);
     const start = typeof url === 'string' ? url : '';
     const safe = WEB_SITE_CONFIG[site].hosts.some((host) => start.startsWith(`https://${host}`)) ? start : webSiteHome(site);
-    void contents.loadURL(safe).catch(() => this.publish(guest, { phase: 'failed' }));
+    // A service that redirects itself right after start rejects its first loadURL with
+    // ERR_ABORTED. That is a normal start: report what the page really is, not the abort.
+    void contents.loadURL(safe).catch((error: unknown) => {
+      if (contents.isDestroyed()) return;
+      const code = Number((error as { errno?: unknown } | undefined)?.errno);
+      // An abort is a normal start (the page moved on by itself); anything else is only
+      // forgiven when the document it landed on actually finished loading.
+      if (code === -3) { this.syncPhase(guest); return; }
+      this.syncPhase(guest);
+      if (guest.state.phase === 'ready') return;
+      const message = typeof (error as { message?: unknown } | undefined)?.message === 'string'
+        ? (error as { message: string }).message : '';
+      this.publish(guest, { phase: 'failed', error: readWebFailure(Number.isFinite(code) ? code : undefined, message) });
+    });
     guest.poll = setInterval(() => void this.read(guest), 1_200);
     return true;
   }
@@ -191,9 +220,34 @@ export class WebSites {
     this.mount(guest, box);
     if (!guest.shown) {
       guest.shown = true;
+      // Showing a pane that reports a broken page gives it one quiet second chance.
+      this.retry(guest);
       void this.read(guest);
     }
+    this.syncPhase(guest);
     return true;
+  }
+
+  /**
+   * The pane's phase is read from the guest itself, never from a stale event alone. A
+   * document counts only after it reported itself: the address of an attempted load is
+   * the same string whether the page arrived or not.
+   */
+  private syncPhase(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed() || contents.isLoading()) return;
+    const url = contents.getURL();
+    if (!isServicePage(url) || url !== guest.loaded) return;
+    if (guest.state.phase !== 'ready' || guest.state.error) this.publish(guest, { phase: 'ready', error: undefined });
+  }
+
+  /** A page that failed while nobody was looking is reloaded once, without a notice. */
+  private retry(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed() || guest.state.phase !== 'failed' || guest.retried) return;
+    guest.retried = true;
+    if (contents.getURL() === guest.loaded) { contents.reload(); return; }
+    void contents.loadURL(webSiteHome(guest.site)).catch(() => {});
   }
 
   /** Puts the guest back on screen at its pane's box, above every other guest. */
@@ -385,7 +439,9 @@ export class WebSites {
       this.guests.set(id, guest);
     }
     this.pauseOthers(guest.owner, guest);
-    // The new pane may have missed the states sent to the old one.
+    // The new pane may have missed the states sent to the old one, and a state that says
+    // «failed» is re-read from the page itself before it is ever shown again.
+    this.syncPhase(guest);
     this.publish(guest, {});
     void this.read(guest);
     const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
@@ -454,6 +510,8 @@ export class WebSites {
       guest.controls = result.controls;
       this.publishSite(guest);
       this.publish(guest, { track });
+      // A page that answers with a track is loaded, whatever an earlier event claimed.
+      if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });
       this.settle(guest);
       await this.syncCover(guest, result);
       return result;

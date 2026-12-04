@@ -78,6 +78,8 @@ export interface WebSiteState {
   track?: WebNowPlaying;
   /** Ephemeral image address from Luma's own protocol; no site URL reaches the renderer. */
   cover?: string;
+  /** Short technical reason of the last failed load (a Chromium code and its wording). */
+  error?: string;
 }
 
 export const WEB_TRANSPORT = ['previous', 'toggle', 'next'] as const;
@@ -108,6 +110,25 @@ export function readWebBounds(value: unknown, zoom = 1): WebBounds | null | unde
   if (width < 120 || height < 80 || width > 8192 || height > 8192) return null;
   const left = Math.round(x * factor), top = Math.round(y * factor);
   return { x: Math.max(0, left), y: Math.max(0, top), width: Math.max(1, Math.round(width * factor)), height: Math.max(1, Math.round(height * factor)) };
+}
+
+/**
+ * One short line for a failed pane: the Chromium code and its own wording, with the
+ * address the browser appends removed. It is shown as a technical hint, never as text a
+ * listener has to read to use the player.
+ */
+export function readWebFailure(code: unknown, description: unknown) {
+  const words = typeof description === 'string' ? description : '';
+  const text = words
+    .replace(/\bloading\s+\S+.*$/iu, '')
+    .replace(/\(-?\d+\)\s*/gu, ' ')
+    .replace(/^\(?-?\d+\)?\s*/u, '')
+    .replace(/[^\p{L}\p{N} ._:+-]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, 120);
+  const number = typeof code === 'number' && Number.isFinite(code) ? String(code) : '';
+  return [number, text].filter(Boolean).join(' ') || 'load failed';
 }
 
 const text = (value: unknown, limit = 160) => typeof value === 'string'

@@ -99,6 +99,7 @@ export function WebSitePanel({ controller, connected, close }: {
       {(state.phase === 'failed' || (state.phase === 'loading' && stalled)) && <div className="vk-site-error" role="status">
         <h3>{t(state.phase === 'failed' ? 'Сайт не загрузился' : 'Сайт долго не отвечает')}</h3>
         <p>{t('Проверьте сеть и повторите попытку.')}</p>
+        {state.error && <p className="vk-site-error-code">{state.error}</p>}
         <button className="button primary-button" type="button" onClick={() => { setStalled(false); send('reload'); }}>{t('Повторить')}</button></div>}
     </div>
   </section>;

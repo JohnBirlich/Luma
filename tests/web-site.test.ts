@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readWebAction, readWebBounds, readWebListens, readWebNowPlaying, readWebSite, rememberWebListen, WEB_COVER_ROUTE, webCoverUrl, webSiteUrl } from '../src/shared/web-site';
+import { readWebAction, readWebBounds, readWebFailure, readWebListens, readWebNowPlaying, readWebSite, rememberWebListen, WEB_COVER_ROUTE, webCoverUrl, webSiteUrl } from '../src/shared/web-site';
 
 test('only the two shipped services are addressable', () => {
   assert.equal(readWebSite('yandex'), 'yandex');
@@ -112,4 +112,13 @@ test('each service is driven by its own player markup', async () => {
     toggle: { x: -5, y: 10 }, progress: { left: 10, width: 4, y: 10 }, next: 'click', previous: null,
   } });
   assert.deepEqual(guarded?.controls, {}, 'offscreen points and tiny bars are refused');
+});
+
+test('a failed pane keeps the code, not the address the browser appended', () => {
+  assert.equal(readWebFailure(-105, 'ERR_NAME_NOT_RESOLVED (-105) loading https://open.spotify.com/'),
+    '-105 ERR_NAME_NOT_RESOLVED');
+  assert.equal(readWebFailure(-2, 'ERR_FAILED'), '-2 ERR_FAILED');
+  assert.equal(readWebFailure(undefined, 'net::ERR_INTERNET_DISCONNECTED'), 'net::ERR_INTERNET_DISCONNECTED');
+  assert.equal(readWebFailure(undefined, undefined), 'load failed');
+  assert.ok(readWebFailure(-3, 'x'.repeat(400)).length <= 130);
 });
