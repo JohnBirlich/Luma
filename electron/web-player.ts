@@ -206,7 +206,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const session = (navigator as any).mediaSession;
   const meta = session && session.metadata;
   const media = [...doc.querySelectorAll('audio,video')] as any[];
-  const playingMedia = media.find((el) => el.currentTime > 0 || !el.paused) || media[0];
+  // The element that is really sounding wins: a page can keep a paused element from an
+  // earlier track next to the current one, and reading that one made Luma deaf.
+  const playingMedia = media.find((el) => !el.paused) || media.find((el) => el.currentTime > 0) || media[0];
   const state: any = window;
   // Luma's volume is applied to the page's own <audio> elements, so the dock drives the
   // service without touching its media stream; the site's slider stays in sync visually.
@@ -314,14 +316,21 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const box = el.getBoundingClientRect();
     return { left: Math.round(box.left), width: Math.round(box.width), y: Math.round(box.top + box.height / 2) };
   };
+  // Three sources, strongest first: an element that is actually playing, the site's own
+  // button (its label names the action, so «Пауза» means playing), then the Media Session.
+  const toggle = find(logic.toggle);
+  const toggleLabel = labelOf(toggle);
+  const labelPlaying = /^(?:пауза|приостановить|pause)/iu.test(toggleLabel) ? true
+    : /^(?:воспроизвести|продолжить|играть|play|resume)/iu.test(toggleLabel) ? false : undefined;
+  const sessionState = session ? session.playbackState : undefined;
+  const sounding = media.some((el) => !el.paused) ? true : (labelPlaying ?? sessionState === 'playing');
   const snapshot: any = {
     host: location.host,
     href: location.href.slice(0, 2048),
     title: (meta && meta.title) || text(logic.title) || '',
     artist: (meta && meta.artist) || text(logic.artist) || '',
     artwork: artwork.slice(0, 6),
-    playing: media.length ? !!(playingMedia && !playingMedia.paused)
-      : (session ? session.playbackState === 'playing' : /пауза|\bpause\b/.test(labelOf(find(logic.toggle)))),
+    playing: sounding,
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
     // The page's own loudness, so Luma's slider starts where the service already is.
@@ -329,7 +338,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       : typeof state.__lumaVolume === 'number' ? state.__lumaVolume : undefined,
     muted: playingMedia ? playingMedia.muted === true : state.__lumaMuted === true,
     controls: {
-      toggle: spot(find(logic.toggle)),
+      toggle: spot(toggle),
       previous: spot(find(logic.previous)),
       next: spot(find(logic.next)),
       progress: strip(progress),

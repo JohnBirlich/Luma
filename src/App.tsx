@@ -289,6 +289,15 @@ export default function App() {
   useEffect(() => { if (player.playing) setOwner('local'); }, [player.playing]);
   useEffect(() => { if (webListening) setOwner('web'); }, [webListening]);
   useEffect(() => { if (listeningToVk) setOwner('vk'); }, [listeningToVk]);
+  // A service also owns the stage without playing: a track it loaded and paused is still
+  // the track on screen, so opening its pane or a new track on its page shows up in Luma.
+  const webTrackKey = `${webTrackRaw?.title ?? ''}|${webTrackRaw?.artist ?? ''}`;
+  const localSounding = useRef(false);
+  useEffect(() => { localSounding.current = player.playing; }, [player.playing]);
+  useEffect(() => {
+    if (!webTrackKey.trim() || localSounding.current) return;
+    if (webVisible || webListening) setOwner('web');
+  }, [webTrackKey, webVisible, webListening]);
   // One sound at a time: whichever service starts playing silences the other guest.
   useEffect(() => { if (webListening) pauseVk(); }, [webListening, pauseVk]);
   useEffect(() => { if (listeningToVk) pauseWebSite(); }, [listeningToVk, pauseWebSite]);
