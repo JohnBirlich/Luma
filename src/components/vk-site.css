@@ -21,5 +21,7 @@
 .vk-site-error { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; height: 100%; padding: 14px; text-align: center; }
 .vk-site-error :is(h3, p) { flex-basis: 100%; }
 .vk-site-error p { color: var(--muted); font-size: 13px; }
+/* The technical reason stays readable but quiet: a code, not a headline. */
+.vk-site-error .vk-site-error-code { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 11.5px; font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', monospace; opacity: .75; }
 @container (max-width: 550px) { .vk-site-origin small { display: none; } }
 @container (max-width: 345px) { .vk-site-origin svg { display: none; } }
