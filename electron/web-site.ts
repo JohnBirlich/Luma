@@ -458,8 +458,7 @@ export class WebSites {
   private async controls(guest: Guest) {
     const contents = guest.view.webContents;
     if (contents.isDestroyed()) return undefined;
-    const raw = await contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
-    const result = readWebProbe(raw);
+    const result = await this.probe(guest);
     if (!result) return undefined;
     guest.controls = result.controls;
     return result.controls;
@@ -484,8 +483,7 @@ export class WebSites {
     if (guest.reading || contents.isDestroyed() || (!guest.shown && !playing)) return;
     guest.reading = true;
     try {
-      const raw = await contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
-      const result = readWebProbe(raw);
+      const result = await this.probe(guest);
       if (this.guests.get(guest.id) !== guest) return;
       if (!result) { this.publishSite(guest); return; }
       const link = webSiteUrl(guest.site, result.href);
@@ -515,9 +513,24 @@ export class WebSites {
       this.settle(guest);
       await this.syncCover(guest, result);
       return result;
+    } catch {
+      // A page that answers nothing keeps its last known state instead of breaking the poll.
+      return undefined;
     } finally {
       guest.reading = false;
     }
+  }
+
+  /**
+   * Reads the page, but never waits on it forever: a probe that hangs would otherwise
+   * keep `reading` set and stop every later poll, leaving Luma without a track.
+   */
+  private async probe(guest: Guest) {
+    const contents = guest.view.webContents;
+    if (contents.isDestroyed()) return undefined;
+    const answer = contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
+    const raw = await Promise.race([answer, delay(4_000).then(() => undefined)]);
+    return readWebProbe(raw);
   }
 
   /** Mirrors the page's artwork through Luma's own protocol, one image per track. */
