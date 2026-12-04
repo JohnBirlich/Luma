@@ -44,7 +44,9 @@ export function useWebSite(onClosed: () => void) {
     if (!api) return;
     const current = active.current;
     if (current?.site === site && current.state.phase !== 'failed') return;
-    if (current) void api.close(current.id).catch(() => {});
+    // The service that was on screen is not closed: the host parks its guest, and the
+    // same page comes back where it was when the tab returns (a track may still play).
+    if (current) void api.layout(current.id, null, false).catch(() => {});
     const id = ++nextView;
     store({ id, site, state: initial, resetting: false });
     void api.open(id, site, '', null).catch(() => {
@@ -70,12 +72,11 @@ export function useWebSite(onClosed: () => void) {
     return api && session && !session.resetting ? api.command(session.id, action, fraction).catch(() => false) : Promise.resolve(false);
   }, [api]);
 
-  /** The sleep timer and any local track take the sound back from the site. */
+  /** The sleep timer and any local track take the sound back from every site. */
   const pause = useCallback(() => {
-    const session = active.current;
-    if (!session?.state.track?.playing) return;
-    void command('toggle');
-  }, [command]);
+    if (!api) return;
+    void api.pause().catch(() => {});
+  }, [api]);
 
   const reset = useCallback(() => {
     const session = active.current;

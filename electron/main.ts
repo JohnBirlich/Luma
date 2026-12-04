@@ -183,6 +183,8 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('web-site:close', (event, id) => webSites.close(appWindow(event), id));
   ipcMain.handle('web-site:command', (event, id, action, fraction) => webSites.command(appWindow(event), id, action, fraction));
   ipcMain.handle('web-site:reset', (event, id) => webSites.reset(appWindow(event), id));
+  // Luma's own playback (a local file or VK Music) took over: every web guest goes quiet.
+  ipcMain.handle('web-site:pause', (event) => webSites.pause(appWindow(event)));
   ipcMain.handle('vk-site:open', (event, id, url, bounds) => vkSite.open(appWindow(event), id, url, bounds));
   ipcMain.handle('vk-site:layout', (event, id, bounds, foreground) => vkSite.layout(appWindow(event), id, bounds, foreground));
   ipcMain.handle('vk-site:close', (event, id) => vkSite.close(appWindow(event), id));

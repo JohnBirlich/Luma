@@ -222,9 +222,13 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 @media (prefers-reduced-motion: reduce) {
   :is(.track-swap, .hero-image > img, .hero-featured-cover > img, .hero-center-art > img, .immersive-art > img, .immersive-backdrop > img) { animation: none; }
 }
+/* A long name from a service must fit the card: two lines, then an ellipsis, and never a
+   heading that pushes the transport off the stage. */
 .hero h2 {
-  font: 800 clamp(38px, 4.65vw, 72px)/1.07 var(--display); letter-spacing: -.069em; color: #fff8f1;
-  margin: 14px 0 11px; overflow-wrap: anywhere;
+  font: 800 clamp(38px, 4.65vw, 72px)/1.07 var(--display); letter-spacing: -.045em; color: #fff8f1;
+  margin: 14px 0 11px; overflow-wrap: anywhere; word-break: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  max-height: calc(2 * 1.07em); overflow: hidden;
 }
 .hero-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 4px; min-width: 0; color: #dcd0c8; font-size: 13px; line-height: 1.4; }
 .hero-meta > span:not(.hero-dot) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -372,7 +376,8 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .playing-mini { padding: 0; text-align: left; display: flex; align-items: center; gap: 11px; min-width: 0; border: 0; border-radius: 8px; background: transparent; }
 .playing-mini .artwork { width: 51px; height: 51px; border-radius: 8px; box-shadow: 0 3px 10px #08080f80; }
 .playing-mini > span { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.playing-mini > span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.playing-mini > span { flex: 1 1 auto; }
+.playing-mini > span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .playing-mini strong { font-size: 13px; font-weight: 680; }
 .playing-mini small { font-size: 11px; color: var(--muted); }
 .playing-mini:hover strong { color: var(--accent-light); }

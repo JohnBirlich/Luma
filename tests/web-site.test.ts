@@ -46,7 +46,17 @@ test('the mirrored track keeps only bounded text and plausible seconds', () => {
 
 test('only known actions reach the guest console', () => {
   for (const action of ['previous', 'toggle', 'next', 'seek', 'back', 'reload', 'home', 'login']) assert.equal(readWebAction(action), action);
+  // Each site's own switches travel the same way: Luma only presses what the page renders.
+  for (const action of ['like', 'dislike', 'favorite', 'shuffle', 'repeat']) assert.equal(readWebAction(action), action);
   for (const value of ['play', 'eval', '', null, 42]) assert.equal(readWebAction(value), undefined);
+});
+
+test('the switched marks of the playing service survive only as booleans', () => {
+  assert.deepEqual(readWebNowPlaying({ title: 'Трек', playing: true, liked: true, disliked: false, shuffle: true, repeat: 'all' }),
+    { title: 'Трек', artist: '', playing: true, liked: true, disliked: false, shuffle: true, repeat: 'all' });
+  // A site that renders no switch leaves the field out, so the dock offers nothing dead.
+  assert.deepEqual(readWebNowPlaying({ title: 'Трек', playing: true, liked: 'yes', repeat: 'sometimes', favorite: 1 }),
+    { title: 'Трек', artist: '', playing: true });
 });
 
 test('covers stay on the app protocol and keep an opaque id', () => {

@@ -140,10 +140,10 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
           <div className="immersive-meta">
             <div key={`${track.title}\n${track.artist}`} className="track-swap"><h1 id="immersive-title" title={track.title}>{track.title}</h1>{track.artist && <p title={track.artist}>{track.artist}</p>}
               {(track.online || track.album) && <small title={track.album}>{track.online ? <OnlineCredit track={{ online: track.online }} /> : track.album}</small>}</div>
-            {site ? (props.vkLike || props.vkDislike || props.vkFavorite) && <div className="immersive-feedback">
-              {props.vkLike && <VkLikeControl {...props.vkLike} />}
-              {props.vkDislike && <VkDislikeControl {...props.vkDislike} />}
-              {props.vkFavorite && <VkFavoriteControl {...props.vkFavorite} />}</div> : <div className="immersive-feedback">
+            {site ? (props.siteLike || props.siteDislike || props.siteFavorite) && <div className="immersive-feedback">
+              {props.siteLike && <VkLikeControl {...props.siteLike} />}
+              {props.siteDislike && <VkDislikeControl {...props.siteDislike} />}
+              {props.siteFavorite && <VkFavoriteControl {...props.siteFavorite} />}</div> : <div className="immersive-feedback">
               <FavoriteButton track={track} selected={favorite} toggle={props.toggleFavorite} immersive />
               {!props.live && <DislikeButton track={track} selected={props.disliked} toggle={props.toggleDislike} immersive />}
             </div>}

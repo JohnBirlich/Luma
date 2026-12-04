@@ -77,7 +77,8 @@ function TrackCard({ track, active, playing, row, play, add, editCover, editDeta
 
 interface NowPlayingProps {
   track: PlayingTrack | null;
-  vkControls?: PlaybackProps;
+  /** The playing service's own controls, when a guest owns the sound. */
+  siteControls?: PlaybackProps;
   disliked: ReadonlySet<string>;
   toggleDislike(id: string): void;
   tint: string;
@@ -161,16 +162,16 @@ export function NowPlayingCard(props: NowPlayingProps) {
                 {track.artist && <span className="hero-dot" />}{track.online ? <OnlineCredit track={{ online: track.online }} /> : <span>{track.album}</span>}</>}</> : <span>{t("Добавьте аудиофайлы, чтобы начать.")}</span>}
             </div>
           </div>
-          {site && props.vkControls && <div className="hero-vk-timeline"><SeekTimeline {...props.vkControls} /></div>}
+          {site && props.siteControls && <div className="hero-vk-timeline"><SeekTimeline {...props.siteControls} /></div>}
           <div className="hero-actions-row">
-            {props.vkControls ? <TransportControls {...props.vkControls} /> : <button type="button" className="button primary-button hero-action" aria-label={toggleLabel} disabled={props.canToggle === false} onClick={track ? props.toggle : props.addMusic}>
+            {props.siteControls ? <TransportControls {...props.siteControls} /> : <button type="button" className="button primary-button hero-action" aria-label={toggleLabel} disabled={props.canToggle === false} onClick={track ? props.toggle : props.addMusic}>
               {track ? playing || props.loading ? <Pause size={16} fill="currentColor" /> : <Play className="play-icon" size={16} fill="currentColor" /> : <Plus size={18} />}
               <span>{toggleLabel}</span>
             </button>}
             {track && <>
-              {site ? <>{remote === 'vk' && props.vkControls?.vkLike && <VkLikeControl {...props.vkControls.vkLike} />}
-                {remote === 'vk' && props.vkControls?.vkDislike && <VkDislikeControl {...props.vkControls.vkDislike} />}
-                {remote === 'vk' && props.vkControls?.vkFavorite && <VkFavoriteControl {...props.vkControls.vkFavorite} />}
+              {site ? <>{props.siteControls?.siteLike && <VkLikeControl {...props.siteControls.siteLike} />}
+                {props.siteControls?.siteDislike && <VkDislikeControl {...props.siteControls.siteDislike} />}
+                {props.siteControls?.siteFavorite && <VkFavoriteControl {...props.siteControls.siteFavorite} />}
                 <button type="button" className="icon-button hero-vk-return" onClick={props.openVk} aria-label={returnLabel} title={returnLabel}><Globe2 size={17} /></button></> : <>
                 <FavoriteButton track={track} selected={props.favorite} toggle={props.toggleFavorite} />
                 {!radio && <DislikeButton track={track} selected={props.disliked.has(track.id)} toggle={props.toggleDislike} />}
@@ -178,7 +179,7 @@ export function NowPlayingCard(props: NowPlayingProps) {
               </>}
               <button type="button" className="icon-button hero-fullscreen" onClick={props.openPresentation} aria-label={t("Развернуть текущий трек")} title={t("Во весь экран (F)")} aria-haspopup="dialog"><Maximize2 size={17} /></button>
             </>}
-            {props.vkControls && appearance.showVolume && <VolumeControl {...props.vkControls} />}
+            {props.siteControls && appearance.showVolume && <VolumeControl {...props.siteControls} />}
           </div>
         </div>
         {featured && <Artwork track={track} className="hero-featured-cover" reveal={reveal} />}
