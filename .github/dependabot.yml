@@ -18,15 +18,13 @@ updates:
         dependency-type: production
         update-types: [patch]
     ignore:
+      # A major is a migration, not a chore: it gets its own release with a full smoke run.
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
       # Electron is pinned on purpose: guests and the VK extension are tuned to one Chromium.
-      # Patch releases (Chromium security fixes) may come as a PR, majors and minors are a planned release.
+      # Patch releases (Chromium security fixes) may come as a PR, minors are a planned release.
       - dependency-name: electron
-        update-types: [version-update:semver-major, version-update:semver-minor]
-      # Typescript majors are deliberate migrations, not auto-bumps.
-      - dependency-name: typescript
-        update-types: [version-update:semver-major]
-      - dependency-name: vite
-        update-types: [version-update:semver-major]
+        update-types: [version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
@@ -41,3 +39,7 @@ updates:
     groups:
       actions:
         update-types: [minor, patch]
+    ignore:
+      # setup-node 7 and download-artifact 8 change their inputs; adopt them deliberately, next to a release.
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
