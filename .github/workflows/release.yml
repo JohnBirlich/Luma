@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -43,7 +43,7 @@ jobs:
               .path == ".github/workflows/windows.yml" and .event == "push" and
               .head_branch == $branch and .head_repository.full_name == $repo and
               .head_sha == $sha and .status == "completed" and .conclusion == "success"'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Luma-Windows-x64
           github-token: ${{ github.token }}
