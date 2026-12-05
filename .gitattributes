@@ -1,0 +1,13 @@
+# Normalize line endings on check out so a Windows clone, Git Bash and CI see the same bytes.
+* text=auto eol=lf
+
+# Binary assets: never convert, never diff as text.
+*.png   binary
+*.ico   binary
+*.webp  binary
+*.mp3   binary
+*.webm  binary
+
+# Vendored third-party texts and the generated lockfile.
+public/licenses/** linguist-vendored
+package-lock.json linguist-generated

@@ -1,0 +1,42 @@
+name: Fast checks
+
+# Two minutes of feedback instead of twenty: typecheck, unit tests and the runtime dependency gate
+# run on Linux for every branch, while windows.yml keeps the packaging and smoke coverage.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Run npm test
+        run: |
+          npm test 2>&1 | tee "$RUNNER_TEMP/luma-unit.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep '^not ok ' "$RUNNER_TEMP/luma-unit.log" | while read -r line; do
+              echo "::error title=Unit test::${line//'%'/'%25'}"
+            done
+          fi
+          exit "$status"
+      - name: Fail on known vulnerabilities in runtime dependencies
+        # Development-only findings are reported by Dependabot; a shipped dependency must be clean.
+        run: npm audit --omit=dev --audit-level=moderate
