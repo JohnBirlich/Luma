@@ -777,6 +777,26 @@ export default function App() {
     } else if (state.order.includes(track.id)) setNotice({ message: "Трек уже в очереди" });
     else { commit(appendToQueue(state, [track.id])); setNotice({ message: "Онлайн-трек добавлен в очередь" }); }
   }, [ready, preferences, onlineTracks.length, savedOnline, byId, commit, load]);
+  /** Library edit mode: one confirmation for the whole selection, then the same per-track path as a single removal. */
+  async function removeTracks(ids: readonly string[]) {
+    if (!ids.length || busy.current) return;
+    let removed = 0;
+    for (const id of ids.slice(0, 500)) {
+      if (byId.get(id)?.online) { removeTrack(id); removed++; continue; }
+      if (!ready || busy.current) break;
+      await removeLocal(id);
+      removed++;
+    }
+    setNotice({ message: removed === 1 ? "Трек убран из медиатеки" : `${removed} треков убрано из медиатеки` });
+  }
+  function addTracksToQueue(ids: readonly string[]) {
+    let state = queueRef.current;
+    const added = ids.filter((id) => !state.order.includes(id));
+    if (!added.length) { setNotice({ message: "Эти треки уже в очереди" }); return; }
+    for (const id of added) state = appendToQueue(state, [id]);
+    commit(state);
+    setNotice({ message: added.length === 1 ? "Трек добавлен в очередь" : `${added.length} треков добавлено в очередь` });
+  }
   function removeTrack(id: string) {
     if (!byId.get(id)?.online) { void removeLocal(id); return; }
     removeQueued(id);
@@ -1268,7 +1288,7 @@ export default function App() {
             searchHistory={preferences.searchHistory} rememberSearch={rememberQuery} clearSearchHistory={clearSearchHistory}
             vkRecent={preferences.vkRecent} openVkRecent={window.luma?.vkSite && connected ? openVk : undefined} vkActions={window.luma?.vkSite && connected ? vkActions : undefined}
             mode={basePage === 'favorites' || basePage === 'search' || basePage === 'recent' ? basePage : 'library'} favorites={favoriteIds} disliked={dislikedIds} toggleDislike={toggleDislike} toggleFavorite={toggleFavorite} goToLibrary={goToLibrary} openMixes={() => navigate('mixes')} openRecent={() => navigate('recent')} openFavorites={() => navigate('favorites')}
-            chooseOnline={chooseOnline} searchVk={window.luma?.vkSite ? searchVk : undefined} openSearch={() => navigate('search')} layout={appearance.libraryLayout} changeLayout={changeLibraryLayout} openHome={() => navigate('player')} addMusic={choose} toggleDemos={toggleDemos} play={(id) => playTrack(id, true)} playAll={playAll} add={addToQueue} editCover={editTrackCover} editDetails={editTrackDetails} remove={removeTrack} />}
+            chooseOnline={chooseOnline} searchVk={window.luma?.vkSite ? searchVk : undefined} openSearch={() => navigate('search')} layout={appearance.libraryLayout} changeLayout={changeLibraryLayout} openHome={() => navigate('player')} addMusic={choose} toggleDemos={toggleDemos} play={(id) => playTrack(id, true)} playAll={playAll} add={addToQueue} editCover={editTrackCover} editDetails={editTrackDetails} remove={removeTrack} removeMany={removeTracks} addMany={addTracksToQueue} />}
         </div>
         {page === 'settings' && !widget && <div className="page-body" key="settings">
           <SettingsPage uiLanguage={preferences.uiLanguage} changeLanguage={(uiLanguage) => setPreferences((data) => ({ ...data, uiLanguage }))} appearance={appearance} effectiveAppearance={effectiveAppearance} locale={locale} playback={playback} audioQuality={audioQuality}

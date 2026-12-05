@@ -1586,4 +1586,29 @@ export const english: Record<string, string> = {
   "Плеер сервиса не принял перемотку.": "The service player did not accept the seek.",
   "Эта команда сейчас недоступна в плеере сервиса.": "This command is unavailable in the service player right now.",
   "Сервис": "Service",
+  "NetEase (тексты и перевод)": "NetEase (lyrics and translation)",
+  "Текст: {0}": "Lyrics: {0}",
+  "Показать перевод": "Show translation",
+  "Скрыть перевод": "Hide translation",
+  "Перевод добавлен сообществом NetEase: он может быть на другом языке и не совпадать со строками.":
+    "The translation was added by the NetEase community: it may be in another language and may not follow the lines.",
+  "lrc.red не нашёл текст для этой записи.": "lrc.red found no lyrics for this recording.",
+  "NetEase не нашёл текст для этой записи.": "NetEase found no lyrics for this recording.",
+  "lrc.red не ответил. Попробуйте позже.": "lrc.red did not respond. Try again later.",
+  "NetEase не ответил. Попробуйте позже.": "NetEase did not respond. Try again later.",
+  "lrc.red получает название, исполнителя, длительность и ISRC из тегов.":
+    "lrc.red receives the title, artist, duration and the ISRC from the tags.",
+  "NetEase получает название и исполнителя, а совпадение проверяется по длительности.":
+    "NetEase receives the title and artist; the recording is checked by duration.",
+  "Выбрано: {0}": "Selected: {0}",
+  "Убрать из медиатеки: {0}? Файлы на диске останутся.": "Remove {0} from the library? The files stay on disk.",
+  "Убираем…": "Removing…",
+  "Выбрать все": "Select all",
+  "Убрать из медиатеки": "Remove from library",
+  "Режим редактирования": "Edit mode",
+  "Выбрать {0}": "Select {0}",
+  "Убрать {0} из выделения": "Deselect {0}",
+  "Убрать": "Remove",
+  "lrc.red ищет по ISRC из тегов и отдаёт синхронизацию по словам, ссылка на источник показывается рядом с текстом. NetEase добавляет синхронизацию по словам и перевод строк сообществом. Источники включаются в самом окне текста, автоматический поиск по-прежнему идёт только в LRCLIB.":
+    "lrc.red looks tracks up by the ISRC from the tags and returns word timing; its source link is shown next to the lyrics. NetEase adds word timing and community line translations. Both are chosen inside the lyrics view; automatic lookup still goes to LRCLIB only.",
 };

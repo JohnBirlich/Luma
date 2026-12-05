@@ -148,6 +148,10 @@ export interface DesktopBridge {
   lyrics: {
     lookup(query: LyricsQuery, refresh?: boolean): Promise<Lyrics | null>;
     lookupPlain(query: Pick<LyricsQuery, 'title' | 'artist'>): Promise<Lyrics | null>;
+    /** lrc.red is keyed by ISRC and asks for a visible credit next to its text. */
+    lookupLrcRed(query: LyricsQuery): Promise<Lyrics | null>;
+    /** NetEase Cloud Music supplies line and word timing plus community translations. */
+    lookupNetease(query: LyricsQuery): Promise<Lyrics | null>;
     local(id: string): Promise<Lyrics | null>;
     openEdition(url: string): Promise<void>;
   };

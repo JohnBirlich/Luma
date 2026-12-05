@@ -9,15 +9,19 @@ import { activeLyricLine, activeLyricWord } from '../shared/lyrics';
 import type { LyricLine, LyricSource } from '../shared/lyrics';
 import { KaraokeTextSettings } from './KaraokeTextSettings';
 
-const SOURCE_NAMES = { auto: 'Авто', local: 'Из файла', attached: 'Открытый файл', lrclib: 'LRCLIB', lyricsovh: 'Lyrics.ovh', edition: 'Викитека' } as const;
+const SOURCE_NAMES = {
+  auto: 'Авто', local: 'Из файла', attached: 'Открытый файл', lrclib: 'LRCLIB', lyricsovh: 'Lyrics.ovh',
+  lrcred: 'lrc.red', netease: 'NetEase Cloud Music', edition: 'Викитека',
+} as const;
 
 function lyricPosition(lines: LyricLine[], seconds: number) {
   const index = activeLyricLine(lines, seconds);
   return { index, word: activeLyricWord(lines[index], seconds) };
 }
 
-const TimedLyricRow = memo(function TimedLyricRow({ item, past, activeWord, currentRef, seek }: {
+const TimedLyricRow = memo(function TimedLyricRow({ item, past, activeWord, currentRef, seek, translation }: {
   item: LyricLine; past: boolean; activeWord: number; currentRef?: RefObject<HTMLParagraphElement | null>; seek?(seconds: number): void;
+  translation?: boolean;
 }) {
   const t = useText();
   const content = item.words ? item.words.map(({ text }, index) => (
@@ -25,11 +29,13 @@ const TimedLyricRow = memo(function TimedLyricRow({ item, past, activeWord, curr
   )) : item.text || '\u00a0';
   return <p ref={currentRef} aria-current={currentRef ? 'true' : undefined} data-past={past || undefined}>
     {item.text && seek ? <button className="lyric-line-seek" type="button" title={t('Перейти к строке')} onClick={() => seek(item.time)}>{content}</button> : content}
+    {translation && item.translation && <small className="lyric-translation" lang="">{item.translation}</small>}
   </p>;
 });
 
-const TimedText = memo(function TimedText({ lines, elapsed, clock, follow, layout, seek }: {
+const TimedText = memo(function TimedText({ lines, elapsed, clock, follow, layout, seek, translation }: {
   lines: LyricLine[]; elapsed: number; clock?: () => number; follow: boolean; layout?: KaraokeStyle; seek?(seconds: number): void;
+  translation?: boolean;
 }) {
   const t = useText();
   const scroll = useRef<HTMLDivElement>(null);
@@ -63,7 +69,7 @@ const TimedText = memo(function TimedText({ lines, elapsed, clock, follow, layou
     return () => window.removeEventListener('resize', center);
   }, [current, lines, follow, layout]);
   return <div className="lyrics-scroll lyrics-timed" ref={scroll} tabIndex={0} role="region" aria-label={t('Строки песни')}>
-    {lines.map((item, index) => <TimedLyricRow key={`${item.time}-${index}`} item={item} past={index < current}
+    {lines.map((item, index) => <TimedLyricRow key={`${item.time}-${index}`} item={item} past={index < current} translation={translation}
       currentRef={index === current ? line : undefined} activeWord={index === current ? word : -1} seek={seek} />)}
   </div>;
 });
@@ -82,13 +88,25 @@ export function LyricsPanel({ state, elapsed, clock, seek, karaoke, demo = false
   if (state.attached) sources.push('attached');
   if (state.canSearchOnline || choice === 'lrclib') sources.push('lrclib');
   if (state.canSearchPlain || choice === 'lyricsovh') sources.push('lyricsovh');
+  if (state.canSearchExtra || choice === 'lrcred' || choice === 'netease') { sources.push('lrcred'); sources.push('netease'); }
   if (edition) sources.push('edition');
+  const translated = Boolean(lines.some((item) => item.translation));
+  const [translation, setTranslation] = useState(true);
   const nameOf = (item: LyricSource) => t(item === 'attached' && state.attachment === 'text' ? 'Свой текст' : SOURCE_NAMES[item]);
   const description = showEdition ? t('Викитека · {0}', showEdition.author) : source ? nameOf(source) : t('Источник не выбран');
   const timing = lyrics?.wordLines ? t('Синхронизация по словам') : lines.length ? t('С метками времени') : lyrics?.plain ? t('Без синхронизации') : '';
   const versions = <label className="lyrics-version">{t(karaoke ? 'Версия текста' : 'Источник текста')}<select value={choice} onChange={(event) => state.select(event.currentTarget.value as LyricSource)}>
-    {sources.map((item) => <option key={item} value={item}>{item === 'lyricsovh' ? t('Lyrics.ovh (только текст)') : nameOf(item)}</option>)}
+    {sources.map((item) => <option key={item} value={item}>{item === 'lyricsovh' ? t('Lyrics.ovh (только текст)')
+      : item === 'netease' ? t('NetEase (тексты и перевод)') : nameOf(item)}</option>)}
   </select></label>;
+  const credit = lyrics?.credit && <a className="text-button lyrics-credit" href={lyrics.credit.url} rel="noopener noreferrer" target="_blank"
+    onClick={(event) => {
+      if (!window.luma) return;
+      event.preventDefault();
+      void window.luma.openOnlineLink(lyrics.credit!.url).catch(() => {});
+    }}>{t('Текст: {0}', lyrics.credit.name)}</a>;
+  const translationToggle = translated && <button className="text-button" type="button" aria-pressed={translation}
+    onClick={() => setTranslation(!translation)}>{translation ? t('Скрыть перевод') : t('Показать перевод')}</button>;
   const search = canSearch && (!lyrics || error) && <button className="button outline-button" type="button" disabled={busy || offline} onClick={state.search}>
     {busy ? t('Ищем…') : error || missing ? t('Повторить') : t('Найти текст')}
   </button>;
@@ -104,14 +122,17 @@ export function LyricsPanel({ state, elapsed, clock, seek, karaoke, demo = false
     </header>
     {karaoke?.tools && createPortal(<KaraokeTextSettings style={karaoke.style} change={karaoke.change} state={state} versions={versions}
       hasTiming={lines.length > 0} follow={follow} setFollow={setFollow} openFile={openFile} removeAttachment={state.clear} />, karaoke.tools)}
-    {lines.length > 0 ? <TimedText lines={lines} elapsed={elapsed} clock={clock} follow={follow} layout={karaoke?.style} seek={seek} />
+    {lines.length > 0 ? <TimedText lines={lines} elapsed={elapsed} clock={clock} follow={follow} layout={karaoke?.style} seek={seek} translation={translation} />
       : lyrics?.plain ? <div className="lyrics-scroll lyrics-plain" tabIndex={0} role="region" aria-label={t('Текст песни')}>{lyrics.plain}</div>
       : <div className="lyrics-empty">
         <Music2 size={24} aria-hidden="true" />
-        <p role="status">{lyrics?.instrumental ? t('Инструментальная запись') : busy || loadingLocal ? t('Загружаем текст…') : error ? t(choice === 'lyricsovh' ? 'Lyrics.ovh не ответил. Попробуйте позже.' : 'LRCLIB не ответил. Попробуйте позже.')
-          : missing ? t(choice === 'lyricsovh' ? 'Lyrics.ovh не нашёл текст для этого названия и исполнителя.' : 'Для этой записи текст не найден.') : offline && canSearch ? t('Для поиска нужна сеть.') : demo ? t('У этого демотрека нет текста.') : t('Текст песни пока не найден.')}</p>
+        <p role="status">{lyrics?.instrumental ? t('Инструментальная запись') : busy || loadingLocal ? t('Загружаем текст…') : error ? t(choice === 'lyricsovh' ? 'Lyrics.ovh не ответил. Попробуйте позже.'
+            : choice === 'lrcred' ? 'lrc.red не ответил. Попробуйте позже.' : choice === 'netease' ? 'NetEase не ответил. Попробуйте позже.' : 'LRCLIB не ответил. Попробуйте позже.')
+          : missing ? t(choice === 'lyricsovh' ? 'Lyrics.ovh не нашёл текст для этого названия и исполнителя.'
+            : choice === 'lrcred' ? 'lrc.red не нашёл текст для этой записи.' : choice === 'netease' ? 'NetEase не нашёл текст для этой записи.' : 'Для этой записи текст не найден.') : offline && canSearch ? t('Для поиска нужна сеть.') : demo ? t('У этого демотрека нет текста.') : t('Текст песни пока не найден.')}</p>
         {!lyrics?.instrumental && !busy && !loadingLocal && <small>{t(canSearch && !error && !missing && !offline
-          ? choice === 'lyricsovh' ? 'Lyrics.ovh получает только название и исполнителя.' : 'Поиск отправит название, исполнителя и, если известны, альбом и длительность.'
+          ? choice === 'lyricsovh' ? 'Lyrics.ovh получает только название и исполнителя.'
+            : choice === 'lrcred' ? 'lrc.red получает название, исполнителя, длительность и ISRC из тегов.' : choice === 'netease' ? 'NetEase получает название и исполнителя, а совпадение проверяется по длительности.' : 'Поиск отправит название, исполнителя и, если известны, альбом и длительность.'
           : 'Чтобы добавить синхронизацию, откройте .lrc для этой записи.')}</small>}
         {karaoke && !lyrics?.instrumental && <div className="karaoke-empty-actions">{search}<button className="button outline-button" type="button" onClick={openFile}>
           <FileUp size={15} />{t('Открыть .lrc / .txt')}
@@ -124,11 +145,14 @@ export function LyricsPanel({ state, elapsed, clock, seek, karaoke, demo = false
     }} />
     {!karaoke && <div className="lyrics-sources">
       {versions}
+      {translationToggle}
+      {credit}
       <button className="text-button" type="button" onClick={openFile}><FileUp size={14} />{t('Открыть .lrc / .txt')}</button>
       {state.attached && <button className="text-button" type="button" onClick={state.clear}>{t(state.attachment === 'text' ? 'Убрать свой текст' : 'Убрать текст из файла')}</button>}
       {editionLink}
     </div>}
     {source === 'lyricsovh' && lyrics?.plain && <p className="lyrics-status">{t('Текст по названию и исполнителю. Версия записи не подтверждена.')}</p>}
+    {source === 'netease' && translated && <p className="lyrics-status">{t('Перевод добавлен сообществом NetEase: он может быть на другом языке и не совпадать со строками.')}</p>}
     {state.attachError && <p className="lyrics-status" role="status">{t('Нужен непустой файл UTF-8 .lrc или .txt до 128 КБ.')}</p>}
     {showEdition && <p className="lyrics-status">{t('Общественное достояние. Текст издания может отличаться от исполнения.')} {karaoke && editionLink}</p>}
   </section>;

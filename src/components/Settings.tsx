@@ -432,8 +432,9 @@ export function SettingsPage(props: SettingsProps) {
               <MusicServiceSettings service="listenbrainz" connected={props.connected} />
               <MusicServiceSettings service="jamendo" connected={props.connected} />
               <MusicServiceSettings service="genius" connected={props.connected} />
-              <Service title={t("Тексты песен")} status="LRCLIB">
+              <Service title={t("Тексты песен")} status="LRCLIB · lrc.red · NetEase">
                 <p>{t("Теги, локальные .lrc / .lyrics.txt, LRCLIB и избранные издания Викитеки. Lyrics.ovh — обычный текст по названию и исполнителю, без таймингов.")}</p>
+                <p>{t("lrc.red ищет по ISRC из тегов и отдаёт синхронизацию по словам, ссылка на источник показывается рядом с текстом. NetEase добавляет синхронизацию по словам и перевод строк сообществом. Источники включаются в самом окне текста, автоматический поиск по-прежнему идёт только в LRCLIB.")}</p>
                 <ToggleRow title={t("Автопоиск текстов")} detail={t("Искать для играющего трека на главной и в караоке. LRCLIB получит название, исполнителя, альбом и длительность, если они известны.")} enabled={props.autoLyrics} change={() => props.toggleLyrics('autoLyrics')} />
                 {window.luma && <ToggleRow title={t("Сохранять текст с новым MP3")} detail={t("Для личной копии MP3: синхронный текст в соседний .lrc, обычный — в тег MP3. Если найдены оба, сохраняются оба. Существующие файлы не меняются.")} enabled={props.exportLyrics} change={() => props.toggleLyrics('exportLyrics')} />}
               </Service>

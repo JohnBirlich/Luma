@@ -5,11 +5,17 @@ import { MAX_LYRIC_FILE, readCustomLyrics, readLocalLyrics, readLyricsQuery, sel
 import type { Lyrics, LyricSource } from '../shared/lyrics';
 import { createLyricsService } from '../shared/lyrics-service';
 import { createLyricsOvhLookup, readPlainLyricsQuery } from '../shared/lyrics-ovh';
+import { createLrcRedLookup } from '../shared/lyrics-lrcred';
+import { createNeteaseLookup } from '../shared/lyrics-netease';
 import type { Track } from '../shared/media';
 import { ONLINE_SOURCES, sessionCatalogId } from '../shared/online';
 
 const webLyrics = createLyricsService(fetch, false, webAppInfo.version);
 const webPlainLyrics = createLyricsOvhLookup();
+// The browser cannot set the headers these two providers expect, so the desktop app does the calls itself.
+const webLrcRed = createLrcRedLookup(fetch, webAppInfo.version, false);
+const webNetease = createNeteaseLookup(fetch, webAppInfo.version, false);
+type ExtraSource = 'lrcred' | 'netease';
 type LookupResult = { key: string; attempt: number; value: Lyrics | null; failed: boolean };
 interface Workspace {
   id?: string;
@@ -21,6 +27,8 @@ interface Workspace {
   remote?: LookupResult;
   plainAttempt?: number;
   plainRemote?: LookupResult;
+  extraAttempt?: number;
+  extraRemote?: LookupResult;
   attached?: Lyrics;
   attachment?: 'file' | 'text';
   attachError: boolean;
@@ -60,6 +68,12 @@ export function useTrackLyrics(track: Track | null, { enabled, connected, auto, 
   const plainDone = plainCached?.attempt === plainAttempt;
   const plainSelected = choice === 'lyricsovh' && Boolean(plainQuery);
   const plainBusy = enabled && connected && plainSelected && !plainDone;
+  const extraSource: ExtraSource | undefined = choice === 'lrcred' || choice === 'netease' ? choice : undefined;
+  const extraKey = extraSource && query ? `${extraSource}:${key}` : '';
+  const extraAttempt = state.extraAttempt ?? 0;
+  const extraCached = state.extraRemote?.key === extraKey ? state.extraRemote : undefined;
+  const extraDone = extraCached?.attempt === extraAttempt;
+  const extraBusy = Boolean(enabled && connected && extraSource && extraKey && !extraDone);
   const cached = remote && remote.key === key ? remote : undefined;
   const done = cached?.attempt === attempt;
   const showLocal = choice === 'auto' || choice === 'local';
@@ -101,6 +115,21 @@ export function useTrackLyrics(track: Track | null, { enabled, connected, auto, 
     return () => request.abort();
   }, [plainBusy, plainQuery, plainKey, plainAttempt, update]);
 
+  useEffect(() => {
+    if (!extraBusy || !query || !extraSource) return;
+    const request = new AbortController();
+    const api = window.luma?.lyrics;
+    const lookup = extraSource === 'lrcred'
+      ? (api?.lookupLrcRed?.(query) ?? webLrcRed(query, request.signal))
+      : (api?.lookupNetease?.(query) ?? webNetease(query, request.signal));
+    void lookup.then((value) => {
+      if (!request.signal.aborted) update(() => ({ extraRemote: { key: extraKey, attempt: extraAttempt, value, failed: false } }));
+    }, () => {
+      if (!request.signal.aborted) update(() => ({ extraRemote: { key: extraKey, attempt: extraAttempt, value: null, failed: true } }));
+    });
+    return () => request.abort();
+  }, [extraBusy, query, extraKey, extraAttempt, extraSource, update]);
+
   const attachIntent = useRef(0);
   const attach = useCallback(async (file: File) => {
     const intent = ++attachIntent.current;
@@ -126,16 +155,22 @@ export function useTrackLyrics(track: Track | null, { enabled, connected, auto, 
     update((previous) => ({ attached: undefined, attachment: undefined, attachError: false, choice: previous.choice === 'attached' ? 'auto' : previous.choice }));
   }, [update]);
   const search = useCallback(() => update((previous) => previous.choice === 'lyricsovh'
-    ? { plainAttempt: (previous.plainAttempt ?? 0) + 1 } : { attempt: previous.attempt + 1 }), [update]);
+    ? { plainAttempt: (previous.plainAttempt ?? 0) + 1 }
+    : previous.choice === 'lrcred' || previous.choice === 'netease' ? { extraAttempt: (previous.extraAttempt ?? 0) + 1 }
+      : { attempt: previous.attempt + 1 }), [update]);
   const searchOnline = useCallback(() => update((previous) => ({ choice: 'lrclib', attempt: previous.attempt + 1 })), [update]);
-  const result = useMemo(() => selectLyrics(choice, { local, attached, lrclib: cached?.value, lyricsovh: plainCached?.value, edition }),
-    [choice, local, attached, cached?.value, plainCached?.value, edition]);
-  const visibleLookup = plainSelected && plainDone ? plainCached : allowed && done ? cached : undefined;
+  const extraValue = extraSource ? extraCached?.value : undefined;
+  const result = useMemo(() => selectLyrics(choice, { local, attached, lrclib: cached?.value, lyricsovh: plainCached?.value, edition,
+    lrcred: choice === 'lrcred' ? extraValue : undefined, netease: choice === 'netease' ? extraValue : undefined }),
+    [choice, local, attached, cached?.value, plainCached?.value, edition, extraValue]);
+  const visibleLookup = extraSource && extraDone ? extraCached : plainSelected && plainDone ? plainCached : allowed && done ? cached : undefined;
   const lines = useMemo(() => result.lyrics?.wordLines ?? (result.lyrics?.synced ? timedLines(result.lyrics.synced) : []), [result.lyrics]);
   return {
     ...result, choice, select, local: Boolean(local), attached: Boolean(attached), edition, clear, attach, attachText, attachment: state.attachment, search, searchOnline, lines,
-    attachError: state.attachError, busy: busy || plainBusy, offline: !connected, loadingLocal: showLocal && canReadSidecar && local === undefined,
-    canSearch: allowed || plainSelected, canSearchOnline: Boolean(query), canSearchPlain: Boolean(plainQuery),
+    attachError: state.attachError, busy: busy || plainBusy || extraBusy, offline: !connected,
+    loadingLocal: showLocal && canReadSidecar && local === undefined,
+    canSearch: allowed || plainSelected || Boolean(extraSource), canSearchOnline: Boolean(query), canSearchPlain: Boolean(plainQuery),
+    canSearchExtra: Boolean(extraSource && query),
     error: Boolean(visibleLookup?.failed), missing: visibleLookup?.value === null && !visibleLookup.failed,
   };
 }

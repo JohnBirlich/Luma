@@ -278,6 +278,14 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 }
 .card-play:hover .card-play-icon, .card-play:focus-visible .card-play-icon, .track-card-active .card-play-icon { opacity: 1; transform: translateY(0); }
 .card-demo { position: absolute; top: 7px; left: 7px; padding: 4px 7px; font-size: 9px; font-weight: 700; border-radius: 5px; background: #18151be8; color: #ffdbb7; }
+/* Edit mode: a checkbox over the artwork, and a ring on every chosen card. */
+.card-select { position: absolute; top: 7px; left: 7px; z-index: 3; display: grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 6px; border: 1.5px solid #ffffffa8; background: #18151ba8; color: #18151b; }
+.track-card-selected .card-select { background: var(--accent); border-color: var(--accent); }
+.track-card-selected .card-image { box-shadow: 0 0 0 2px var(--accent); border-radius: 9px; }
+.track-card-selecting .card-play-icon { display: none; }
+.library-selected-count, .library-confirm { font-size: .8rem; color: var(--muted); }
+.library-confirm { max-width: 34ch; }
 .card-text { display: grid; gap: 4px; margin: 9px 1px 0; }
 .card-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card-text strong { font-size: 13px; font-weight: 670; line-height: 1.22; }
@@ -1422,6 +1430,9 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .lyrics-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; padding: 4px 0 8px; }
 .lyrics-sources .text-button { font-size: .79rem; }
 .lyrics-sources [aria-pressed=true] { color: var(--accent); }
+/* A community translation sits under the line it belongs to and never takes the accent colour of the words. */
+.lyric-translation { display: block; margin-top: 2px; color: var(--muted); font-size: .82em; line-height: 1.35; opacity: .9; }
+.lyrics-credit { text-decoration: none; }
 
 /* Treat labels and controls as chrome, without blocking lyrics, metadata or text editing. */
 .app-shell, .app-shell dialog { -webkit-user-select: none; user-select: none; }

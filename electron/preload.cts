@@ -94,6 +94,8 @@ const bridge: DesktopBridge = {
   lyrics: {
     lookup: (query, refresh) => ipcRenderer.invoke('lyrics:lookup', query, refresh),
     lookupPlain: (query) => ipcRenderer.invoke('lyrics:lookup-plain', query),
+    lookupLrcRed: (query) => ipcRenderer.invoke('lyrics:lookup-lrcred', query),
+    lookupNetease: (query) => ipcRenderer.invoke('lyrics:lookup-netease', query),
     local: (id) => ipcRenderer.invoke('lyrics:local', id),
     openEdition: (url) => ipcRenderer.invoke('lyrics:edition', url),
   },
