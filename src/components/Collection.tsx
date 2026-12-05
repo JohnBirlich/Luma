@@ -1,6 +1,6 @@
 import { useText } from '../i18n/context';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Cloud, CloudOff, Clock3, Link2, Sparkles, UserRound, ArrowRight, Disc3, Globe2, Headphones, Heart, History, ImagePlus, LayoutGrid, List, ListPlus, Maximize2, MicVocal, Music2, Palette, Pause, Pencil, Play, Plus, Radio, Search, Share2, Trash2, X } from 'lucide-react';
+import { Check, Cloud, CloudOff, Clock3, Link2, Sparkles, UserRound, ArrowRight, Disc3, Globe2, Headphones, Heart, History, ImagePlus, LayoutGrid, List, ListPlus, Maximize2, MicVocal, Music2, Palette, Pause, Pencil, Play, Plus, Radio, Search, Share2, SquareDashedMousePointer, Trash2, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { connectionState, subscribeConnection } from '../data/diagnostics';
 import { formatCount } from '../shared/customization';
@@ -22,6 +22,8 @@ import { VkHistoryRows } from './VkHistory';
 import type { VkHistoryActions } from './VkHistory';
 import type { VkHistoryEntry } from '../shared/vk-history';
 import { DislikeButton, FavoriteButton } from './FavoriteButton';
+import { livingSelection, pruneSelection, selectEvery, selectRange, toggleSelection } from '../shared/selection';
+import type { Selection } from '../shared/selection';
 import { Signal } from './QueuePanel';
 import { SceneBackground } from './SceneBackground';
 import { VinylRecord } from './VinylRecord';
@@ -44,17 +46,24 @@ interface TrackCardProps {
   disliked?: boolean;
   toggleDislike?(id: string): void;
   toggleFavorite?(id: string): void;
+  /** While the library is in edit mode the card selects instead of playing. */
+  selecting?: boolean;
+  selected?: boolean;
+  select?(id: string, shift: boolean): void;
 }
 
-function TrackCard({ track, active, playing, row, play, add, editCover, editDetails, remove, favorite, disliked, toggleFavorite, toggleDislike }: TrackCardProps) {
+function TrackCard({ track, active, playing, row, play, add, editCover, editDetails, remove, favorite, disliked, toggleFavorite, toggleDislike, selecting, selected, select }: TrackCardProps) {
   const t = useText();
   return (
-    <article className={`track-card${row ? ' track-list-item' : ''}${active ? ' track-card-active' : ''}${active && playing ? ' track-card-playing' : ''}`}>
-      <button type="button" className="card-play" onClick={() => play(track.id)} aria-label={`${active && playing ? t("Приостановить") : t("Воспроизвести")} ${track.title}`}>
+    <article className={`track-card${row ? ' track-list-item' : ''}${active ? ' track-card-active' : ''}${active && playing ? ' track-card-playing' : ''}${selecting ? ' track-card-selecting' : ''}${selecting && selected ? ' track-card-selected' : ''}`}>
+      <button type="button" className="card-play" aria-pressed={selecting ? Boolean(selected) : undefined}
+        onClick={(event) => { if (selecting && select) select(track.id, event.shiftKey); else play(track.id); }}
+        aria-label={selecting ? (selected ? t("Убрать {0} из выделения", track.title) : t("Выбрать {0}", track.title)) : `${active && playing ? t("Приостановить") : t("Воспроизвести")} ${track.title}`}>
         <div className="card-image">
+          {selecting && <span className="card-select" aria-hidden="true">{selected ? <Check size={13} strokeWidth={3} /> : null}</span>}
           <Artwork track={track} />
           <span className="card-play-icon">{active && playing ? <Pause size={17} fill="currentColor" /> : <Play className="play-icon" size={17} fill="currentColor" />}</span>
-          {add && !row && (track.demo || track.online) && <span className="card-demo">{track.online ? t("Онлайн") : t("Демо")}</span>}
+          {add && !row && !selecting && (track.demo || track.online) && <span className="card-demo">{track.online ? t("Онлайн") : t("Демо")}</span>}
         </div>
         <div className="card-text">
           <strong>{track.title}</strong>
@@ -63,6 +72,7 @@ function TrackCard({ track, active, playing, row, play, add, editCover, editDeta
       </button>
       {add && <div className="card-details">
         <span className="track-length" title={track.album}>{!row && <>{track.album} <span aria-hidden="true">·</span> </>}{formatTime(track.duration)}</span>
+        {selecting ? null : <>
         {toggleFavorite && <FavoriteButton track={track} selected={Boolean(favorite)} toggle={toggleFavorite} />}
         {toggleDislike && <DislikeButton track={track} selected={Boolean(disliked)} toggle={toggleDislike} />}
         {editDetails && !track.demo && !track.online && <button type="button" className="icon-button" onClick={() => editDetails(track.id)} title={t("Редактировать данные трека")} aria-label={t("Данные трека: {0}", track.title)} aria-haspopup="dialog"><Pencil size={15} /></button>}
@@ -70,6 +80,7 @@ function TrackCard({ track, active, playing, row, play, add, editCover, editDeta
         <button type="button" className="icon-button" onClick={() => add(track.id)} title={t("В очередь")} aria-label={t("Добавить {0} в очередь", track.title)}><ListPlus size={17} /></button>
         {remove && !track.demo && <button type="button" className="icon-button delete-button" onClick={() => remove(track.id)}
           title={track.online ? t("Убрать онлайн-ссылку") : t("Убрать из медиатеки (файл не удаляется)")} aria-label={t("Убрать {0} из медиатеки", track.title)}><Trash2 size={15} /></button>}
+        </>}
       </div>}
     </article>
   );
@@ -224,6 +235,9 @@ interface LibraryPageProps extends CatalogSearchPreferences, SearchHistoryProps 
   editCover(id: string): void;
   editDetails(id: string): void;
   remove(id: string): void;
+  /** Edit mode: several tracks at once, without a dialog per track. */
+  removeMany(ids: readonly string[]): Promise<void>;
+  addMany(ids: readonly string[]): void;
 }
 
 export function LibraryPage(props: LibraryPageProps) {
@@ -235,6 +249,11 @@ export function LibraryPage(props: LibraryPageProps) {
   const connected = useSyncExternalStore(subscribeConnection, connectionState);
   const [search, setSearch] = useState('');
   const [composing, setComposing] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<Selection>(() => new Set());
+  const [anchor, setAnchor] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [scopeId, setScope] = useState<'all' | 'offline' | 'online'>(props.initialScope ?? 'all');
   const files = useMemo(() => props.tracks.filter(({ online }) => !online), [props.tracks]);
   const online = useMemo(() => props.tracks.filter(({ online }) => online), [props.tracks]);
@@ -253,6 +272,16 @@ export function LibraryPage(props: LibraryPageProps) {
     const words = searchWords(term);
     return words.length ? indexed.filter(({ text }) => words.every((word) => text.includes(word))).map(({ track }) => track) : [];
   }, [scope, indexed, term, isSearch]);
+  const ids = useMemo(() => results.map(({ id }) => id), [results]);
+  // A track can leave the library while the list is open; the selection follows the live ids.
+  const chosen = useMemo(() => pruneSelection(selection, ids), [selection, ids]);
+  if (chosen !== selection) setSelection(chosen);
+  const selectedIds = useMemo(() => livingSelection(chosen, ids), [chosen, ids]);
+  const pick = (id: string, shift: boolean) => {
+    setSelection((previous) => shift ? selectRange(previous, ids, anchor, id) : toggleSelection(previous, id));
+    setAnchor(id);
+  };
+  const leaveEditMode = () => { setSelecting(false); setSelection(new Set()); setAnchor(undefined); setConfirming(false); };
   const vkResults = useMemo(() => {
     if (!isRecent) return [];
     if (!term) return props.vkRecent;
@@ -267,18 +296,44 @@ export function LibraryPage(props: LibraryPageProps) {
       {(!isSearch || items.length > 0) && (items.length > 0 || !vkResults.length) && <div className="library-caption">
         <div><Disc3 size={16} />{trackCount(items.length, props.fullNumbers, t.language)}</div>
         <div className="library-actions">
-          <button className="text-button library-play-all" onClick={() => { if (isSearch) props.rememberSearch(search); props.playAll(items); }} type="button" aria-label={t("Воспроизвести все")} title={t("Воспроизвести все")} disabled={!items.length}>
-            <Play size={14} fill="currentColor" /> <span>{t("Воспроизвести все")}</span>
-          </button>
-          <div className="layout-toggle" role="group" aria-label={t("Вид медиатеки")}>
-            <button className="icon-button" type="button" aria-pressed={isList} aria-label={t("Списком")} title={t("Списком")} onClick={() => props.changeLayout('list')}><List size={17} /></button>
-            <button className="icon-button" type="button" aria-pressed={!isList} aria-label={t("Плиткой")} title={t("Плиткой")} onClick={() => props.changeLayout('grid')}><LayoutGrid size={16} /></button>
-          </div>
+          {selecting ? <>
+            <span className="library-selected-count" role="status">{t('Выбрано: {0}', selectedIds.length)}</span>
+            {confirming ? <>
+              <span className="library-confirm">{t('Убрать из медиатеки: {0}? Файлы на диске останутся.', selectedIds.length)}</span>
+              <button className="text-button delete-button" type="button" disabled={removing} onClick={() => {
+                const ids = selectedIds;
+                setRemoving(true);
+                void props.removeMany(ids).finally(() => { setRemoving(false); setConfirming(false); leaveEditMode(); });
+              }}>{removing ? t('Убираем…') : t('Убрать')}</button>
+              <button className="text-button" type="button" onClick={() => setConfirming(false)}>{t('Отмена')}</button>
+            </> : <>
+              <button className="text-button" type="button" onClick={() => setSelection(selectEvery(ids))} disabled={!ids.length}>{t('Выбрать все')}</button>
+              <button className="text-button" type="button" disabled={!selectedIds.length} onClick={() => { props.addMany(selectedIds); leaveEditMode(); }}>
+                <ListPlus size={14} />{t('В очередь')}
+              </button>
+              <button className="text-button" type="button" aria-pressed={selectedIds.length > 0} disabled={!selectedIds.length} onClick={() => setConfirming(true)}>
+                <Trash2 size={14} />{t('Убрать из медиатеки')}
+              </button>
+              <button className="text-button" type="button" onClick={leaveEditMode}>{t('Готово')}</button>
+            </>}
+          </> : <>
+            <button className="text-button library-play-all" onClick={() => { if (isSearch) props.rememberSearch(search); props.playAll(items); }} type="button" aria-label={t("Воспроизвести все")} title={t("Воспроизвести все")} disabled={!items.length}>
+              <Play size={14} fill="currentColor" /> <span>{t("Воспроизвести все")}</span>
+            </button>
+            {!isSearch && <button className="icon-button library-edit-toggle" type="button" aria-pressed={false} aria-label={t("Режим редактирования")}
+              title={t("Режим редактирования")} disabled={!items.length} onClick={() => { setSelecting(true); setAnchor(undefined); }}><SquareDashedMousePointer size={16} /></button>}
+            <div className="layout-toggle" role="group" aria-label={t("Вид медиатеки")}>
+              <button className="icon-button" type="button" aria-pressed={isList} aria-label={t("Списком")} title={t("Списком")} onClick={() => props.changeLayout('list')}><List size={17} /></button>
+              <button className="icon-button" type="button" aria-pressed={!isList} aria-label={t("Плиткой")} title={t("Плиткой")} onClick={() => props.changeLayout('grid')}><LayoutGrid size={16} /></button>
+            </div>
+          </>}
         </div>
       </div>}
       {items.length ? <div className={isList ? 'track-list' : 'track-grid library-grid'}>
         {items.map((track) => <TrackCard key={track.id} track={track} active={track.id === props.currentId} playing={props.playing} row={isList}
-          play={(id) => { if (isSearch) props.rememberSearch(search); props.play(id); }} add={props.add} editCover={props.editCover} editDetails={props.editDetails} remove={props.remove} favorite={props.favorites.has(track.id)} toggleFavorite={props.toggleFavorite} disliked={props.disliked.has(track.id)} toggleDislike={props.toggleDislike} />)}
+          play={(id) => { if (isSearch) props.rememberSearch(search); props.play(id); }} add={props.add} editCover={props.editCover} editDetails={props.editDetails} remove={props.remove}
+          favorite={props.favorites.has(track.id)} toggleFavorite={props.toggleFavorite} disliked={props.disliked.has(track.id)} toggleDislike={props.toggleDislike}
+          selecting={selecting && !isSearch} selected={chosen.has(track.id)} select={pick} />)}
       </div> : isSearch && term && !results.length ? <p className="search-local-empty">{t("В медиатеке нет совпадений.")}</p> : !isSearch && !vkResults.length && <div className="empty-library">
         <div>{isRecent ? <History size={27} /> : isFavorites ? <Heart size={27} /> : scopeId === 'online' ? <Cloud size={27} /> : <Music2 size={27} />}</div><h2>{term ? t("Ничего не нашлось") : isRecent ? t("История пока пуста") : isFavorites ? t("Сохраните любимые треки") : scopeId === 'online' ? t("Нет сохранённых онлайн-треков") : t("Здесь будет ваша музыка")}</h2>
         <p>{term ? t("Попробуйте поискать по части названия или имени исполнителя.") : isRecent ? t("Прослушанные треки появятся здесь, если в настройках включена история.") : isFavorites ? t("Нажмите на сердце рядом с треком или на экране «Сейчас играет».") : scopeId === 'online' ? t("Найдите запись в онлайн-поиске или вставьте ссылку Openverse выше.") : t("Перетащите аудиофайлы в окно или выберите их на компьютере.")}</p>

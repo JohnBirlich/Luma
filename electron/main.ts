@@ -16,6 +16,8 @@ import { isOnlineExternalUrl } from '../src/shared/online.js';
 import { isLyricEditionPage } from '../src/shared/lyric-editions.js';
 import { createLyricsService } from '../src/shared/lyrics-service.js';
 import { createLyricsOvhLookup } from '../src/shared/lyrics-ovh.js';
+import { createLrcRedLookup, isLrcRedPage } from '../src/shared/lyrics-lrcred.js';
+import { createNeteaseLookup, isNeteaseSongPage } from '../src/shared/lyrics-netease.js';
 import { DesktopLastFm, lastFmConfig } from './lastfm.js';
 import { DesktopMusicServices } from './music-services.js';
 import { bindProviderIpc } from './provider-ipc.js';
@@ -215,6 +217,17 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     appWindow(event);
     return lookupPlainLyrics(query, AbortSignal.timeout(9000));
   });
+  // Both providers need request headers a renderer may not set, and lrc.red asks every client to name itself.
+  const lookupLrcRed = createLrcRedLookup(net.fetch, info.version, true);
+  ipcMain.handle('lyrics:lookup-lrcred', (event, query: unknown) => {
+    appWindow(event);
+    return lookupLrcRed(query, AbortSignal.timeout(12_000));
+  });
+  const lookupNetease = createNeteaseLookup(net.fetch, info.version, true);
+  ipcMain.handle('lyrics:lookup-netease', (event, query: unknown) => {
+    appWindow(event);
+    return lookupNetease(query, AbortSignal.timeout(12_000));
+  });
   ipcMain.handle('cache:url', (event, track: unknown) => { appWindow(event); return cache.url(track); });
   ipcMain.handle('cache:save', (event, track: unknown) => { appWindow(event); return cache.save(track); });
   ipcMain.handle('cache:info', (event) => { appWindow(event); return cache.info(); });
@@ -260,7 +273,7 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('online:open-link', (event, url: unknown) => {
     appWindow(event);
     const allowed = (value: string) => isOnlineExternalUrl(value) || isStationPage(value) || isRadioBrowserPage(value) || isGeniusPage(value)
-      || isOpenwhydSourceLink(value) || value === LISTENBRAINZ_ABOUT
+      || isOpenwhydSourceLink(value) || isLrcRedPage(value) || isNeteaseSongPage(value) || value === LISTENBRAINZ_ABOUT
       || Object.values(MUSIC_SERVICE_GUIDES).some((guide) => guide === value);
     if (typeof url !== 'string' || !allowed(url)) throw new Error('Unsupported catalog link');
     return shell.openExternal(url);

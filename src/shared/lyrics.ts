@@ -1,22 +1,29 @@
 import { readWordTimedLyrics } from './lyricsfile.js';
+import { readIsrc } from './recording-match.js';
 import { artistCreditKey, cleanTrackText, musicSearchKey } from './russian.js';
 
 export const LRCLIB_URL = 'https://lrclib.net/api/get';
 const SEARCH_RESULT_LIMIT = 20;
-export interface LyricsQuery { title: string; artist: string; album?: string; duration?: number }
-export interface Lyrics { plain?: string; synced?: string; wordLines?: LyricLine[]; instrumental: boolean }
+export interface LyricsQuery { title: string; artist: string; album?: string; duration?: number; isrc?: string }
+export interface LyricsCredit { name: string; url: string }
+export interface Lyrics {
+  plain?: string; synced?: string; wordLines?: LyricLine[]; instrumental: boolean;
+  /** Who supplied the text when the licence asks for a visible credit. */
+  credit?: LyricsCredit;
+}
 export const MAX_LYRIC_FILE = 128 * 1024;
 export interface TimedWord { time: number; end?: number; text: string }
-export interface LyricLine extends TimedWord { words?: TimedWord[] }
+export interface LyricLine extends TimedWord { words?: TimedWord[]; translation?: string }
 const field = (value: unknown) => typeof value === 'string' && value.length <= 256 ? cleanTrackText(value) : '';
 
 export function readLyricsQuery(input: unknown): LyricsQuery | undefined {
   const row = input as Partial<LyricsQuery> | null;
   const title = field(row?.title), artist = field(row?.artist), album = field(row?.album);
   if (!title || !artist || title === 'Без названия' || artist === 'Неизвестный исполнитель') return;
-  const duration = row?.duration;
+  const duration = row?.duration, isrc = readIsrc(row?.isrc);
   return { title, artist, ...(album && album !== 'Без альбома' && { album }),
-    ...(typeof duration === 'number' && duration >= 1 && duration <= 3600 && { duration }) };
+    ...(typeof duration === 'number' && duration >= 1 && duration <= 3600 && { duration }),
+    ...(isrc && { isrc }) };
 }
 
 export function lyricsUrl(query: LyricsQuery) {
@@ -147,13 +154,16 @@ export function readSearchedLyrics(input: unknown, query: LyricsQuery): Lyrics |
   return candidate ? readMatchedLyrics(candidate) : null;
 }
 
-export type LyricSource = 'auto' | 'attached' | 'local' | 'lrclib' | 'lyricsovh' | 'edition';
+export type LyricSource = 'auto' | 'attached' | 'local' | 'lrclib' | 'lyricsovh' | 'lrcred' | 'netease' | 'edition';
 
 /** An edition is prose, not a recording match. Explicit sources never silently substitute another text. */
 export function selectLyrics(choice: LyricSource, inputs: {
   attached?: Lyrics; local?: Lyrics | null; lrclib?: Lyrics | null; lyricsovh?: Lyrics | null; edition?: { plain: string };
+  lrcred?: Lyrics | null; netease?: Lyrics | null;
 }): { source?: Exclude<LyricSource, 'auto'>; lyrics?: Lyrics } {
-  const { attached, local, lrclib, lyricsovh, edition } = inputs;
+  const { attached, local, lrclib, lyricsovh, edition, lrcred, netease } = inputs;
+  if (choice === 'lrcred') return { source: 'lrcred', lyrics: lrcred ?? undefined };
+  if (choice === 'netease') return { source: 'netease', lyrics: netease ?? undefined };
   if (choice === 'lyricsovh') return { source: 'lyricsovh', lyrics: readLocalLyrics(lyricsovh?.plain) ?? undefined };
   if (choice === 'edition') return { source: 'edition', lyrics: edition && { plain: edition.plain, instrumental: false } };
   if (choice === 'attached' || (choice === 'auto' && attached)) return { source: 'attached', lyrics: attached };
