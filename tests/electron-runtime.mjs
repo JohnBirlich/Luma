@@ -33,6 +33,9 @@ const watchdog = setTimeout(() => {
 }, 180_000);
 
 const phase = (name) => console.log(`::notice title=Electron runtime::${name}`);
+app.on('will-quit', () => console.log('::error title=Electron runtime::приложение завершилось до проверок'));
+app.on('quit', () => console.log('::error title=Electron runtime::приложение завершило работу'));
+
 const checks = [];
 async function check(name, run) {
   try {
@@ -62,8 +65,11 @@ let foreign;
 try {
   phase('загрузка главного процесса');
   await withTimeout(import('../dist-electron/electron/main.js'), 90_000, 'import main.js');
+  // The app quits by itself when it cannot take the single-instance lock; that would leave
+  // `whenReady()` pending forever, so the reason is reported instead of waited out.
+  assert.equal(app.hasSingleInstanceLock(), true, 'the app could not take the single-instance lock');
   phase('ожидание готовности приложения');
-  await withTimeout(app.whenReady(), 30_000, 'app.whenReady');
+  await waitFor('приложение готово', () => app.isReady(), 60_000);
   phase('ожидание окна приложения');
   const window = await waitFor('application window', () => BrowserWindow.getAllWindows()[0]);
   const contents = window.webContents;
