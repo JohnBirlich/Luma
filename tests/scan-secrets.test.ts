@@ -26,7 +26,8 @@ interface ScanResult { code: number; output: string }
 
 async function scan(directory: string): Promise<ScanResult> {
   try {
-    const { stdout, stderr } = await run(process.execPath, [SCRIPT, directory], { maxBuffer: 4 * 1024 * 1024 });
+    const { stdout, stderr } = await run(process.execPath, [SCRIPT, directory],
+      { maxBuffer: 4 * 1024 * 1024, env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
     return { code: 0, output: `${stdout}${stderr}` };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string; stderr?: string };
@@ -138,8 +139,8 @@ test('a real-looking key is reported wherever it lies, including a fixtures fold
   try {
     const { code, output } = await scan(root);
     assert.equal(code, 1, output);
-    assert.match(output, /tests\/fixtures\/credentials\.json.*токен GitHub/u);
-    assert.match(output, /docs\/notes\.fixture\.md.*токен GitHub/u);
+    assert.match(output, /tests[\\/]fixtures[\\/]credentials\.json.*токен GitHub/u);
+    assert.match(output, /docs[\\/]notes\.fixture\.md.*токен GitHub/u);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

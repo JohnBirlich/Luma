@@ -21,7 +21,7 @@ interface Result { code: number; output: string }
 async function report(root: string, env: Record<string, string> = {}): Promise<Result> {
   try {
     const { stdout, stderr } = await run(process.execPath, [SCRIPT], {
-      env: { ...process.env, LUMA_SIZE_ROOTS: root, LUMA_SIZE_ARTIFACTS: root, ...env },
+      env: { ...process.env, GITHUB_STEP_SUMMARY: '', LUMA_SIZE_ROOTS: root, LUMA_SIZE_ARTIFACTS: root, ...env },
       maxBuffer: 4 * 1024 * 1024,
     });
     return { code: 0, output: `${stdout}${stderr}` };

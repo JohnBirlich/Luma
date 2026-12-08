@@ -137,7 +137,7 @@ for (const root of TARGETS) {
   const absolute = resolve(root);
   const files = await walk(absolute);
   for (const path of files) {
-    const shown = path.startsWith(`${resolve('.')}${sep}`) ? relative('.', path) : path;
+    const shown = (path.startsWith(`${resolve('.')}${sep}`) ? relative('.', path) : path).split(sep).join('/');
     if (/\.asar$/i.test(path)) {
       stats.asar += 1;
       await scanAsar(shown);
