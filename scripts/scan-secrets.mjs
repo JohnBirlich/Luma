@@ -43,6 +43,7 @@ const TOKENS = [
 const PLACEHOLDER = /(?:example|sample|placeholder|dummy|fake|your[_-]?|changeme|<[^>\s]+>|\bxxx+\b|test[_-]?(?:key|token|secret)|\.\.\.)/iu;
 
 const findings = [];
+const unreadable = [];
 const report = (severity, where, kind, detail) => findings.push({ severity, where, kind, detail });
 
 async function scanText(where, handler, text) {
@@ -126,15 +127,29 @@ async function scanAsar(archive) {
       report('critical', where, 'файл ключа или сертификата в app.asar', 'содержимое не анализируется');
       continue;
     }
-    const info = tool.statFile(archive, inside.replace(/\\/gu, '/'));
-    if (!info || info.files || info.size > MAX_ASAR_ENTRY_BYTES) continue;
-    const data = tool.extractFile(archive, inside.replace(/\\/gu, '/'));
+    let info;
+    try { info = tool.statFile(archive, inside); } catch (error) {
+      unreadable.push(`${inside}: ${String(error?.message ?? error).split('\n')[0]}`);
+      continue;
+    }
+    // Directories, files kept outside the archive (`app.asar.unpacked`, which the file walk
+    // covers anyway) and oversized entries are not read here.
+    if (!info || info.files || info.unpacked === true || typeof info.size !== 'number' || info.size > MAX_ASAR_ENTRY_BYTES) continue;
+    let data;
+    try { data = tool.extractFile(archive, inside); } catch (error) {
+      unreadable.push(`${inside}: ${String(error?.message ?? error).split('\n')[0]}`);
+      continue;
+    }
     if (!data || data.length === 0 || isBinary(data)) continue;
     await scanText(where, undefined, data.toString('utf8'));
   }
 }
 
 const stats = { files: 0, text: 0, binary: 0, asar: 0 };
+process.on('uncaughtException', (error) => {
+  console.log(`::error title=Сканер секретов::непредвиденная ошибка: ${String(error?.stack ?? error).split('\n').slice(0, 2).join(' ')}`);
+  process.exit(1);
+});
 for (const root of TARGETS) {
   const absolute = resolve(root);
   const files = await walk(absolute);
@@ -160,7 +175,11 @@ for (const finding of [...visible, ...skipped].sort((a, b) => ORDER[a.severity] 
   console.log(finding.severity === 'info' ? line : `::error title=Секрет в сборке::${line}`);
 }
 
-console.log(`Проверено файлов: ${stats.files} (текстовых ${stats.text}, двоичных ${stats.binary}); архивов app.asar: ${stats.asar}.`);
+if (unreadable.length) {
+  // Named, not swallowed: the report says exactly which entries could not be looked into.
+  console.log(`::warning title=app.asar::не прочитано записей: ${unreadable.length} — ${unreadable.slice(0, 3).join('; ')}`);
+}
+console.log(`Проверено файлов: ${stats.files} (текстовых ${stats.text}, двоичных ${stats.binary}); архивов app.asar: ${stats.asar}; не прочитано записей: ${unreadable.length}.`);
 if (visible.length) {
   console.log(`Найдено проблем: ${visible.length}.`);
   process.exitCode = 1;
