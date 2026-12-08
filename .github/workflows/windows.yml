@@ -60,6 +60,40 @@ jobs:
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
       - run: npm run package:win
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        env:
+          # electron-builder signs with these when they exist and builds unsigned otherwise.
+          CSC_LINK: ${{ secrets.LUMA_SIGNING_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.LUMA_SIGNING_PASSWORD }}
+      - name: Verify the signature of both executables
+        # Signing needs a certificate: without the secrets the build stays unsigned and the
+        # updater keeps refusing to launch it automatically (manual mode). With them, a
+        # missing or broken signature fails the build instead of shipping quietly.
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        shell: pwsh
+        env:
+          SIGNING: ${{ secrets.LUMA_SIGNING_CERTIFICATE != '' && '1' || '0' }}
+        run: |
+          $files = Get-ChildItem release -Filter 'Luma-*.exe'
+          if (-not $files) { throw 'No release executables were produced' }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+            $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { 'none' }
+            Write-Output "$($file.Name): $($signature.Status) ($subject)"
+            if ($env:SIGNING -eq '1') {
+              if ($signature.Status -ne 'Valid') { throw "$($file.Name) is not validly signed: $($signature.Status)" }
+              $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLower()
+              Write-Output "SHA256 $($file.Name) $hash"
+            }
+          }
+          if ($env:SIGNING -ne '1') {
+            Write-Output '::warning title=Unsigned build::No signing certificate is configured; the in-app updater stays in manual mode.'
+          }
+      - name: Report artifact size
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        run: node scripts/report-size.mjs
+      - name: Scan the packaged build for secrets
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        run: node scripts/scan-secrets.mjs dist dist-electron release
       - run: npm run test:package
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
       - name: Fetch the published v1.4.0 upgrade fixture

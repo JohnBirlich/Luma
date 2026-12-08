@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { nextPlayerWarning } from '../src/shared/web-site.js';
 import test from 'node:test';
 import { readWebAction, readWebBounds, readWebFailure, readWebListens, readWebNowPlaying, readWebSite, rememberWebListen, WEB_COVER_ROUTE, webCoverUrl, webSiteUrl } from '../src/shared/web-site';
 
@@ -121,4 +122,35 @@ test('a failed pane keeps the code, not the address the browser appended', () =>
   assert.equal(readWebFailure(undefined, 'net::ERR_INTERNET_DISCONNECTED'), 'net::ERR_INTERNET_DISCONNECTED');
   assert.equal(readWebFailure(undefined, undefined), 'load failed');
   assert.ok(readWebFailure(-3, 'x'.repeat(400)).length <= 130);
+});
+
+test('a service that stopped rendering its player is reported once, not retried in silence', () => {
+  // A single empty reading is a reload or a track change, not a redesign.
+  let watch = nextPlayerWarning({ silent: 0 }, { found: false }, 1_000).watch;
+  assert.deepEqual(watch, { silent: 1, since: 1_000 });
+  let answer = nextPlayerWarning(watch, { found: false }, 2_000);
+  assert.equal(answer.warn, undefined, 'two readings are still normal');
+  watch = answer.watch;
+  // Four readings within a couple of seconds are a page that is still settling.
+  watch = nextPlayerWarning(watch, { found: false }, 3_000).watch;
+  answer = nextPlayerWarning(watch, { found: false }, 3_500);
+  assert.equal(answer.warn, undefined, 'four quick readings are not twelve seconds');
+
+  // The same four readings spread over the threshold do mean a changed interface.
+  watch = { silent: 0 };
+  let now = 10_000;
+  for (let index = 0; index < 3; index++) { watch = nextPlayerWarning(watch, { found: false }, now).watch; now += 4_000; }
+  answer = nextPlayerWarning(watch, { found: false }, now);
+  assert.equal(answer.warn, 'player-missing');
+  assert.deepEqual(answer.watch, { silent: 4, since: 10_000 });
+
+  // Finding a player clears the count and the warning.
+  assert.deepEqual(nextPlayerWarning(answer.watch, { found: true }, now).watch, { silent: 0 });
+  assert.equal(nextPlayerWarning(answer.watch, { found: true }, now).warn, undefined);
+
+  // A probe that did not answer at all is not evidence either way.
+  const settled = nextPlayerWarning({ silent: 0 }, { found: false }, 1_000).watch;
+  assert.deepEqual(nextPlayerWarning(settled, undefined, 2_000), { watch: settled });
+  const stale = { silent: 4, since: 0 };
+  assert.equal(nextPlayerWarning(stale, undefined, 20_000).warn, 'player-missing', 'the warning stays while nothing answers');
 });

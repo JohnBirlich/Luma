@@ -37,6 +37,8 @@ jobs:
             done
           fi
           exit "$status"
+      - name: Scan the source tree for secrets
+        run: node scripts/scan-secrets.mjs .
       - name: Fail on known vulnerabilities in runtime dependencies
         # Development-only findings are reported by Dependabot; a shipped dependency must be clean.
         run: npm audit --omit=dev --audit-level=moderate

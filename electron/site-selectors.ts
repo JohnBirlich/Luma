@@ -1,0 +1,136 @@
+
+/**
+ * Where each service keeps its player bar.
+ *
+ * These tables are the only place where a site's markup is described: a DOM change is an
+ * edit here, not a hunt through the injected script. Every selector is a comma list, the
+ * first match that is on screen and not disabled wins, and a missing entry means the
+ * service does not render that control at all (Spotify has no dislike, for example).
+ */
+import type { WebSiteId } from '../src/shared/web-site.js';
+
+export interface WebPoint { x: number; y: number }
+export interface WebBar { left: number; width: number; y: number }
+
+/** Where the site's own switches are, so the host can press them with real input. */
+export interface WebControls {
+  toggle?: WebPoint;
+  previous?: WebPoint;
+  next?: WebPoint;
+  progress?: WebBar;
+  like?: WebPoint;
+  dislike?: WebPoint;
+  favorite?: WebPoint;
+  shuffle?: WebPoint;
+  repeat?: WebPoint;
+}
+
+export interface SiteLogic {
+  /** The player bar of the service: everything below is searched here first. */
+  roots: string[];
+  toggle: string[];
+  previous: string[];
+  next: string[];
+  /** The seekable bar of the player. */
+  progress: string[];
+  /** Switches of the player bar; a service without one simply omits it. */
+  like: string[];
+  dislike: string[];
+  favorite: string[];
+  shuffle: string[];
+  repeat: string[];
+  /** Text of the player bar, used only when the Media Session is empty. */
+  title: string[];
+  artist: string[];
+  /** Time labels, for the builds whose progress bar is not an <audio> element. */
+  elapsed: string[];
+  remaining: string[];
+  /** Cover images of the player bar. */
+  cover: string[];
+}
+
+const LABEL = (labels: string) => `button[aria-label="${labels}"], [role="button"][aria-label="${labels}"], button[title="${labels}"], [role="button"][title="${labels}"]`;
+
+/** Я.Музыка: the player bar carries every switch, and its labels are stable in both locales. */
+const YANDEX: SiteLogic = {
+  roots: ['[class*="PlayerBar"]', '[class*="playerBar"]', '[data-testid="player"]', '[class*="Player__root"]'],
+  toggle: [
+    '[data-testid="player-play"]', '[data-testid="player-pause"]',
+    `${LABEL('Пауза')}, ${LABEL('Воспроизвести')}, ${LABEL('Играть')}, ${LABEL('Pause')}, ${LABEL('Play')}`,
+    '[class*="PlayerBar"] [class*="playControl"] button', '[class*="PlayerBar"] button[class*="play"]',
+    '[class*="player-controls"] button[class*="play"]', '.player-controls__btn_play', '.de-player__play',
+  ],
+  previous: [
+    '[data-testid="player-prev"]', `${LABEL('Предыдущий трек')}, ${LABEL('Предыдущая')}, ${LABEL('Previous track')}, ${LABEL('Previous')}`,
+    '[class*="PlayerBar"] button[class*="prev"]', '[class*="player-controls"] button[class*="prev"]', '.player-controls__btn_prev',
+    '[class*="PlayerBar"] [class*="prevControl"] button',
+  ],
+  next: [
+    '[data-testid="player-next"]', `${LABEL('Следующий трек')}, ${LABEL('Следующая')}, ${LABEL('Next track')}, ${LABEL('Next')}`,
+    '[class*="PlayerBar"] button[class*="next"]', '[class*="player-controls"] button[class*="next"]', '.player-controls__btn_next',
+    '[class*="PlayerBar"] [class*="nextControl"] button',
+  ],
+  progress: [
+    '[data-testid="player-progress"]', '[data-testid="progress-bar"]', '[class*="PlayerBar"] [role="slider"]',
+    '[class*="PlayerBarDesktop"] [class*="progress"]', '[class*="PlayerBar"] [class*="progress"]',
+    '[class*="PlayerBar"] [class*="slider"]', '[class*="slider"] [class*="progress"]', '[class*="progress__bar"]', '.progress__bar',
+  ],
+  // «Нравится» and «Не нравится» are the listener's own marks; the plus is the library.
+  like: [
+    '[data-testid="player-like"]', '[data-testid="player-likes"]', '.player-controls__btn_like',
+    `${LABEL('Нравится')}, ${LABEL('Убрать лайк')}, ${LABEL('Мне нравится')}, ${LABEL('Like')}, ${LABEL('Unlike')}`,
+    '[class*="PlayerBar"] [class*="like"] button', '[class*="PlayerBar"] button[class*="like"]', '[class*="PlayerBar"] [class*="Like"]',
+  ],
+  dislike: [
+    '[data-testid="player-dislike"]', '.player-controls__btn_dislike',
+    `${LABEL('Не нравится')}, ${LABEL('Убрать дизлайк')}, ${LABEL('Dislike')}, ${LABEL('Не рекомендовать')}`,
+    '[class*="PlayerBar"] [class*="dislike"] button', '[class*="PlayerBar"] button[class*="dislike"]', '[class*="PlayerBar"] [class*="Dislike"]',
+  ],
+  favorite: [
+    '[data-testid="player-favorite"]', '[data-testid="player-add"]', '.player-controls__btn_favorite',
+    `${LABEL('Добавить в мою музыку')}, ${LABEL('Удалить из моей музыки')}, ${LABEL('Добавить трек')}, ${LABEL('Add to my music')}`,
+    '[class*="PlayerBar"] [class*="favorite"] button', '[class*="PlayerBar"] button[class*="favorite"]', '[class*="PlayerBar"] [class*="add"] button',
+  ],
+  shuffle: [
+    '[data-testid="player-shuffle"]', `${LABEL('Перемешать')}, ${LABEL('Перемешивание')}, ${LABEL('Shuffle')}`,
+    '[class*="PlayerBar"] button[class*="shuffle"]', '[class*="PlayerBar"] [class*="shuffle"] button', '[class*="PlayerBar"] [class*="Shuffle"]',
+  ],
+  repeat: [
+    '[data-testid="player-repeat"]', `${LABEL('Повтор')}, ${LABEL('Повторить')}, ${LABEL('Repeat')}`,
+    '[class*="PlayerBar"] button[class*="repeat"]', '[class*="PlayerBar"] [class*="repeat"] button', '[class*="PlayerBar"] [class*="Repeat"]',
+  ],
+  title: ['[class*="PlayerBarTrack"] [class*="title"]', '[class*="PlayerBar"] [class*="title"]', '[class*="track__title"]', '[class*="Meta"] [class*="title"]'],
+  artist: ['[class*="PlayerBarTrack"] [class*="artist"]', '[class*="PlayerBar"] [class*="artist"]', '[class*="track__artists"]', '[class*="Meta"] [class*="artist"]'],
+  elapsed: ['[class*="PlayerBar"] [class*="time"] span', '[class*="PlayerBar"] [class*="time"]', '[class*="progress"] [class*="time"] span'],
+  remaining: ['[class*="PlayerBar"] [class*="duration"]', '[class*="PlayerBar"] [class*="time"] span:last-child', '[class*="progress"] [class*="duration"]'],
+  cover: ['[class*="PlayerBar"] img', '[class*="PlayerBarTrack"] img', '[class*="player"] img[src*="avatars"]', '[class*="PlayerBar"] [class*="cover"] img'],
+};
+
+/** Spotify's web player has kept its `data-testid` names for years. */
+const SPOTIFY: SiteLogic = {
+  roots: ['[data-testid="now-playing-widget"]', '[data-testid="now-playing-bar"]', 'footer'],
+  toggle: ['[data-testid="control-button-playpause"]', '[data-testid="control-button-play"]', '[data-testid="control-button-pause"]',
+    `${LABEL('Pause')}, ${LABEL('Play')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-playpause"]'],
+  previous: ['[data-testid="control-button-skip-back"]', `${LABEL('Previous')}, ${LABEL('Previous track')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-skip-back"]'],
+  next: ['[data-testid="control-button-skip-forward"]', `${LABEL('Next')}, ${LABEL('Next track')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-skip-forward"]'],
+  progress: ['[data-testid="progress-bar"]', '[data-testid="playback-progressbar"]', '[data-testid="now-playing-widget"] [data-testid="progress-bar"]', '[role="slider"][aria-label*="eek"]'],
+  // The heart (or plus) beside the track is the listener's saved mark.
+  like: ['[data-testid="add-button"]', '[data-testid="now-playing-widget"] [data-testid="add-button"]', '[data-testid="now-playing-widget"] [aria-checked][aria-label*="Save"]',
+    `${LABEL('Save to Your Library')}, ${LABEL('Remove from Your Library')}, ${LABEL('Add to Liked Songs')}, ${LABEL('Remove from Liked Songs')}`],
+  dislike: [],
+  favorite: [],
+  shuffle: ['[data-testid="control-button-shuffle"]', `${LABEL('Enable shuffle')}, ${LABEL('Disable shuffle')}`],
+  repeat: ['[data-testid="control-button-repeat"]', `${LABEL('Enable repeat')}, ${LABEL('Disable repeat')}, ${LABEL('Enable repeat one')}, ${LABEL('Disable repeat one')}`],
+  title: ['[data-testid="context-item-info-title"]', '[data-testid="now-playing-widget"] [data-testid="context-item-link"]', '[data-testid="nowplaying-track-link"]'],
+  artist: ['[data-testid="context-item-info-artist"]', '[data-testid="now-playing-widget"] [data-testid="context-item-info-subtitles"]'],
+  elapsed: ['[data-testid="playback-position"]'],
+  remaining: ['[data-testid="playback-duration"]'],
+  cover: ['[data-testid="now-playing-widget"] img', '[data-testid="cover-art-image"]', 'img[src*="i.scdn.co"]'],
+};
+
+export const LOGIC: Record<WebSiteId, SiteLogic> = { yandex: YANDEX, spotify: SPOTIFY };
+
+/** Read-only view for tests and diagnostics. */
+export function siteSelectors(site: WebSiteId): Readonly<SiteLogic> {
+  return LOGIC[site];
+}

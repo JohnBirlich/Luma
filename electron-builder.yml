@@ -2,6 +2,8 @@ appId: Luma.exe
 productName: Luma
 executableName: Luma
 asar: true
+# LZMA over the whole payload: slower to build, smaller to download.
+compression: maximum
 electronLanguages:
   - ru
   - en-US

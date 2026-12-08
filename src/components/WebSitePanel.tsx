@@ -94,6 +94,10 @@ export function WebSitePanel({ controller, connected, close }: {
       <div><strong>{t('Войдите в {0}', config.label)}</strong><p>{t('Вход проходит на официальном сайте внутри Luma. Luma не читает и не отправляет данные входа — их обрабатывает сам сервис, а сессия хранится отдельно от обычного браузера.')}</p></div>
     </div>}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
+    {state.warn === 'player-missing' && <div className="vk-site-warning" role="status">
+      <p>{t('Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.')}</p>
+      <button className="text-button" type="button" onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>
+    </div>}
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
       {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}
       {(state.phase === 'failed' || (state.phase === 'loading' && stalled)) && <div className="vk-site-error" role="status">

@@ -1,7 +1,8 @@
 import { session, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { WEB_SITE_CONFIG, readWebAction, readWebBounds, readWebFailure, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, webCoverUrl, webSiteHome, webSiteUrl } from '../src/shared/web-site.js';
+import type { PlayerWatch } from '../src/shared/web-site.js';
 import type { WebBounds, WebNowPlaying, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
@@ -18,6 +19,8 @@ interface Guest {
   /** Current cover: one per mirrored track, so a stale fetch can be dropped. */
   cover?: { key: string; id: string; image?: WebCover };
   reading: boolean;
+  /** Consecutive probes that found no player bar, so a redesign is reported once. */
+  watch: PlayerWatch;
   /** Where the site's own transport was last seen, so a command can press it. */
   controls?: WebControls;
   /** A guest that is playing stays attached to the window even with its pane closed. */
@@ -75,10 +78,15 @@ export class WebSites {
     let isolated = this.sessions.get(site);
     if (!isolated) {
       isolated = session.fromPartition(config.partition, { cache: true });
+      // A service page is third-party content: it may go fullscreen and copy a link, but it
+      // never gets the microphone or the camera. Playback needs no capture permission, so
+      // granting `media` here would only allow a page to record without the user asking.
       isolated.setPermissionRequestHandler((_contents, permission, callback) => {
-        callback(permission === 'media' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write');
+        callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write');
       });
-      isolated.setPermissionCheckHandler((_contents, permission) => permission === 'media' || permission === 'fullscreen');
+      isolated.setPermissionCheckHandler((_contents, permission) => permission === 'fullscreen');
+      isolated.setDevicePermissionHandler(() => false);
+      isolated.setDisplayMediaRequestHandler((_request, callback) => callback({}));
       this.sessions.set(site, isolated);
     }
     return isolated;
@@ -117,6 +125,7 @@ export class WebSites {
     });
     const guest: Guest = {
       id, site, owner, view, shown: false, reading: false, attached: false, parked: false, retried: false, loaded: '',
+      watch: { silent: 0 },
       state: { host: '', phase: 'loading', back: false, signIn: false },
     };
     this.guests.set(id, guest);
@@ -146,7 +155,7 @@ export class WebSites {
     });
     // The pane's phase follows the page that is really there: a stop of loading on an
     // https document means the site is up, whatever an earlier event said.
-    contents.on('did-stop-loading', () => this.syncPhase(guest));
+    contents.on('did-stop-loading', () => { guest.watch = { silent: 0 }; this.syncPhase(guest); });
     contents.on('did-navigate', () => this.applyCosmetics(guest));
     contents.on('did-navigate-in-page', () => this.applyCosmetics(guest));
     contents.on('did-fail-load', (_event, code, description, address, isMainFrame) => {
@@ -486,6 +495,11 @@ export class WebSites {
       const result = await this.probe(guest);
       if (this.guests.get(guest.id) !== guest) return;
       if (!result) { this.publishSite(guest); return; }
+      // A page that answers with no player bar for long enough is a service that changed its
+      // layout or lost the session; say so once instead of retrying into the void.
+      const watch = nextPlayerWarning(guest.watch, { found: Boolean(result.title || result.artist || result.controls.toggle) }, Date.now());
+      guest.watch = watch.watch;
+      if (watch.warn !== guest.state.warn) this.publish(guest, { warn: watch.warn });
       const link = webSiteUrl(guest.site, result.href);
       // The service's own marks travel with the track: Luma only offers a switch the site
       // renders for this very track, and its state is the state the site shows.

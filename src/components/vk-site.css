@@ -25,3 +25,8 @@
 .vk-site-error .vk-site-error-code { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 11.5px; font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', monospace; opacity: .75; }
 @container (max-width: 550px) { .vk-site-origin small { display: none; } }
 @container (max-width: 345px) { .vk-site-origin svg { display: none; } }
+
+/* A service that loaded but no longer exposes a player bar is a warning, not a failure. */
+.vk-site-warning { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; padding: 8px 10px;
+  border-radius: 8px; border: 1px solid var(--accent-border, #4a4356); background: #2a2535; }
+.vk-site-warning p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
