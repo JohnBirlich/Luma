@@ -52,13 +52,18 @@ jobs:
           exit $result
       - run: npm run build
       - name: Report failing unit tests as annotations
-        # A failing `npm test` is invisible in the log from outside GitHub, so the names of
-        # the broken checks are surfaced as check annotations as well.
+        # A failing `npm test` is invisible in the log from outside GitHub, so each broken
+        # check is surfaced as a check annotation together with its TAP block.
         if: failure()
         shell: bash
         run: |
-          npx tsx --test "tests/*.test.ts" 2>&1 | grep -E "^not ok|^  error:|^    [a-z].*must" | head -10 | while IFS= read -r line; do
-            printf '::error::%s\n' "${line//$'\n'/ }"
+          npx tsx --test "tests/*.test.ts" 2>&1 | awk '
+            /^not ok/ { if (block != "") print block; block = $0; next }
+            block != "" { block = block "%0A" $0 }
+            /^  \.\.\.$/ { if (block != "") { print block; block = "" } }
+            END { if (block != "") print block }
+          ' | head -6 | while IFS= read -r block; do
+            printf '::error::%s\n' "$block"
           done
           exit 0
       - run: npm run test:desktop

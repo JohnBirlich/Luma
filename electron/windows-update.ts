@@ -198,8 +198,14 @@ export class WindowsUpdates {
       return result = (cancel.aborted || this.stopped.signal.aborted) ? 'cancelled' : 'failed';
     } finally {
       if (result !== 'saved' && directory) {
-        if (partial) await rm(partial, { force: true, maxRetries: 2 }).catch(() => {});
-        await rmdir(directory).catch(() => {}); // Don't remove unrelated files placed there meanwhile.
+        // Windows can keep the handle of an aborted stream open for a moment, and a retry
+        // that gives up leaves the folder behind. Keep trying briefly instead of leaking it.
+        if (partial) await rm(partial, { force: true, maxRetries: 10, retryDelay: 50 }).catch(() => {});
+        // Only our own folder is removed: anything else placed there stays untouched.
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          if (await rmdir(directory).then(() => true, () => false)) break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
       }
       this.publishDownload({ state: result, version });
     }
