@@ -69,6 +69,7 @@ jobs:
       - name: Electron runtime security checks
         # Asserts on the running app what the source-level tests can only read.
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        timeout-minutes: 6
         run: npm run test:runtime
       - run: npm run test:installed -- --preflight
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}

@@ -19,6 +19,19 @@ app.setPath('appData', profile);
 app.disableHardwareAcceleration();
 delete process.env.LUMA_DEV_SERVER_URL;
 
+// Nothing here may wait forever: a hung check would hold the CI job until its timeout and
+// hide which step stopped answering.
+const withTimeout = (promise, ms, label) => Promise.race([
+  promise,
+  delay(ms).then(() => { throw new Error(`${label}: no answer in ${ms} ms`); }),
+]);
+const watchdog = setTimeout(() => {
+  console.log('::error title=Electron runtime::watchdog — проверки не завершились за 180 000 мс');
+  console.log('not ok - watchdog');
+  console.log('  the checks did not finish in 180 000 ms');
+  app.exit(3);
+}, 180_000);
+
 const checks = [];
 async function check(name, run) {
   try {
@@ -29,6 +42,8 @@ async function check(name, run) {
     checks.push({ name, ok: false, error });
     console.log(`not ok - ${name}`);
     console.log(`  ${error && error.message ? error.message : error}`);
+    // Visible as a check annotation in the pull request, where the log is still readable.
+    console.log(`::error title=Electron runtime::${name} — ${String(error && error.message ? error.message : error).split('\n')[0]}`);
   }
 }
 
@@ -50,7 +65,7 @@ try {
   const contents = window.webContents;
   contents.setAudioMuted(true);
   await waitFor('application page', () => contents.getURL().startsWith('luma://app/'));
-  const run = (script) => contents.executeJavaScript(script, true);
+  const run = (script, ms = 15_000) => withTimeout(contents.executeJavaScript(script, true), ms, 'executeJavaScript');
 
   await check('the window was created with sandbox, isolated context and no Node in the renderer', () => {
     const preferences = contents.getLastWebPreferences();
@@ -81,9 +96,11 @@ try {
 
   await check('a navigation away from the app page is refused', async () => {
     const before = contents.getURL();
-    await contents.loadURL('https://example.com/').then(() => {
+    await withTimeout(contents.loadURL('https://example.com/'), 20_000, 'loadURL').then(() => {
       throw new Error('the window navigated to an external page');
-    }, () => undefined);
+    }, (error) => {
+      if (/no answer in/u.test(String(error?.message))) throw error;
+    });
     await delay(500);
     assert.equal(contents.getURL().startsWith('luma://app/'), true, `still on the app page, not ${contents.getURL()}`);
     assert.equal(contents.getURL(), before, 'the address did not change at all');
@@ -106,15 +123,15 @@ try {
         nodeIntegration: false,
       },
     });
-    await foreign.loadURL('data:text/html,<html><body>not luma</body></html>');
-    const answer = await foreign.webContents.executeJavaScript(`(async () => {
+    await withTimeout(foreign.loadURL('data:text/html,<html><body>not luma</body></html>'), 20_000, 'foreign loadURL');
+    const answer = await withTimeout(foreign.webContents.executeJavaScript(`(async () => {
       try {
         const value = await window.luma.getTracks();
         return { ok: true, size: Array.isArray(value) ? value.length : 'not an array' };
       } catch (error) {
         return { ok: false, error: String(error) };
       }
-    })()`, true);
+    })()`, true), 20_000, 'foreign executeJavaScript');
     assert.equal(answer.ok, false, `the call must be refused, got ${JSON.stringify(answer)}`);
     assert.match(String(answer.error), /Error|denied|sender/iu);
   });
@@ -144,12 +161,17 @@ try {
   });
 } catch (error) {
   checks.push({ name: 'boot', ok: false, error });
+  console.log(`::error title=Electron runtime::boot — ${String(error && error.message ? error.message : error).split('\n')[0]}`);
   console.log(`not ok - boot`);
   console.log(`  ${error && error.message ? error.message : error}`);
 } finally {
   const failed = checks.filter((entry) => !entry.ok);
   console.log(`\n# pass ${checks.length - failed.length}\n# fail ${failed.length}`);
+  clearTimeout(watchdog);
   try { foreign?.destroy(); } catch { /* already gone */ }
+  // The profile stays locked while Electron holds it: removing it is best effort, and the
+  // process must exit either way.
+  setTimeout(() => process.exit(failed.length ? 1 : 0), 5_000).unref();
   await rm(profile, { recursive: true, force: true }).catch(() => {});
   app.exit(failed.length ? 1 : 0);
 }
