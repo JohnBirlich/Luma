@@ -155,7 +155,13 @@ export class WebSites {
     });
     // The pane's phase follows the page that is really there: a stop of loading on an
     // https document means the site is up, whatever an earlier event said.
-    contents.on('did-stop-loading', () => { guest.watch = { silent: 0 }; this.syncPhase(guest); });
+    // A fresh document has not had a chance to render the player yet: the silence counter
+    // starts over and a warning left from the previous page is cleared with it.
+    contents.on('did-stop-loading', () => {
+      guest.watch = nextPlayerWarning(guest.watch, 'reload', Date.now()).watch;
+      if (guest.state.warn) this.publish(guest, { warn: undefined });
+      this.syncPhase(guest);
+    });
     contents.on('did-navigate', () => this.applyCosmetics(guest));
     contents.on('did-navigate-in-page', () => this.applyCosmetics(guest));
     contents.on('did-fail-load', (_event, code, description, address, isMainFrame) => {

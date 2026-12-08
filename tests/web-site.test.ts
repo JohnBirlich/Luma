@@ -154,3 +154,69 @@ test('a service that stopped rendering its player is reported once, not retried 
   const stale = { silent: 4, since: 0 };
   assert.equal(nextPlayerWarning(stale, undefined, 20_000).warn, 'player-missing', 'the warning stays while nothing answers');
 });
+
+test('the player warning needs both four readings and twelve seconds, and nothing less', () => {
+  const empty = { found: false } as const;
+  const collect = (readings: number, step: number, start = 0) => {
+    let watch: { silent: number; since?: number } = { silent: 0 };
+    let warn: string | undefined;
+    for (let index = 0; index < readings; index++) {
+      const answer = nextPlayerWarning(watch, empty, start + index * step);
+      watch = answer.watch;
+      warn = answer.warn ?? warn;
+    }
+    return { watch, warn };
+  };
+
+  // The number of readings alone is not enough, however long the page stays open…
+  assert.equal(collect(3, 60_000).warn, undefined, 'three readings over two minutes are a paused page');
+  assert.equal(collect(4, 1_000).warn, undefined, 'four readings in three seconds are a slow page');
+  // …and the time alone is not enough either.
+  assert.equal(collect(2, 30_000).warn, undefined, 'two readings over thirty seconds are not enough');
+
+  // Exactly at the boundary the warning appears; one millisecond earlier it does not.
+  assert.equal(collect(4, 4_000).warn, 'player-missing', '4 readings × 4 s = 12 s');
+  let watch = { silent: 0 } as { silent: number; since?: number };
+  for (let index = 0; index < 3; index++) watch = nextPlayerWarning(watch, empty, index * 4_000).watch;
+  assert.equal(nextPlayerWarning(watch, empty, 11_999).warn, undefined, '11 999 ms is not twelve seconds');
+  assert.equal(nextPlayerWarning(watch, empty, 12_000).warn, 'player-missing');
+});
+
+test('a found player resets the counter, and the next silence starts from zero', () => {
+  let watch = { silent: 0 } as { silent: number; since?: number };
+  for (let index = 0; index < 4; index++) watch = nextPlayerWarning(watch, { found: false }, index * 4_000).watch;
+  assert.equal(nextPlayerWarning(watch, { found: false }, 12_000).warn, 'player-missing');
+  // The player answered: the warning is gone and the start time goes with it.
+  const answered = nextPlayerWarning(watch, { found: true }, 13_000);
+  assert.deepEqual(answered.watch, { silent: 0 });
+  assert.equal(answered.warn, undefined);
+  // One empty reading after that must not bring the warning straight back.
+  const again = nextPlayerWarning(answered.watch, { found: false }, 14_000);
+  assert.deepEqual(again.watch, { silent: 1, since: 14_000 });
+  assert.equal(again.warn, undefined);
+});
+
+test('the warning is reported once per silence, not on every failed reading', () => {
+  let watch = { silent: 0 } as { silent: number; since?: number };
+  for (let index = 0; index < 4; index++) watch = nextPlayerWarning(watch, { found: false }, index * 4_000).watch;
+  const first = nextPlayerWarning(watch, { found: false }, 12_000);
+  assert.equal(first.warn, 'player-missing');
+  // The host publishes a state change only when the value differs, so a repeated warn means
+  // the pane keeps its single message instead of re-showing it on every poll.
+  const second = nextPlayerWarning(first.watch, { found: false }, 16_000);
+  assert.equal(second.warn, first.warn);
+  assert.equal(first.watch.silent, 5);
+  assert.equal(second.watch.silent, 6, 'the counter keeps counting, so recovery is measurable');
+});
+
+test('a reload clears the warning and starts the count over', () => {
+  const stale = { silent: 9, since: 1_000 };
+  const reloaded = nextPlayerWarning(stale, 'reload', 50_000);
+  assert.deepEqual(reloaded.watch, { silent: 0 });
+  assert.equal(reloaded.warn, undefined, 'a page that is loading again is not broken');
+  // After the reload the same rule applies: three readings, however slow, are not a warning.
+  let watch = reloaded.watch;
+  for (let index = 0; index < 3; index++) watch = nextPlayerWarning(watch, { found: false }, 60_000 + index * 10_000).watch;
+  assert.equal(nextPlayerWarning(watch, { found: false }, 90_000).warn, 'player-missing');
+  assert.equal(watch.silent, 3);
+});

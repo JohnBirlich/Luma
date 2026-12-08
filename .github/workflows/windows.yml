@@ -56,6 +56,10 @@ jobs:
           LUMA_LIVE_CATALOG: ${{ inputs.live_catalog && '1' || '0' }}
           LUMA_LIVE_RADIO: ${{ inputs.live_radio && '1' || '0' }}
           LUMA_LIVE_SERVICES: ${{ inputs.live_services && '1' || '0' }}
+      - name: Electron runtime security checks
+        # Asserts on the running app what the source-level tests can only read.
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        run: npm run test:runtime
       - run: npm run test:installed -- --preflight
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
       - run: npm run package:win
