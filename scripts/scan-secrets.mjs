@@ -116,7 +116,9 @@ async function scanAsar(archive) {
     return;
   }
   for (const entry of entries) {
-    const inside = entry.replace(/^\//u, '');
+    // `listPackage` builds its paths with the platform separator; the report and the checks
+    // below work with `/` so a Windows archive reads the same as a Linux one.
+    const inside = entry.replace(/^[\\/]+/u, '').split('\\').join('/');
     if (!inside) continue;
     const where = `${archive}!${inside}`;
     // A key container inside the archive is a finding by name alone.

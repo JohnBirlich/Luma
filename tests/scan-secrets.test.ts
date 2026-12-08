@@ -88,7 +88,7 @@ test('a certificate and a token inside an unpacked app.asar are found', async ()
     await createPackage(join(root, 'app'), join(root, 'release/resources/app.asar'));
     const { code, output } = await scan(join(root, 'release'));
     assert.equal(code, 1, output);
-    assert.match(output, /app\.asar!certs\/private\.key/u, 'the entry inside the archive is named');
+    assert.match(output, /app\.asar!certs[\\/]private\.key/u, 'the entry inside the archive is named');
     assert.match(output, /app\.asar!index\.js.*токен GitHub/u, 'text inside the archive is scanned');
     assert.match(output, /архивов app\.asar: 1/u);
   } finally {
