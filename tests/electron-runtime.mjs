@@ -32,6 +32,7 @@ const watchdog = setTimeout(() => {
   app.exit(3);
 }, 180_000);
 
+const phase = (name) => console.log(`::notice title=Electron runtime::${name}`);
 const checks = [];
 async function check(name, run) {
   try {
@@ -59,8 +60,11 @@ async function waitFor(label, probe, timeout = 60_000) {
 
 let foreign;
 try {
-  await import('../dist-electron/electron/main.js');
-  await app.whenReady();
+  phase('загрузка главного процесса');
+  await withTimeout(import('../dist-electron/electron/main.js'), 90_000, 'import main.js');
+  phase('ожидание готовности приложения');
+  await withTimeout(app.whenReady(), 30_000, 'app.whenReady');
+  phase('ожидание окна приложения');
   const window = await waitFor('application window', () => BrowserWindow.getAllWindows()[0]);
   const contents = window.webContents;
   contents.setAudioMuted(true);
@@ -90,6 +94,7 @@ try {
     }
   });
 
+  phase('проверки запущены');
   await check('the app runs in its own session, not in a service partition', () => {
     assert.equal(contents.session, session.defaultSession, 'the app window keeps the default session');
   });
@@ -113,6 +118,7 @@ try {
     assert.equal(BrowserWindow.getAllWindows().length, 1, 'no second window was created');
   });
 
+  phase('навигация и popup проверены');
   await check('a foreign page with the same preload cannot use the bridge', async () => {
     foreign = new BrowserWindow({
       show: false,
@@ -155,6 +161,7 @@ try {
     }
   });
 
+  phase('посторонний WebContents проверен');
   await check('the IPC surface still answers the real page', async () => {
     const info = await run('window.luma.getAppInfo()');
     assert.ok(info && typeof info === 'object', 'the app page can call its own bridge');
