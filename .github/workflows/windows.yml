@@ -51,6 +51,16 @@ jobs:
           }
           exit $result
       - run: npm run build
+      - name: Report failing unit tests as annotations
+        # A failing `npm test` is invisible in the log from outside GitHub, so the names of
+        # the broken checks are surfaced as check annotations as well.
+        if: failure()
+        shell: bash
+        run: |
+          npx tsx --test "tests/*.test.ts" 2>&1 | grep -E "^not ok|^  error:|^    [a-z].*must" | head -10 | while IFS= read -r line; do
+            printf '::error::%s\n' "${line//$'\n'/ }"
+          done
+          exit 0
       - run: npm run test:desktop
         env:
           LUMA_LIVE_CATALOG: ${{ inputs.live_catalog && '1' || '0' }}
