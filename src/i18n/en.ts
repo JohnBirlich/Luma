@@ -1611,4 +1611,7 @@ export const english: Record<string, string> = {
   "Убрать": "Remove",
   "lrc.red ищет по ISRC из тегов и отдаёт синхронизацию по словам, ссылка на источник показывается рядом с текстом. NetEase добавляет синхронизацию по словам и перевод строк сообществом. Источники включаются в самом окне текста, автоматический поиск по-прежнему идёт только в LRCLIB.":
     "lrc.red looks tracks up by the ISRC from the tags and returns word timing; its source link is shown next to the lyrics. NetEase adds word timing and community line translations. Both are chosen inside the lyrics view; automatic lookup still goes to LRCLIB only.",
+  "Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.":
+    "The service does not render its player: its layout changed or you are signed out. Luma cannot mirror or control the track, but the page itself works.",
+  "Перезагрузить страницу": "Reload the page",
 };

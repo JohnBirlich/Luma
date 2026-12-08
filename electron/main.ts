@@ -43,6 +43,7 @@ import { APP_ORIGIN, DesktopLibrary } from './library.js';
 import { DesktopDiscord } from './discord-presence.js';
 import { DesktopFloatOutput } from './float-output.js';
 import { StreamCache } from './stream-cache.js';
+import { isAppPage as isAppPageAt } from './app-page.js';
 import { createProtocolHandler } from './protocol.js';
 import { verifyWindowsSigner, WINDOWS_VERIFIER_EXE, WindowsUpdates } from './windows-update.js';
 import { AUDIUS_MEDIA_PARTITION, createAudiusFetch } from './audius-network.js';
@@ -87,16 +88,8 @@ function getDevUrl(): URL | undefined {
   return url;
 }
 
-function isAppPage(value: string) {
-  try {
-    const url = new URL(value);
-    if (devUrl) return url.origin === devUrl.origin && url.pathname === '/';
-    return url.protocol === 'luma:' && url.hostname === 'app' && !url.port && !url.username && !url.password
-      && (url.pathname === '/' || url.pathname === '/index.html');
-  } catch {
-    return false;
-  }
-}
+// The predicate itself lives in its own module so it can be tested without Electron.
+const isAppPage = (value: string) => isAppPageAt(value, devUrl?.origin);
 
 function appWindow(event: IpcMainInvokeEvent): BrowserWindow {
   if (!window || window.isDestroyed() || event.sender !== window.webContents

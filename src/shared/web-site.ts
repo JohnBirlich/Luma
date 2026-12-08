@@ -80,6 +80,30 @@ export interface WebSiteState {
   cover?: string;
   /** Short technical reason of the last failed load (a Chromium code and its wording). */
   error?: string;
+  /** The page loaded, but no player bar answers: a changed layout or a signed-out session. */
+  warn?: WebSiteWarning;
+}
+
+export type WebSiteWarning = 'player-missing';
+
+/** How many empty readings, over how long, mean "the service no longer renders its player". */
+export const PLAYER_SILENCE_READS = 4;
+export const PLAYER_SILENCE_MS = 12_000;
+
+export interface PlayerWatch { silent: number; since?: number }
+
+/**
+ * Counts consecutive probes that found no player. One empty reading is normal (a reload, a
+ * track change); a page that never answers for twelve seconds is reported once, instead of
+ * retrying forever or silently pretending the service has nothing to play.
+ */
+export function nextPlayerWarning(watch: PlayerWatch, probe: { found: boolean } | undefined, now: number): { watch: PlayerWatch; warn?: WebSiteWarning } {
+  if (probe === undefined) return { watch, ...(watch.silent >= PLAYER_SILENCE_READS && watch.since !== undefined && now - watch.since >= PLAYER_SILENCE_MS
+    ? { warn: 'player-missing' as const } : {}) };
+  if (probe.found) return { watch: { silent: 0 } };
+  const since = watch.since ?? now;
+  const next = { silent: watch.silent + 1, since };
+  return { watch: next, ...(next.silent >= PLAYER_SILENCE_READS && now - since >= PLAYER_SILENCE_MS ? { warn: 'player-missing' as const } : {}) };
 }
 
 export const WEB_TRANSPORT = ['previous', 'toggle', 'next'] as const;
