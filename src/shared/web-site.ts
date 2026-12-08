@@ -93,14 +93,28 @@ export const PLAYER_SILENCE_MS = 12_000;
 export interface PlayerWatch { silent: number; since?: number }
 
 /**
- * Counts consecutive probes that found no player. One empty reading is normal (a reload, a
- * track change); a page that never answers for twelve seconds is reported once, instead of
- * retrying forever or silently pretending the service has nothing to play.
+ * Counts consecutive probes that found no player and says when the page looks broken.
+ *
+ * One empty reading is normal: a reload, a track change, a pane that just became visible. The
+ * warning therefore needs **both** conditions — at least {@link PLAYER_SILENCE_READS} empty
+ * readings in a row **and** at least {@link PLAYER_SILENCE_MS} since the first of them. Four
+ * readings a second apart are a slow page, not a redesign; three readings spread over a minute
+ * are a paused page, not a redesign either.
+ *
+ * The answer is derived from the counter, not latched: while the page keeps answering nothing
+ * the function keeps returning the same `warn`, and the caller publishes a state change only
+ * when the value differs from what the pane already shows, so the user sees one message.
+ *
+ * A `found` reading clears the counter (and its start time); `'reload'` does the same, because
+ * a page that is loading again has not been given a chance to render yet. `undefined` — the
+ * probe did not answer at all, for example because it timed out — changes nothing: a timeout is
+ * not evidence that the player is gone.
  */
-export function nextPlayerWarning(watch: PlayerWatch, probe: { found: boolean } | undefined, now: number): { watch: PlayerWatch; warn?: WebSiteWarning } {
+export function nextPlayerWarning(watch: PlayerWatch, probe: { found: boolean } | 'reload' | undefined,
+  now: number): { watch: PlayerWatch; warn?: WebSiteWarning } {
   if (probe === undefined) return { watch, ...(watch.silent >= PLAYER_SILENCE_READS && watch.since !== undefined && now - watch.since >= PLAYER_SILENCE_MS
     ? { warn: 'player-missing' as const } : {}) };
-  if (probe.found) return { watch: { silent: 0 } };
+  if (probe === 'reload' || probe.found) return { watch: { silent: 0 } };
   const since = watch.since ?? now;
   const next = { silent: watch.silent + 1, since };
   return { watch: next, ...(next.silent >= PLAYER_SILENCE_READS && now - since >= PLAYER_SILENCE_MS ? { warn: 'player-missing' as const } : {}) };

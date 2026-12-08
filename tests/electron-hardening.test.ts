@@ -70,6 +70,16 @@ test('the app window keeps the hardening switches', () => {
   assert.match(VK_SITE, /setPermissionCheckHandler\(\(\) => false\)/u);
 });
 
+test('a silent service page cannot turn into an unbounded polling loop', () => {
+  // The warning is a message, not a retry: the poller has one reader, a timeout per read and
+  // a shutdown path, so a page that never answers costs a fixed poll and nothing more.
+  assert.match(WEB_SITE, /guest\.reading \|\|/u, 'only one probe runs at a time');
+  assert.match(WEB_SITE, /guest\.reading = true/u);
+  assert.match(WEB_SITE, /Promise\.race\(/u, 'every probe has a deadline');
+  assert.match(WEB_SITE, /guest\.poll = setInterval\(/u);
+  assert.match(WEB_SITE, /clearInterval\(guest\.poll\)/u, 'the poller is stopped with the pane');
+});
+
 test('navigation and new windows stay closed to the guests', () => {
   assert.match(MAIN, /setWindowOpenHandler\(\(\)\s*=>\s*\(\{\s*action:\s*'deny'\s*\}\)\)/u);
   assert.match(MAIN, /will-frame-navigate/u);

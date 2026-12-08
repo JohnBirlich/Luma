@@ -160,3 +160,121 @@ test('seek and volume go through the page, never through Luma', () => {
   assert.equal(evaluate(webLevelScript('spotify', 'mute')), true);
   assert.equal(audio.muted, true);
 });
+
+test('a page with the player bar but without optional parts still reports the track', () => {
+  // No cover, no progress element, no repeat switch: the pieces a service may drop at any
+  // time must be simply absent, not fatal.
+  const html = `<!doctype html><html><body><div class="PlayerBarDesktop_root__x">
+    <div class="PlayerBarTrack_title__a"><span>Судно</span></div>
+    <div class="PlayerBarTrack_artist__b"><span>Молчат Дома</span></div>
+    <span class="PlayerBar_time__d"><span>1:02</span><span>3:15</span></span>
+    <button data-testid="player-pause" aria-label="Пауза"></button>
+  </div></body></html>`;
+  const { result } = probe('yandex', html, 'https://music.yandex.ru/home');
+  assert.ok(result);
+  assert.equal(result.title, 'Судно');
+  // The answer comes from the page's realm, so arrays are compared by value through a copy.
+  assert.deepEqual([...result.artwork], [], 'no cover is an empty list, not a broken answer');
+  assert.equal(result.controls.progress, undefined, 'no progress element, no seek bar');
+  assert.equal(result.controls.repeat, undefined);
+  assert.equal(result.controls.like, undefined);
+  assert.ok(result.controls.toggle, 'the one button that exists is still pressable');
+  // Time comes from the text labels when the slider is gone.
+  assert.deepEqual([result.position, result.duration], [62, 195]);
+});
+
+test('the order of the elements inside the bar does not matter', () => {
+  // A redesign usually moves blocks around before it renames them.
+  const reordered = `<!doctype html><html><body><div class="PlayerBarDesktop_root__x">
+    <button data-testid="player-next" aria-label="Следующий трек"></button>
+    <img class="PlayerBar_cover__c" src="https://avatars.yandex.net/get-music-content/1/cover/400x400">
+    <div class="PlayerBarTrack_artist__b"><span>Молчат Дома</span></div>
+    <div data-testid="player-progress" role="slider" aria-valuenow="42" aria-valuemax="172"></div>
+    <div class="PlayerBarTrack_title__a"><span>Судно</span></div>
+    <button data-testid="player-pause" aria-label="Пауза"></button>
+  </div></body></html>`;
+  const { result } = probe('yandex', reordered, 'https://music.yandex.ru/home');
+  assert.ok(result);
+  assert.equal(result.title, 'Судно');
+  assert.equal(result.artist, 'Молчат Дома');
+  assert.equal(result.playing, true);
+  assert.deepEqual([result.position, result.duration], [42, 172]);
+  assert.deepEqual([...result.artwork], ['https://avatars.yandex.net/get-music-content/1/cover/400x400']);
+});
+
+test('a player that appears after the first reading is picked up by the next one', () => {
+  const window = open('<!doctype html><html><body><div id="root"></div></body></html>', 'https://open.spotify.com/');
+  const evaluate = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  const first = readWebProbe(evaluate(webInspectScript('spotify')));
+  assert.ok(first, 'the probe answers even on a page that has not rendered yet');
+  assert.equal(first.controls.toggle, undefined, 'a slow page is not a broken page');
+  // The framework finishes rendering, and the same script run again finds the bar.
+  (window.document.querySelector('#root') as HTMLElement).innerHTML = spotifyBody;
+  const second = readWebProbe(evaluate(webInspectScript('spotify')));
+  assert.ok(second);
+  assert.equal(second.title, 'Судно');
+  assert.ok(second.controls.toggle, 'the player is pressable once it exists');
+});
+
+test('a bar that loses its track keeps its controls, so the host can tell the two apart', () => {
+  const window = open(`<!doctype html><html><body>${spotifyBody}</body></html>`, 'https://open.spotify.com/');
+  const evaluate = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  assert.equal(readWebProbe(evaluate(webInspectScript('spotify')))?.title, 'Судно');
+  // A track switch empties the title and the artist for a moment; the controls stay.
+  for (const selector of ['[data-testid="context-item-info-title"]', '[data-testid="context-item-info-artist"]']) {
+    window.document.querySelector(selector)?.replaceChildren();
+  }
+  const after = readWebProbe(evaluate(webInspectScript('spotify')));
+  assert.ok(after);
+  assert.equal(after.title, '', 'no title means no track to show');
+  assert.equal(after.artist, '');
+  assert.ok(after.controls.toggle, 'the bar is still there, so this is a switch, not a redesign');
+});
+
+test('nonsense time values are dropped instead of becoming NaN on screen', () => {
+  const broken = `<!doctype html><html><body><div class="PlayerBarDesktop_root__x">
+    <div class="PlayerBarTrack_title__a"><span>Судно</span></div>
+    <span class="PlayerBar_time__d"><span>—:—</span><span>--:--</span></span>
+    <div data-testid="player-progress" role="slider" aria-valuenow="не число" aria-valuemax="0"></div>
+    <button data-testid="player-pause" aria-label="Пауза"></button>
+  </div></body></html>`;
+  const { result } = probe('yandex', broken, 'https://music.yandex.ru/home');
+  assert.ok(result);
+  assert.equal(result.position, undefined, 'unreadable position is absent');
+  assert.equal(result.duration, undefined, 'unreadable duration is absent');
+  assert.equal(result.playing, true, 'the label still says the page is playing');
+});
+
+test('a negative or oversized position is clamped away, and the state stays a boolean', () => {
+  const negative = `<!doctype html><html><body><div class="PlayerBarDesktop_root__x">
+    <div class="PlayerBarTrack_title__a"><span>Судно</span></div>
+    <div data-testid="player-progress" role="slider" aria-valuenow="-5" aria-valuemax="200"></div>
+    <button data-testid="player-pause" aria-label="Неизвестное действие"></button>
+  </div></body></html>`;
+  const { result } = probe('yandex', negative, 'https://music.yandex.ru/home');
+  assert.ok(result);
+  assert.equal(result.position, undefined, 'a negative position is not shown');
+  assert.equal(result.duration, 200, 'the length is still usable');
+  assert.equal(result.playing, false, 'an unreadable label is not proof of playback');
+  assert.equal(typeof result.playing, 'boolean');
+});
+
+test('the adapter recovers after a reload, on the same page that was broken before', () => {
+  const window = open('<!doctype html><html><body><div id="app">Ошибка загрузки</div></body></html>', 'https://music.yandex.ru/home');
+  const evaluate = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  const broken = readWebProbe(evaluate(webInspectScript('yandex')));
+  assert.ok(broken);
+  assert.equal(broken.title, '');
+  // Reload: a fresh document with the real bar.
+  window.document.body.innerHTML = yandexBody;
+  const reloaded = readWebProbe(evaluate(webInspectScript('yandex')));
+  assert.ok(reloaded);
+  assert.equal(reloaded.title, 'Судно');
+  assert.equal(reloaded.playing, true);
+  // And the other direction: a working page that breaks after a reload answers empty again.
+  window.document.body.innerHTML = '<div>Сервис недоступен</div>';
+  const failed = readWebProbe(evaluate(webInspectScript('yandex')));
+  assert.ok(failed);
+  assert.equal(failed.title, '');
+  assert.equal(failed.controls.toggle, undefined);
+});
