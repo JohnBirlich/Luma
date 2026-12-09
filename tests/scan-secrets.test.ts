@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createPackage } from '@electron/asar';
+import { createPackage, createPackageWithOptions } from '@electron/asar';
 
 /**
  * The secret scanner is the last line before a build is published, so it is tested on the
@@ -17,10 +17,12 @@ import { createPackage } from '@electron/asar';
 
 const run = promisify(execFile);
 const SCRIPT = fileURLToPath(new URL('../scripts/scan-secrets.mjs', import.meta.url));
-const FAKE_PEM = '-----BEGIN PRIVATE KEY-----\nMIIBVgIBADANBgkqhkiG9w0BAQEFAASCAUAwggE8AgEAAiEA\n-----END PRIVATE KEY-----\n';
+const FAKE_PEM = [`${'-----BEGIN'} PRIVATE KEY-----`, 'MIIBVgIBADANBgkqhkiG9w0BAQEFAASCAUAwggE8AgEAAiEA',
+  `${'-----END'} PRIVATE KEY-----`, ''].join('\n');
 // Assembled at run time so this file itself never contains a token the scanner would flag.
 const FAKE_GITHUB_TOKEN = `ghp_${'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'}`;
 const FAKE_AWS_KEY = `AKIA${'QWERTYUIOPASDFGH'}`;
+const FAKE_SLACK_TOKEN = `xoxb-${'1234567890-abcdefghij'}`;
 
 interface ScanResult { code: number; output: string }
 
@@ -119,7 +121,7 @@ SLACK_TOKEN=xoxb-your-slack-token
 test('an ordinary binary file is skipped instead of being matched line by line', async () => {
   const root = await fixture({
     'assets/icon.png': BINARY,
-    'assets/sample.bin': Buffer.concat([BINARY, Buffer.from('ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')]),
+    'assets/sample.bin': Buffer.concat([BINARY, Buffer.from(FAKE_GITHUB_TOKEN)]),
   });
   try {
     const { code, output } = await scan(root);
@@ -156,6 +158,69 @@ test('a clean tree exits with zero and says how much was looked at', async () =>
     assert.equal(code, 0, output);
     assert.match(output, /Проверено файлов: 2/u);
     assert.match(output, /Секретов не найдено/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a real token on a line that mentions an example is still reported', async () => {
+  // Only the matched value decides whether something is a sample. The word "example" in the
+  // same line must not hide a working token.
+  const root = await fixture({
+    'src/config.ts': `// example configuration, never commit a real key here\nexport const token = '${FAKE_GITHUB_TOKEN}';\n`,
+    'src/slack.ts': `const dummy = 1; // dummy value on the same line\nexport const slack = '${FAKE_SLACK_TOKEN}';\n`,
+  });
+  try {
+    const { code, output } = await scan(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /config\.ts.*токен GitHub/u);
+    assert.match(output, /slack\.ts.*токен Slack/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a text file larger than the old 8 MB ceiling is scanned to the end', async () => {
+  const filler = `${'x'.repeat(1023)}\n`.repeat(9_200);
+  const root = await fixture({ 'logs/large.txt': `${filler}token=${FAKE_GITHUB_TOKEN}\n` });
+  try {
+    const { code, output } = await scan(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /logs\/large\.txt.*токен GitHub/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a large entry inside app.asar is read instead of skipped', async () => {
+  const filler = `${'y'.repeat(1023)}\n`.repeat(3_200);
+  const root = await fixture({
+    'app/dist/bundle.js': `${filler}const key = '${FAKE_GITHUB_TOKEN}';\n`,
+  });
+  try {
+    await createPackage(join(root, 'app'), join(root, 'release/app.asar'));
+    const { code, output } = await scan(join(root, 'release'));
+    assert.equal(code, 1, output);
+    assert.match(output, /app\.asar!dist\/bundle\.js.*токен GitHub/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('an archive entry that cannot be read fails the scan instead of looking clean', async () => {
+  const root = await fixture({
+    'app/index.js': 'export const name = "Luma";\n',
+    'app/media.mp3': 'not really an mp3',
+  });
+  try {
+    // The file lives outside the archive; removing it leaves the entry unreadable, exactly
+    // like a broken or incomplete build.
+    await createPackageWithOptions(join(root, 'app'), join(root, 'release/app.asar'), { unpack: '**/*.mp3' });
+    await rm(join(root, 'release/app.asar.unpacked'), { recursive: true, force: true });
+    const { code, output } = await scan(join(root, 'release'));
+    assert.equal(code, 1, output);
+    assert.match(output, /не прочитан|не прочитано/u);
+    assert.doesNotMatch(output, /Секретов не найдено/u);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
