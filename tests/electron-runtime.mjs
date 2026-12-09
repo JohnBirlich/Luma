@@ -151,22 +151,32 @@ async function inspect() {
   });
 
   await check('a subframe has no bridge at all', async () => {
-    const answer = await run(`new Promise((resolve) => {
+    // No fallback result: if the frame never loads, the promise rejects and the check fails.
+    // A check that passes when nothing happened would confirm nothing.
+    const answer = await run(`new Promise((resolve, reject) => {
       const frame = document.createElement('iframe');
+      const timer = setTimeout(() => reject(new Error('the iframe never loaded')), 5000);
       frame.srcdoc = '<html><body>frame</body></html>';
       frame.onload = () => {
+        clearTimeout(timer);
         const view = frame.contentWindow;
-        resolve({ bridge: view ? typeof view.luma : 'no-frame', require: view ? typeof view.require : 'no-frame' });
+        resolve({
+          document: view ? Boolean(view.document) : false,
+          bridge: view ? typeof view.luma : 'no-frame',
+          require: view ? typeof view.require : 'no-frame',
+        });
         frame.remove();
       };
       document.body.appendChild(frame);
-      setTimeout(() => resolve({ bridge: 'timeout', require: 'timeout' }), 4000);
     })`, 20_000);
-    // A policy that forbids frames leaves no contentWindow at all, which is just as good.
-    if (answer.bridge !== 'timeout') {
-      assert.notEqual(answer.bridge, 'object', 'a subframe must not get window.luma');
-      assert.equal(answer.require, 'undefined', 'a subframe must not get require');
+    if (answer.bridge === 'no-frame') {
+      // A policy that forbids frames leaves no document at all — nothing can run inside it.
+      assert.equal(answer.document, false, 'a frame without a document must not be reported as loaded');
+      return;
     }
+    assert.equal(answer.document, true, 'the frame document exists, so the check really ran');
+    assert.equal(answer.bridge, 'undefined', 'a subframe must not get window.luma');
+    assert.equal(answer.require, 'undefined', 'a subframe must not get require');
   });
 
   await check('the IPC surface still answers the real page', async () => {
