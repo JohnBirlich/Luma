@@ -51,6 +51,8 @@ import { useAudio } from './player/useAudio';
 import { usePresentation } from './player/usePresentation';
 import { useVkSite } from './player/useVkSite';
 import { useWebSite } from './player/useWebSite';
+import { useMusicControl } from './player/useMusicControl';
+import { musicCommandFor, servicePlaybackProps } from './player/musicControls';
 import { rememberWebListen, WEB_SITE_CONFIG } from './shared/web-site';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
@@ -118,6 +120,13 @@ export default function App() {
   const leaveWebTab = useCallback(() => setHomeTab((tab) => tab === 'yandex' || tab === 'spotify' ? 'home' : tab), []);
   const vkSite = useVkSite(leaveVkTab);
   const webSite = useWebSite(leaveWebTab);
+  // One control layer for all three services. The panes keep their own pages, their own
+  // seek and their own switches; this only decides who is addressed and what is offered.
+  const controllability = useRef({ vk: false, web: false });
+  const music = useMusicControl({
+    vk: { state: () => vkSite.view?.state, command: (action, ratio) => vkSite.command(action, ratio), controllable: () => controllability.current.vk },
+    web: { site: webSite.view?.site ?? 'spotify', state: () => webSite.view?.state, command: (action, ratio) => webSite.command(action, ratio), controllable: () => controllability.current.web },
+  });
   const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk, pause: pauseVk } = vkSite;
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
   const settingsFrom = useRef<{ page: Exclude<Page, 'settings'>; top: number }>({ page: 'player', top: 0 });
@@ -232,6 +241,10 @@ export default function App() {
   }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, playback.rememberRecent]);
   const vkPresent = vkSite.view?.state.engaged === true;
   const vkTrackRaw = vkPresent ? vkSite.view?.state.track : undefined;
+  // The core works in seconds; both players work in ratios of the track they show. The
+  // duration each pane reports is the only honest translation, so it is kept aside.
+  const durations = useRef<{ vk?: number; web?: number }>({});
+  durations.current = { vk: vkTrackRaw?.timeline?.duration, web: webTrackRaw?.duration };
   const listenedTitle = vkTrackRaw?.title, listenedArtist = vkTrackRaw?.artist, listenedLink = vkTrackRaw?.link, listenedArtwork = vkTrackRaw?.artwork;
   const listeningToVk = vkTrackRaw?.playing === true;
   useEffect(() => {
@@ -298,9 +311,15 @@ export default function App() {
     if (!webTrackKey.trim() || localSounding.current) return;
     if (webVisible || webListening) setOwner('web');
   }, [webTrackKey, webVisible, webListening]);
-  // One sound at a time: whichever service starts playing silences the other guest.
-  useEffect(() => { if (webListening) pauseVk(); }, [webListening, pauseVk]);
-  useEffect(() => { if (listeningToVk) pauseWebSite(); }, [listeningToVk, pauseWebSite]);
+  // One sound at a time: whichever service starts playing silences the other guest. The
+  // pause travels through the core like any other command, so a service that cannot pause
+  // reports it instead of failing silently.
+  useEffect(() => { if (webListening) void music.execute('vk', { kind: 'pause' }); }, [webListening, music]);
+  const webProvider = webSite.view?.site;
+  useEffect(() => {
+    if (!listeningToVk || !webProvider) return;
+    void music.execute(webProvider, { kind: 'pause' });
+  }, [listeningToVk, music, webProvider]);
   // A closed guest (or one whose track vanished) hands the stage back to the deck.
   useEffect(() => {
     if (owner === 'local') return;
@@ -526,15 +545,36 @@ export default function App() {
   useMediaSession(delegateMediaSession ? null : current, player.playing, player.elapsed, player.duration,
     delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, remoteEngaged ? displayTrack?.title : undefined);
 
-  const vkAction = useCallback((action: VkSiteAction, ratio?: number) => commandVk(action, ratio).then((ok) => {
-    if (!ok && hasVkSession()) setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
-    return ok;
-  }), [commandVk, hasVkSession]);
-  const webAction = useCallback((action: WebSiteAction, ratio?: number) => webSite.command(action, ratio).then((ok) => {
-    if (!ok && webSite.view) setNotice({
-      message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
-    return ok;
-  }), [webSite]);
+  // Music actions go through the core (capabilities, single-flight, timeout, error code);
+  // navigation stays with the pane, because «назад» and «обновить» are not music control.
+  const vkAction = useCallback((action: VkSiteAction, ratio?: number) => {
+    const command = musicCommandFor(action, ratio, durations.current.vk);
+    if (!command) return commandVk(action, ratio).then((ok) => {
+      if (!ok && hasVkSession()) setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
+      return ok;
+    });
+    return music.execute('vk', command).then((result) => {
+      // A superseded seek or volume drag is not a message the listener needs to read.
+      if (!result.ok && result.error !== 'cancelled' && hasVkSession()) {
+        setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
+      }
+      return result.ok;
+    });
+  }, [commandVk, hasVkSession, music, setNotice]);
+  const webAction = useCallback((action: WebSiteAction, ratio?: number) => {
+    const provider = webSite.view?.site;
+    const command = provider ? musicCommandFor(action, ratio, durations.current.web) : undefined;
+    if (!provider || !command) return webSite.command(action, ratio).then((ok) => {
+      if (!ok && webSite.view) setNotice({
+        message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
+      return ok;
+    });
+    return music.execute(provider, command).then((result) => {
+      if (!result.ok && result.error !== 'cancelled' && webSite.view) setNotice({
+        message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
+      return result.ok;
+    });
+  }, [music, setNotice, webSite]);
   // Each service seeks through its own progress bar: VK's player reads a ratio too, and
   // the guest presses the bar itself, so no address or media stream is ever touched.
   const seekRemote = useCallback((seconds: number, relative = false) => {
@@ -1153,6 +1193,7 @@ export default function App() {
     }, previous, next: () => next(), toggleMute: mute, setVolume, seek,
   };
   const vkControllable = !!vkTrack && !vkSite.view?.resetting;
+  controllability.current.vk = vkControllable;
   // VK's switches redraw without changing the marker Luma can read, so a press this
   // side is reflected at once and the guest's own read takes over again shortly.
   const vkMode = useRef<{ shuffle?: boolean; repeat?: Repeat }>({});
@@ -1183,42 +1224,38 @@ export default function App() {
   // Each service reports the switches it really renders: the dock and the stage show only
   // those, so «Мне нравится» in Luma is the same button as on the site.
   const webControllable = !!webTrack && !webSite.view?.resetting;
-  const webControls: PlaybackProps = {
-    source: 'web', hasTrack: true, canToggle: webControllable, playing: displayPlaying,
-    elapsed: webTrack?.position ?? 0, duration: webTrack?.duration ?? 0, seekable: webControllable && (webTrack?.duration ?? 0) > 0,
-    shuffle: webTrack?.shuffle === true, canShuffle: webControllable && webTrack?.shuffle !== undefined,
-    repeat: webTrack?.repeat ?? 'off' as Repeat, canRepeat: webControllable && webTrack?.repeat !== undefined,
-    // The service's own loudness is driven through its page, so the dock slider is live.
-    volume: webTrack?.volume ?? preferences.volume, canVolume: webControllable, canMute: webControllable,
-    hasPrevious: webControllable, hasNext: webControllable,
-    siteLike: webControllable && webTrack?.liked !== undefined ? { liked: webTrack.liked, toggle: () => void webAction('like') } : undefined,
-    siteDislike: webControllable && webTrack?.disliked !== undefined
-      ? { disliked: webTrack.disliked, toggle: () => void webAction('dislike') } : undefined,
-    siteFavorite: webControllable && webTrack?.favorite !== undefined
-      ? { selected: webTrack.favorite, toggle: () => void webAction('favorite') } : undefined,
+  controllability.current.web = webControllable;
+  const webControls: PlaybackProps = servicePlaybackProps({
+    source: 'web',
+    capabilities: music.capabilitiesOf(webSite.view?.site ?? 'spotify'),
+    state: music.stateOf(webSite.view?.site ?? 'spotify'),
+    playing: displayPlaying,
+    elapsed: webTrack?.position ?? 0,
+    duration: webTrack?.duration ?? 0,
+    volume: webTrack?.volume ?? preferences.volume,
+    shuffle: webTrack?.shuffle === true,
+    repeat: webTrack?.repeat ?? 'off' as Repeat,
     togglePlay: togglePlayback, previous: () => void webAction('previous'), next: () => void webAction('next'), seek: seekRemote,
     toggleRepeat: () => void webAction('repeat'), toggleShuffle: () => void webAction('shuffle'),
     toggleMute: () => void webAction('mute'), setVolume: (value) => void webAction('volume', value),
-  };
-  const displayControls: PlaybackProps = vkEngaged ? {
-    source: 'vk', hasTrack: true, canToggle: vkControllable && vkTrack.toggle, playing: displayPlaying,
-    elapsed: vkTrack?.timeline?.position ?? 0, duration: vkTrack?.timeline?.duration ?? 0, seekable: vkControllable && vkTrack.timeline?.seek === true,
-    // VK renames and moves its switches between builds, so a control that the last
-    // poll could not read is still offered: the card keeps the same set as local
-    // playback, and a press that VK refuses reports it instead of vanishing.
-    shuffle: vkShuffle, canShuffle: vkControllable,
-    repeat: vkRepeat, canRepeat: vkControllable,
-    volume: vkTrack?.volume ?? 0, canVolume: vkControllable && vkTrack.volume !== undefined,
-    canMute: vkControllable && vkTrack.canMute === true,
-    // The library button is offered only when VK itself exposes one: the like pair
-    // always is, but a «плюс» that the site cannot answer would only report failure.
-    siteFavorite: vkControllable && vkTrack.favorite !== undefined ? { selected: vkTrack.favorite, toggle: () => vkAction('favorite') } : undefined,
-    siteLike: vkControllable ? { liked: vkTrack.liked === true, toggle: () => vkAction('like') } : undefined,
-    siteDislike: vkControllable ? { disliked: vkTrack.disliked === true, toggle: () => vkAction('dislike') } : undefined,
-    hasPrevious: vkControllable && vkTrack.previous, hasNext: vkControllable && vkTrack.next,
-    togglePlay: togglePlayback, previous: () => vkAction('previous'), next: () => vkAction('next'), seek: seekRemote,
-    toggleRepeat: cycleVkRepeat, toggleShuffle: toggleVkShuffle, toggleMute: () => vkAction('mute'), setVolume: (value) => vkAction('volume', value),
-  } : webEngaged ? webControls : localControls;
+    toggleLike: () => void webAction('like'), toggleDislike: () => void webAction('dislike'), toggleFavorite: () => void webAction('favorite'),
+  });
+  const displayControls: PlaybackProps = vkEngaged ? servicePlaybackProps({
+    source: 'vk',
+    capabilities: music.capabilitiesOf('vk'),
+    state: music.stateOf('vk'),
+    playing: displayPlaying,
+    elapsed: vkTrack?.timeline?.position ?? 0,
+    duration: vkTrack?.timeline?.duration ?? 0,
+    volume: vkTrack?.volume ?? 0,
+    // VK's switches redraw without changing the marker Luma can read, so the press this
+    // side is kept until the guest reports it back.
+    shuffle: vkShuffle,
+    repeat: vkRepeat,
+    togglePlay: togglePlayback, previous: () => void vkAction('previous'), next: () => void vkAction('next'), seek: seekRemote,
+    toggleRepeat: cycleVkRepeat, toggleShuffle: toggleVkShuffle, toggleMute: () => void vkAction('mute'), setVolume: (value) => void vkAction('volume', value),
+    toggleLike: () => void vkAction('like'), toggleDislike: () => void vkAction('dislike'), toggleFavorite: () => void vkAction('favorite'),
+  }) : webEngaged ? webControls : localControls;
 
   return (
     <UiText.Provider value={t}><div data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
