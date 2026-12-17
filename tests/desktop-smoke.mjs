@@ -1671,6 +1671,10 @@ async function smoke() {
       assert.equal((await session.defaultSession.cookies.get({ name: 'lumaFixture' })).length, 1);
       assert.deepEqual(await oldVkData(), { bookmarks: legacyBookmarks, tracks: legacyTracks });
       fixtureNotice('VK website', 'Official-host fixture: sign-in, chrome, MP3, fullscreen and widget mirroring, supported controls, retained session, stop, source handoff and reset. No real account used.');
+      // The confirmed reset has already been asserted; close its QR pane before
+      // seeding the later, explicitly authenticated radio handoff fixture.
+      await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
+      await waitFor('the reset QR guest has been closed', () => !vkView());
       await click('[data-home-tab="home"]');
       await run(`document.querySelector('${homeImport}').focus()`);
       await click(homeImport);
@@ -1943,7 +1947,9 @@ async function smoke() {
       assert.equal(guestBeforeRadio.getVisible(), false);
       await click(`${russkoeTile} .station-play`);
       await waitForStation(russkoeStation);
-      assert.equal(vkView(), undefined, 'choosing a station hands off from VK before radio plays');
+      assert.equal(guestBeforeRadio.webContents.isDestroyed(), false, 'radio handoff preserves the VK session');
+      assert.equal(await guestBeforeRadio.webContents.executeJavaScript('document.querySelector("audio").paused'), true,
+        'choosing a station confirms VK paused before radio plays');
       await isolatedVk.cookies.remove(authCookie.url, authCookie.name);
       await click('.player-bar .playing-mini');
       await waitFor('Russian Radio cover shows in Now Playing over the active visual scene', async () => await hasRusskoeCover('.home-now .hero-featured-cover img')
