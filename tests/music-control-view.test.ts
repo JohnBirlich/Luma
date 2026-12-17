@@ -141,3 +141,26 @@ test('a Spotify pane reports only the switches it really renders', () => {
   assert.equal(props.siteFavorite, undefined);
   assert.equal(props.canShuffle, true);
 });
+
+test('a web queue control may be present before its mode is readable', () => {
+  const adapter = createSpotifyAdapter({
+    site: 'spotify',
+    controllable: () => true,
+    command: async () => 'unconfirmed',
+    state: () => ({
+      host: 'open.spotify.com', phase: 'ready', back: false, signIn: false,
+      track: { title: 'Song', artist: 'Band', playing: true, canShuffle: true, canRepeat: true },
+    }),
+  });
+  const snapshot = adapter.snapshot();
+  assert.ok(snapshot);
+  const props = servicePlaybackProps(input({ source: 'web',
+    capabilities: { declared: adapter.declared, available: new Set(snapshot.capabilities) },
+    state: { provider: 'spotify', ...snapshot, revision: 1, at: 1 },
+    shuffleKnown: snapshot.shuffle !== undefined, repeatKnown: snapshot.repeat !== undefined,
+  }));
+  assert.equal(props.canShuffle, true);
+  assert.equal(props.canRepeat, true);
+  assert.equal(props.shuffleKnown, false);
+  assert.equal(props.repeatKnown, false);
+});

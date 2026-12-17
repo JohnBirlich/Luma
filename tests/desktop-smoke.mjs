@@ -10,6 +10,7 @@ import { app, BrowserWindow, clipboard, dialog, powerMonitor, screen, session, s
 import { APP_ORIGIN, DesktopLibrary } from '../dist-electron/electron/library.js';
 import { AUDIUS_MEDIA_PARTITION } from '../dist-electron/electron/audius-network.js';
 import { RADIO_DIRECTORY, RADIO_LISTINGS, STATIONS, stationTracks } from '../dist-electron/src/shared/radio.js';
+import { WEB_SITE_CONFIG } from '../dist-electron/src/shared/web-site.js';
 import { APP_NAME, APP_PROFILE_DIR } from '../dist-electron/src/shared/app-info.js';
 import { LEGACY_VK_SESSION, VK_MUSIC_URL } from '../dist-electron/src/shared/vk.js';
 import { VK_SITE_PARTITION, vkMusicSearchUrl, vkSignInUrl } from '../dist-electron/src/shared/vk-site.js';
@@ -731,6 +732,23 @@ async function smoke() {
   const vkCoverRequests = [];
   const vkInlineImage = await readFile(join(root, 'public/artwork/blue-cafe.webp'));
   const playerHeaders = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+  const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
+  yandexSession.protocol.handle('https', (request) => new URL(request.url).origin === 'https://music.yandex.ru'
+    ? new Response(`<!doctype html><meta charset="utf-8"><section data-test-id="PLAYERBAR_DESKTOP">
+      <a data-test-id="TRACK_TITLE" href="/album/42/track/51">Yandex Fixture Track</a>
+      <span class="Meta_artists__fixture">Fixture Artist</span>
+      <button id="transport" data-test-id="PLAY_BUTTON" onclick="fixturePlay()">Play</button>
+      <button id="shuffle" data-test-id="SHUFFLE_BUTTON" onclick="this.dataset.testId = 'SHUFFLE_BUTTON_ON'">Shuffle</button>
+      <button id="repeat" data-test-id="REPEAT_BUTTON_NO_REPEAT" onclick="this.dataset.testId =
+        this.dataset.testId === 'REPEAT_BUTTON_NO_REPEAT' ? 'REPEAT_BUTTON_REPEAT_CONTEXT' : 'REPEAT_BUTTON_REPEAT_ONE'">Repeat</button>
+    </section><script>
+      function fixturePlay() {
+        const playing = navigator.mediaSession.playbackState !== 'playing';
+        navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+        document.querySelector('#transport').dataset.testId = playing ? 'PAUSE_BUTTON' : 'PLAY_BUTTON';
+      }
+    </script>`, { headers: playerHeaders })
+    : new Response(null, { status: 404 }));
   const fakeQr = (entry) => `https://vk.ru/?${new URLSearchParams({ to: new URL(entry).pathname + new URL(entry).search })}`;
   isolatedVk.protocol.handle('https', async (request) => {
     const url = new URL(request.url);
@@ -1152,8 +1170,41 @@ async function smoke() {
         const box = slot.getBoundingClientRect(), pane = document.querySelector('.main-pane').getBoundingClientRect();
         return box.width > 320 && box.height > 200 && box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1;
       })()`));
+      const yandexView = await waitFor('the Yandex fixture opens in its isolated guest', async () => {
+        const view = window.contentView.children.find((child) => child.webContents?.session === yandexSession);
+        if (!view || view.webContents.isDestroyed() || view.webContents.isLoading()) return false;
+        return await view.webContents.executeJavaScript(`typeof fixturePlay === 'function'`) && view;
+      });
+      const yandexGuest = (code) => yandexView.webContents.executeJavaScript(code, true);
+      await yandexGuest('fixturePlay()');
+      const yandexDock = '.player-bar[data-playback-source="web"]';
+      await waitFor('Yandex claims the common player after the site starts playing', () => run(`!!document.querySelector('${yandexDock} .play-button[aria-label="Пауза"]')`));
       await click('[data-home-tab="home"]');
       await waitFor('the home feed comes back after the guest tab', () => run(`!!document.querySelector('.home-page .hub-hero') && !document.querySelector('.home-page .web-site')`));
+      const yandexNow = '.home-now[data-playback-source="web"]';
+      await waitFor('Now Playing mirrors the Yandex guest while its view is parked', () => run(`
+        document.querySelector('${yandexNow} .hero h2')?.textContent === 'Yandex Fixture Track'
+          && document.querySelector('${yandexNow} .hero-meta')?.textContent.includes('Fixture Artist')`));
+      await waitFor('Parking Yandex keeps the desktop controls laid out', () => !yandexView.getVisible()
+        && yandexGuest('innerWidth > 320 && innerHeight > 200'));
+      await click(`${yandexNow} [aria-label="Перемешать треки сервиса"]`);
+      await waitFor('Yandex shuffle is read back in Now Playing', () => run(`
+        !!document.querySelector('${yandexNow} [aria-label="Перемешать треки сервиса"][aria-pressed="true"]')`));
+      await click(`${yandexNow} [aria-label="Повтор выключен"]`);
+      await waitFor('Yandex repeat-all is read back in Now Playing', () => run(`
+        !!document.querySelector('${yandexNow} [aria-label="Повтор: все треки сервиса"]')`));
+      await click(`${yandexNow} [aria-label="Повтор: все треки сервиса"]`);
+      await waitFor('Yandex repeat-one is read back in Now Playing', () => run(`
+        !!document.querySelector('${yandexNow} [aria-label="Повтор: один трек"]')`));
+      await click('[data-home-tab="yandex"]');
+      await click('.web-site [aria-label="Закрыть веб-плеер"]');
+      await waitFor('Closing Yandex removes its guest and controls', async () => yandexView.webContents.isDestroyed()
+        && await run(`!document.querySelector('${yandexDock}')`));
+      if (await run(`document.querySelector('${onlineAudio}').paused`)) {
+        await click('.player-bar .play-button');
+        await waitFor('Luma resumes its own deck after the Yandex fixture', () => run(`!document.querySelector('${onlineAudio}').paused`));
+      }
+
       await waitFor('Yandex Music and Spotify are real tabs next to VK Music', () => run(`(() => {
         const tabs = document.querySelector('.home-page .hub-tabs');
         const ids = [...tabs.children].map((item) => item.dataset.homeTab);

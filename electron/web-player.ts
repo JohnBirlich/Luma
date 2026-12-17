@@ -56,8 +56,16 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   const repeatOf = (el: any): string | undefined => {
     if (!el) return undefined;
-    const text = `${labelOf(el)} ${(el.getAttribute('data-tooltip') || '')} ${(el.textContent || '')}`.toLowerCase();
-    if (/(?:один трек|один|one|single)/i.test(text)) return 'one';
+    const id = el.getAttribute('data-test-id');
+    if (id === 'REPEAT_BUTTON_NO_REPEAT') return 'off';
+    if (id === 'REPEAT_BUTTON_REPEAT_CONTEXT') return 'all';
+    if (id === 'REPEAT_BUTTON_REPEAT_ONE') return 'one';
+    const explicit = el.getAttribute('data-repeat');
+    if (explicit === 'off' || explicit === 'all' || explicit === 'one') return explicit;
+    const text = `${labelOf(el)} ${(el.getAttribute('data-tooltip') || '')} ${(el.textContent || '')}`.trim().toLowerCase();
+    // Spotify's "Enable repeat one" describes the next press; it is currently repeating all.
+    if (/^(?:enable|turn on|включить)\s+(?:repeat one|повтор одного)/iu.test(text)) return 'all';
+    if (/(?:один трек|один|\bone\b|\bsingle\b)/iu.test(text)) return 'one';
     const state = pressedOf(el);
     if (state === false) return 'off';
     return state === true ? 'all' : undefined;
@@ -213,10 +221,13 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // button (its label names the action, so «Пауза» means playing), then the Media Session.
   const toggle = find(logic.toggle);
   const toggleLabel = labelOf(toggle);
-  const labelPlaying = /^(?:пауза|приостановить|pause)/iu.test(toggleLabel) ? true
-    : /^(?:воспроизвести|продолжить|играть|play|resume)/iu.test(toggleLabel) ? false : undefined;
+  const toggleId = toggle?.getAttribute('data-test-id');
+  const labelPlaying = toggleId === 'PAUSE_BUTTON' || /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(toggleLabel) ? true
+    : toggleId === 'PLAY_BUTTON' || /^(?:воспроизвести|продолжить|играть|слушать|play|resume)/iu.test(toggleLabel) ? false : undefined;
   const sessionState = session ? session.playbackState : undefined;
-  const sounding = media.some((el) => !el.paused) ? true : (labelPlaying ?? sessionState === 'playing');
+  const activeMedia = media.some((el) => !el.paused && !el.ended);
+  const knownMedia = media.some((el) => el.currentTime > 0 && !el.ended);
+  const sounding = activeMedia || (labelPlaying ?? sessionState === 'playing');
   const title = (meta && meta.title) || text(logic.title) || '';
   // Only a link belonging to the now-playing title is evidence; the open album, playlist
   // or unrelated track page can stay on screen while the queue changes songs.
@@ -234,7 +245,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     artist: (meta && meta.artist) || text(logic.artist) || '',
     artwork: artwork.slice(0, 6),
     playing: sounding,
-    playbackKnown: media.length > 0 || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
+    playbackKnown: activeMedia || knownMedia || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
     // The page's own loudness, so Luma's slider starts where the service already is.
@@ -256,7 +267,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // The switches exist only when the site renders them; their marks are read from the page.
   for (const name of ['like', 'dislike', 'favorite', 'shuffle']) {
     if (!bars[name]) continue;
-    const state = pressedOf(bars[name]);
+    const id = bars[name].getAttribute('data-test-id');
+    const state = name === 'shuffle' && id === 'SHUFFLE_BUTTON_ON' ? true
+      : name === 'shuffle' && id === 'SHUFFLE_BUTTON' ? false : pressedOf(bars[name]);
     if (state !== undefined) snapshot[name === 'shuffle' ? 'shuffle' : name === 'favorite' ? 'favorite' : name === 'like' ? 'liked' : 'disliked'] = state;
   }
   if (bars.repeat) {

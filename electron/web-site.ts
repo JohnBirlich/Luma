@@ -348,7 +348,7 @@ export class WebSites {
     if (contents.isDestroyed()) return;
     contents.setAudioMuted(!this.playerPage(guest));
     guest.view.setVisible(false);
-    guest.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    // Keep the last viewport while hidden: a zero-sized page drops its desktop controls.
     // The page is told it is still on screen, so a player that stops on a hidden tab
     // never notices that its pane was closed.
     if (!guest.parked) {
@@ -449,7 +449,9 @@ export class WebSites {
       if ((command === 'pause' || command === 'play' || command === 'toggle') && !before.playbackKnown) return 'unconfirmed';
       if ((command === 'pause' && before.playing === false) || (command === 'play' && before.playing === true)) return 'applied';
       const mark = WEB_MARK[command];
-      if ((mark && before[mark] === undefined) || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
+      const mode = command === 'repeat' || command === 'shuffle';
+      if ((mode && !before.controls[command]) || (!mode && mark && before[mark] === undefined)
+        || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
       const press = command === 'seek' ? webSeekScript(guest.site, ratio!)
         : command === 'volume' || command === 'mute' ? webLevelScript(guest.site, command, ratio)
           : webActionScript(guest.site, command === 'play' || command === 'pause' ? 'toggle' : command);
@@ -600,10 +602,11 @@ export class WebSites {
       // The service's own marks travel with the track: Luma only offers a switch the site
       // renders for this very track, and its state is the state the site shows.
       const credit = splitCredit(result.title, result.artist);
+      const audibleNow = !contents.isAudioMuted() && contents.isCurrentlyAudible();
       const track = credit.title ? {
         title: credit.title,
         artist: credit.artist,
-        playing: result.playing,
+        playing: result.playing || (!result.playbackKnown && audibleNow),
         ...(link ? { link } : {}),
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
@@ -612,13 +615,15 @@ export class WebSites {
         ...(result.favorite === undefined ? {} : { favorite: result.favorite }),
         ...(result.shuffle === undefined ? {} : { shuffle: result.shuffle }),
         ...(result.repeat === undefined ? {} : { repeat: result.repeat }),
+        ...(result.controls.repeat ? { canRepeat: true } : {}),
+        ...(result.controls.shuffle ? { canShuffle: true } : {}),
         ...(result.volume === undefined ? {} : { volume: Math.round(result.volume * 100) / 100 }),
         ...(result.muted === undefined ? {} : { muted: result.muted }),
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
       const audible = Boolean(track?.playing && result.muted !== true && result.volume !== 0 &&
-        !contents.isAudioMuted() && contents.isCurrentlyAudible());
+        audibleNow);
       this.publish(guest, { track, playbackReadAt: Date.now(), sample: { guest: contents.id, at: performance.now(), audible } });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
       if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });

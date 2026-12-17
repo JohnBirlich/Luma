@@ -309,3 +309,48 @@ test('Yandex shares the current title anchor only when it agrees with Media Sess
   const resultAfterSwitch = readWebProbe((window as unknown as { eval(code: string): unknown }).eval(webInspectScript('yandex')));
   assert.equal(resultAfterSwitch?.titleLink, undefined);
 });
+
+test('Yandex desktop player reads its current data-test-id markup, not catalogue controls', () => {
+  const { window, result } = probe('yandex', `
+    <main>
+      <a data-test-id="TRACK_TITLE" href="/album/1/track/1">Catalogue track</a>
+      <button data-test-id="SHUFFLE_BUTTON_ON"></button>
+    </main>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <a data-test-id="TRACK_TITLE" href="/album/42/track/51">Playing track</a>
+      <div class="Meta_artists__fixture">Playing artist</div>
+      <button data-test-id="PAUSE_BUTTON"></button>
+      <button data-test-id="PREVIOUS_TRACK_BUTTON"></button>
+      <button data-test-id="NEXT_TRACK_BUTTON"></button>
+      <button data-test-id="SHUFFLE_BUTTON"></button>
+      <button data-test-id="REPEAT_BUTTON_REPEAT_ONE" aria-pressed="true"></button>
+    </section>`, 'https://music.yandex.ru/home');
+  assert.equal(result?.title, 'Playing track');
+  assert.equal(result?.artist, 'Playing artist');
+  assert.equal(result?.playing, true);
+  assert.equal(result?.titleLink, 'https://music.yandex.ru/album/42/track/51');
+  assert.equal(result?.shuffle, false);
+  assert.equal(result?.repeat, 'one');
+  assert.ok(result?.controls.previous && result.controls.next);
+  const shuffle = window.document.querySelector('section button[data-test-id="SHUFFLE_BUTTON"]')!;
+  const repeat = window.document.querySelector('section button[data-test-id="REPEAT_BUTTON_REPEAT_ONE"]')!;
+  shuffle.addEventListener('click', () => shuffle.setAttribute('data-test-id', 'SHUFFLE_BUTTON_ON'), { once: true });
+  repeat.addEventListener('click', () => repeat.setAttribute('data-test-id', 'REPEAT_BUTTON_NO_REPEAT'), { once: true });
+  const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  assert.equal(js(webActionScript('yandex', 'shuffle')), true);
+  assert.equal(js(webActionScript('yandex', 'repeat')), true);
+  const after = readWebProbe(js(webInspectScript('yandex')));
+  assert.equal(after?.shuffle, true);
+  assert.equal(after?.repeat, 'off');
+  window.close();
+});
+
+test('Spotify labels describe the next repeat action, not the current mode', () => {
+  for (const [label, mode] of [['Enable repeat', 'off'], ['Enable repeat one', 'all'], ['Disable repeat one', 'one']]) {
+    const { window, result } = probe('spotify',
+      spotifyBody.replace('</footer>', `<button data-testid="control-button-repeat" aria-label="${label}"></button></footer>`),
+      'https://open.spotify.com/');
+    assert.equal(result?.repeat, mode);
+    window.close();
+  }
+});

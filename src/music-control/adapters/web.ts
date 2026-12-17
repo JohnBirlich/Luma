@@ -41,8 +41,8 @@ export function createWebAdapter(id: MusicProviderId, port: WebAdapterPort, decl
         if ((now.duration ?? 0) > 0) capabilities.push('seek');
         if (now.volume !== undefined) capabilities.push('volume');
         if (now.muted !== undefined) capabilities.push('mute');
-        if (now.repeat !== undefined) capabilities.push('repeat');
-        if (now.shuffle !== undefined) capabilities.push('shuffle');
+        if (now.canRepeat || now.repeat !== undefined) capabilities.push('repeat');
+        if (now.canShuffle || now.shuffle !== undefined) capabilities.push('shuffle');
         if (now.liked !== undefined) capabilities.push('like');
         if (now.disliked !== undefined) capabilities.push('dislike');
         if (now.favorite !== undefined) capabilities.push('favorite');

@@ -355,6 +355,7 @@ export const english: Record<string, string> = {
   "Повтор: один трек": "Repeat one",
   "Повтор: вся очередь": "Repeat all",
   "Повтор выключен": "Repeat off",
+  "Переключить повтор": "Change repeat mode",
   "Перемешать очередь": "Shuffle queue",
   "Перемешать треки VK": "Shuffle VK tracks",
   "Повтор: все треки VK": "Repeat all VK tracks",

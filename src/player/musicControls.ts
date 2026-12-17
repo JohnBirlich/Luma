@@ -12,6 +12,8 @@ export interface ServiceControlsInput {
   readonly volume: number;
   readonly shuffle: boolean;
   readonly repeat: Repeat;
+  readonly repeatKnown?: boolean;
+  readonly shuffleKnown?: boolean;
   togglePlay(): void;
   previous(): void;
   next(): void;
@@ -49,8 +51,10 @@ export function servicePlaybackProps(input: ServiceControlsInput): PlaybackProps
     seekable: offers(caps, 'seek') && input.duration > 0,
     shuffle: input.shuffle,
     canShuffle: offers(caps, 'shuffle'),
+    shuffleKnown: input.shuffleKnown,
     repeat: input.repeat,
     canRepeat: offers(caps, 'repeat'),
+    repeatKnown: input.repeatKnown,
     volume: input.volume,
     canVolume: offers(caps, 'volume'),
     canMute: offers(caps, 'mute'),
