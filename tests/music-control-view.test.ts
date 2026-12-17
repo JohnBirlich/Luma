@@ -164,3 +164,25 @@ test('a web queue control may be present before its mode is readable', () => {
   assert.equal(props.shuffleKnown, false);
   assert.equal(props.repeatKnown, false);
 });
+
+test('web metadata does not turn a missing transport into clickable controls', () => {
+  const adapter = createSpotifyAdapter({
+    site: 'spotify',
+    controllable: () => true,
+    command: async () => 'rejected',
+    state: () => ({
+      host: 'open.spotify.com', phase: 'ready', back: false, signIn: false,
+      track: { title: 'Song', artist: 'Band', playing: true, duration: 80,
+        transport: { toggle: false, previous: false, next: true, seek: false } },
+    }),
+  });
+  const snapshot = adapter.snapshot();
+  assert.ok(snapshot);
+  const props = servicePlaybackProps(input({ source: 'web', duration: 80,
+    capabilities: { declared: adapter.declared, available: new Set(snapshot.capabilities) },
+  }));
+  assert.equal(props.canToggle, false);
+  assert.equal(props.hasPrevious, false);
+  assert.equal(props.hasNext, true);
+  assert.equal(props.seekable, false);
+});

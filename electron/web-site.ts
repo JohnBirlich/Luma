@@ -617,6 +617,12 @@ export class WebSites {
         ...(result.repeat === undefined ? {} : { repeat: result.repeat }),
         ...(result.controls.repeat ? { canRepeat: true } : {}),
         ...(result.controls.shuffle ? { canShuffle: true } : {}),
+        transport: {
+          toggle: !!result.controls.toggle,
+          previous: !!result.controls.previous,
+          next: !!result.controls.next,
+          seek: !!result.controls.progress || result.mediaSeekable === true,
+        },
         ...(result.volume === undefined ? {} : { volume: Math.round(result.volume * 100) / 100 }),
         ...(result.muted === undefined ? {} : { muted: result.muted }),
       } : undefined;

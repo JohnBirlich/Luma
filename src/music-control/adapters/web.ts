@@ -37,8 +37,13 @@ export function createWebAdapter(id: MusicProviderId, port: WebAdapterPort, decl
       if (!now) return undefined;
       const capabilities: MusicFeature[] = [];
       if (port.controllable() && state?.phase === 'ready') {
-        capabilities.push('play', 'pause', 'next', 'previous');
-        if ((now.duration ?? 0) > 0) capabilities.push('seek');
+        const transport = now.transport;
+        // Real guest snapshots declare found controls. An older snapshot without this
+        // field retains compatibility until it is replaced by the next probe.
+        if (!transport || transport.toggle) capabilities.push('play', 'pause');
+        if (!transport || transport.next) capabilities.push('next');
+        if (!transport || transport.previous) capabilities.push('previous');
+        if ((!transport || transport.seek) && (now.duration ?? 0) > 0) capabilities.push('seek');
         if (now.volume !== undefined) capabilities.push('volume');
         if (now.muted !== undefined) capabilities.push('mute');
         if (now.canRepeat || now.repeat !== undefined) capabilities.push('repeat');

@@ -245,6 +245,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     artist: (meta && meta.artist) || text(logic.artist) || '',
     artwork: artwork.slice(0, 6),
     playing: sounding,
+    mediaSeekable: !!fromMedia,
     playbackKnown: activeMedia || knownMedia || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
@@ -311,6 +312,7 @@ export interface WebProbeResult {
   artwork: string[];
   playing: boolean;
   playbackKnown?: boolean;
+  mediaSeekable?: boolean;
   position?: number;
   duration?: number;
   liked?: boolean;
@@ -366,6 +368,7 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
     artwork,
     playing: data.playing === true,
     ...(data.playbackKnown === true ? { playbackKnown: true } : {}),
+    ...(data.mediaSeekable === true ? { mediaSeekable: true } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration === undefined ? {} : { duration }),
     ...(flag(data.liked) === undefined ? {} : { liked: flag(data.liked) }),
