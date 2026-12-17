@@ -34,6 +34,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
 const nextVersion = `${Number(version.split('.')[0]) + 1}.0.0`;
 const profile = await mkdtemp(join(tmpdir(), 'luma-desktop-smoke-'));
+const devProfile = join(profile, `${APP_PROFILE_DIR} Dev`);
 app.setAppPath(root);
 app.setPath('appData', profile);
 app.disableHardwareAcceleration();
@@ -75,20 +76,20 @@ await writeFile(broken, taggedMp3(sample, {
   title: "Ty Zdes'", picture: { mime: 'image/png', data: Buffer.from('89504e470d0a1a0a', 'hex') },
 }));
 try {
-  const library = await DesktopLibrary.open(join(profile, APP_PROFILE_DIR));
+  const library = await DesktopLibrary.open(devProfile);
   const { added } = await library.importPaths([tagged, broken]);
   assert.equal(added.length, 2);
   const localTagged = library.list().find(({ id }) => id === added[0]);
   assert.equal(localTagged.isrc, 'USABC1200001');
   // An upgraded library has no format fields. Find the fixture by ID: realpath can expand Windows short names.
-  const libraryFile = join(profile, APP_PROFILE_DIR, 'library.json');
+  const libraryFile = join(devProfile, 'library.json');
   const index = JSON.parse(await readFile(libraryFile, 'utf8'));
   const legacyEntry = index.find((entry) => entry.id === added[1]);
   assert.ok(legacyEntry?.format);
   delete legacyEntry.format;
   await writeFile(libraryFile, JSON.stringify(index));
 } catch (error) { fail(error); }
-const indexedLocal = (await DesktopLibrary.open(join(profile, APP_PROFILE_DIR))).list().find(({ fileName }) => fileName === 'Ты здесь.mp3');
+const indexedLocal = (await DesktopLibrary.open(devProfile)).list().find(({ fileName }) => fileName === 'Ты здесь.mp3');
 const groupedJamendo = { ...jamendoRecording, id: 'f1a70211-e1f3-48a9-834b-b196122c5bc1', title: indexedLocal.title,
   creator: indexedLocal.artist, duration: Math.round(indexedLocal.duration * 1000), audio_set: { title: indexedLocal.album }, isrc: indexedLocal.isrc,
   foreign_landing_url: 'https://www.jamendo.com/track/3111002', url: 'https://prod-1.storage.jamendo.com/?trackid=3111002&format=mp32' };
@@ -103,6 +104,7 @@ await import('../dist-electron/electron/main.js');
 
 async function smoke() {
   await app.whenReady();
+  assert.equal(app.getPath('userData'), devProfile, 'source smoke uses a separate development profile');
   const window = await waitFor('application window', () => BrowserWindow.getAllWindows()[0]);
   window.webContents.setAudioMuted(true);
   const run = (script) => window.webContents.executeJavaScript(script, true);
@@ -2237,7 +2239,7 @@ async function smoke() {
     }
 
   }
-  const journalFile = join(profile, APP_PROFILE_DIR, 'logs', 'diagnostics.json');
+  const journalFile = join(devProfile, 'logs', 'diagnostics.json');
   const snapshot = await waitFor('desktop and renderer startup events', async () => {
     const data = await run('window.luma.diagnostics.snapshot()');
     const names = data.entries.map(({ event }) => event);
