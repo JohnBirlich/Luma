@@ -19,6 +19,8 @@ export interface WebSiteConfig {
   home: string;
   /** Hosts the guest may show: the player itself, its sign-in pages and its artwork. */
   hosts: readonly string[];
+  /** Music documents eligible for player instrumentation. */
+  player: readonly string[];
   /** Hosts that only appear while the site asks someone to sign in. */
   auth: readonly string[];
   /** Hosts allowed to serve the cover Luma mirrors into its own player. */
@@ -33,6 +35,7 @@ export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
     partition: 'persist:luma-yandex-site',
     home: 'https://music.yandex.ru/',
     hosts: ['music.yandex.ru', 'music.yandex.com', 'yandex.ru', 'passport.yandex.ru', 'passport.yandex.com', 'oauth.yandex.ru'],
+    player: ['music.yandex.ru', 'music.yandex.com'],
     auth: ['passport.yandex.ru', 'passport.yandex.com', 'oauth.yandex.ru'],
     artwork: ['avatars.yandex.net', 'music.yandex.ru', 'music.yandex.com'],
     login: 'https://passport.yandex.ru/auth?retpath=https%3A%2F%2Fmusic.yandex.ru%2F',
@@ -42,6 +45,7 @@ export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
     partition: 'persist:luma-spotify-site',
     home: 'https://open.spotify.com/',
     hosts: ['open.spotify.com', 'accounts.spotify.com'],
+    player: ['open.spotify.com'],
     auth: ['accounts.spotify.com'],
     artwork: ['i.scdn.co'],
     login: 'https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F',
@@ -69,6 +73,13 @@ export interface WebNowPlaying {
   muted?: boolean;
 }
 
+/** A successful host-side reading of the actual web player, not a renderer timer. */
+export interface WebPlaybackSample {
+  guest: number;
+  at: number;
+  audible: boolean;
+}
+
 export interface WebSiteState {
   /** The address bar's host, so the panel can say where the guest is. */
   host: string;
@@ -76,12 +87,16 @@ export interface WebSiteState {
   back: boolean;
   signIn: boolean;
   track?: WebNowPlaying;
+  /** When the player was actually observed, not when the host re-sent page chrome. */
+  playbackReadAt?: number;
+  sample?: WebPlaybackSample;
   /** Ephemeral image address from Luma's own protocol; no site URL reaches the renderer. */
   cover?: string;
   /** Short technical reason of the last failed load (a Chromium code and its wording). */
   error?: string;
   /** The page loaded, but no player bar answers: a changed layout or a signed-out session. */
   warn?: WebSiteWarning;
+  resetFailed?: boolean;
 }
 
 export type WebSiteWarning = 'player-missing';
@@ -125,8 +140,8 @@ export type WebTransport = typeof WEB_TRANSPORT[number];
 /** The switches a service may render; each site reports only the ones it has. */
 export const WEB_SWITCHES = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'] as const;
 export type WebSwitch = typeof WEB_SWITCHES[number];
-const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login'];
-export type WebSiteAction = WebTransport | WebSwitch | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login';
+const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'play', 'pause', 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login'];
+export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login';
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
   typeof value === 'string' && WEB_ACTIONS.includes(value) ? value as WebSiteAction : undefined;
 
@@ -182,8 +197,7 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
   const seconds = (input: unknown) => typeof input === 'number' && Number.isFinite(input) && input >= 0 && input < 24 * 3600
     ? Math.round(input * 10) / 10 : undefined;
   const position = seconds(data.position), duration = seconds(data.duration);
-  const address = typeof data.link === 'string' && data.link.length < 512 ? data.link : '';
-  const link = address && URL.canParse(address) && /^https?:$/.test(new URL(address).protocol) ? address : undefined;
+  const link = webTrackLink('spotify', data.link) ?? webTrackLink('yandex', data.link);
   const mark = (input: unknown) => typeof input === 'boolean' ? input : undefined;
   const repeat: 'off' | 'one' | 'all' | undefined = data.repeat === 'off' || data.repeat === 'one' || data.repeat === 'all' ? data.repeat : undefined;
   const volume = typeof data.volume === 'number' && Number.isFinite(data.volume) && data.volume >= 0 && data.volume <= 1
@@ -210,13 +224,47 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
   };
 }
 
-/** Only the service's own https pages: no credentials, no ports, no other origins. */
-export function webSiteUrl(site: WebSiteId, value: unknown) {
+/** Canonical track-only HTTPS link; navigation/sign-in URLs and trackers never reach share. */
+export function webTrackLink(site: WebSiteId, value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 512 || /[\\\p{Cc}\p{Cf}\s]/u.test(value)) return;
+  let url: URL;
+  try { url = new URL(value); } catch { return; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
+  if (site === 'spotify') {
+    if (url.hostname !== 'open.spotify.com') return;
+    const id = /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?track\/([a-z\d]{22})\/?$/iu.exec(url.pathname)?.[1];
+    if (id) return `https://open.spotify.com/track/${id}`;
+  } else if (['music.yandex.ru', 'music.yandex.com'].includes(url.hostname)) {
+    if (/^\/album\/[1-9]\d{0,14}\/track\/[1-9]\d{0,14}\/?$/u.test(url.pathname)) {
+      return url.origin + url.pathname.replace(/\/$/u, '');
+    }
+  }
+}
+
+/** Parsed guest navigation allowlist. Same-origin fragments are valid while browsing. */
+export function webGuestUrl(site: WebSiteId, value: unknown): URL | undefined {
   if (typeof value !== 'string' || value.length > 4096 || /[\p{Cc}\p{Cf}\s]/u.test(value)) return;
   let url: URL;
   try { url = new URL(value); } catch { return; }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return;
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
   if (!WEB_SITE_CONFIG[site].hosts.includes(url.hostname)) return;
+  return url;
+}
+
+/** Never instrument identity, OAuth, or a general provider home page. */
+export function webPlayerUrl(site: WebSiteId, value: unknown): URL | undefined {
+  const url = webGuestUrl(site, value);
+  if (!url || !WEB_SITE_CONFIG[site].player.includes(url.hostname)) return;
+  let path: string;
+  try { path = decodeURIComponent(url.pathname); } catch { return; }
+  if (/^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:login|log-in|signin|sign-in|signup|authorize|oauth|auth|callback|challenge|captcha)(?:\/|$)/iu.test(path)) return;
+  return url;
+}
+
+/** Sharing does not expose a page's fragment. */
+export function webSiteUrl(site: WebSiteId, value: unknown) {
+  const url = webGuestUrl(site, value);
+  if (!url || url.hash) return;
   return url.toString();
 }
 

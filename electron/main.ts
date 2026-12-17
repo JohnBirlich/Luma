@@ -26,7 +26,8 @@ import { isOpenwhydSourceLink } from '../src/shared/openwhyd.js';
 import { isRadioBrowserPage } from '../src/shared/radio-browser.js';
 import { LISTENBRAINZ_ABOUT, MUSIC_SERVICE_GUIDES } from '../src/shared/music-services.js';
 import { probeNetwork } from './system.js';
-import { DesktopLabs, storages } from './labs.js';
+import { DesktopLabs } from './labs.js';
+import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
 import { MAIN_MINIMUM, widgetController } from './desktop-widget.js';
 import { createMetadataService, validAcoustidClient } from '../src/shared/metadata-service.js';
@@ -60,7 +61,8 @@ app.commandLine.appendSwitch('lang', 'ru');
 app.setName(APP_NAME);
 app.setAppUserModelId(APP_USER_MODEL_ID);
 const devUrl = getDevUrl();
-app.setPath('userData', join(app.getPath('appData'), devUrl ? `${APP_PROFILE_DIR} Dev` : APP_PROFILE_DIR));
+// Source builds use their own storage even when they load the built app instead of Vite.
+app.setPath('userData', join(app.getPath('appData'), app.isPackaged ? APP_PROFILE_DIR : `${APP_PROFILE_DIR} Dev`));
 let window: BrowserWindow | null = null;
 let journal: DesktopDiagnostics | undefined;
 let updates: WindowsUpdates | undefined;
@@ -73,7 +75,7 @@ const discord = new DesktopDiscord(process.platform === 'win32');
 const vkCovers = new VkCoverCache(() => join(app.getPath('userData'), 'vk-listen-covers'));
 const labs = new DesktopLabs(() => join(app.getPath('userData'), 'labs.json'));
 const vkSite = new VkSite(vkCovers, labs);
-const webSites = new WebSites();
+const webSites = new WebSites(() => app.getPath('userData'));
 // Covers saved by earlier launches are published without another request.
 void vkSite.warmCovers().catch(() => {});
 const started = performance.now();
@@ -177,6 +179,9 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('web-site:layout', (event, id, bounds, foreground) => webSites.layout(appWindow(event), id, bounds, foreground));
   ipcMain.handle('web-site:close', (event, id) => webSites.close(appWindow(event), id));
   ipcMain.handle('web-site:command', (event, id, action, fraction) => webSites.command(appWindow(event), id, action, fraction));
+  ipcMain.handle('web-site:command-tracked', (event, id, action, fraction, request) => webSites.commandTracked(appWindow(event), id, action, fraction, request));
+  ipcMain.handle('web-site:command-cancel', (event, id, requestId) => webSites.cancelCommand(appWindow(event), id, requestId));
+  ipcMain.handle('web-site:track-link', (event, id) => webSites.shareLink(appWindow(event), id));
   ipcMain.handle('web-site:reset', (event, id) => webSites.reset(appWindow(event), id));
   // Luma's own playback (a local file or VK Music) took over: every web guest goes quiet.
   ipcMain.handle('web-site:pause', (event) => webSites.pause(appWindow(event)));
@@ -184,8 +189,11 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('vk-site:layout', (event, id, bounds, foreground) => vkSite.layout(appWindow(event), id, bounds, foreground));
   ipcMain.handle('vk-site:close', (event, id) => vkSite.close(appWindow(event), id));
   ipcMain.handle('vk-site:command', (event, id, action, fraction) => vkSite.command(appWindow(event), id, action, fraction));
+  ipcMain.handle('vk-site:command-tracked', (event, id, action, fraction, request) => vkSite.commandTracked(appWindow(event), id, action, fraction, request));
+  ipcMain.handle('vk-site:command-cancel', (event, id, requestId) => vkSite.cancelCommand(appWindow(event), id, requestId));
   ipcMain.handle('vk-site:collection', (event, id, kind, name) => vkSite.collection(appWindow(event), id, kind, name));
   ipcMain.handle('vk-site:play-track', (event, id, url) => vkSite.playTrack(appWindow(event), id, url));
+  ipcMain.handle('vk-site:history-feedback', (event, id, trackId, action) => vkSite.setHistoryFeedback(appWindow(event), id, trackId, action));
   ipcMain.handle('vk-site:album', (event, id) => vkSite.album(appWindow(event), id));
   ipcMain.handle('vk-site:cover', (event, link) => vkSite.coverFor(appWindow(event), link));
   ipcMain.handle('vk-site:reset', (event, id) => vkSite.clear(appWindow(event), id, {
@@ -496,10 +504,14 @@ if (!app.requestSingleInstanceLock()) {
       (id) => vkSite.artwork(id), (key) => vkCovers.get(key), (id) => webSites.artwork(id)));
     journal.main('desktop.protocol');
     await labs.load();
-    const secretStore = storages(safeStorage, labs.value.unencryptedStorage);
-    const lastfm = await DesktopLastFm.open(lastFmConfig(process.env.LUMA_LASTFM_API_KEY, process.env.LUMA_LASTFM_SECRET), net.fetch,
-      join(app.getPath('userData'), 'lastfm-session.bin'), secretStore);
-    const music = await DesktopMusicServices.open(join(app.getPath('userData'), 'music-services.bin'), secretStore, net.fetch, info.version);
+    const lastFmFile = join(app.getPath('userData'), 'lastfm-session.bin');
+    const musicServicesFile = join(app.getPath('userData'), 'music-services.bin');
+    const [lastFmStorage, musicStorage] = await Promise.all([
+      credentialStorage(lastFmFile, safeStorage),
+      credentialStorage(musicServicesFile, safeStorage),
+    ]);
+    const lastfm = await DesktopLastFm.open(lastFmConfig(process.env.LUMA_LASTFM_API_KEY, process.env.LUMA_LASTFM_SECRET), net.fetch, lastFmFile, lastFmStorage);
+    const music = await DesktopMusicServices.open(musicServicesFile, musicStorage, net.fetch, info.version);
     bindIpc(library, journal, info, lastfm, cache, music);
     powerMonitor.on('resume', () => {
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('player:resume');

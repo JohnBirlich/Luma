@@ -12,6 +12,16 @@ export const VK_TRANSPORT = ['previous', 'toggle', 'next'] as const;
 export type VkTransport = typeof VK_TRANSPORT[number];
 export type VkPlaybackAction = VkTransport | 'pause' | 'shuffle' | 'repeat' | 'favorite' | 'like' | 'dislike' | 'volume' | 'mute';
 export type VkSiteAction = VkPlaybackAction | 'seek' | 'back' | 'reload' | 'music';
+export type VkHistoryFeedback = 'favorite' | 'dislike';
+export type VkHistoryFeedbackResult = 'confirmed' | 'unavailable' | 'not-confirmed' | 'cancelled';
+const canonicalTrackId = /^-?[1-9]\d{0,14}_[1-9]\d{0,14}$/;
+export function readVkTrackId(value: unknown) {
+  return typeof value === 'string' && canonicalTrackId.test(value) ? value : undefined;
+}
+export function vkHistoryTrackId(value: unknown) {
+  return readVkTrackId(vkHistoryLink(value)?.slice('https://vk.ru/audio'.length));
+}
+
 /** VK's own catalogue entries Luma can start in the guest, in place, without leaving Home. */
 export const VK_COLLECTIONS = ['mix', 'for-you', 'new', 'recent', 'favorites', 'genre', 'mood'] as const;
 export type VkCollection = typeof VK_COLLECTIONS[number];
@@ -32,6 +42,8 @@ export interface VkNowPlaying {
 }
 export interface VkSiteState {
   host: string; phase: 'loading' | 'ready' | 'failed' | 'closed'; back: boolean; signIn: boolean; track?: VkNowPlaying;
+  /** Timestamp of the latest successful player observation. */
+  playbackReadAt?: number;
   /** The signed-in profile's display name, when VK renders it plainly. */
   user?: string;
   /** Ephemeral Luma image URL; no page URL or authentication data crosses IPC. */

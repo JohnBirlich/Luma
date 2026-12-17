@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { SafeStorage } from 'electron';
+import type { SecureCredentialStorage } from './credential-storage.js';
 import { LASTFM_GUIDE, readListeningEvent } from '../src/shared/lastfm.js';
 import type { LastFmIssue, LastFmStatus } from '../src/shared/lastfm.js';
 import { readLimitedBody } from '../src/shared/metadata-service.js';
@@ -41,15 +41,16 @@ export class DesktopLastFm {
   private failure?: ServiceError;
   private startedAt = 0;
   private working = false;
+  private revocationUnconfirmed = false;
   private requests = new AbortController();
   private recent = new Set<string>();
   private pending = 0;
   private throttle = 0;
   onChange?: (status: LastFmStatus) => void;
 
-  private constructor(private environment: Config | undefined, private fetcher: Fetch, private file: string, private storage: SafeStorage) {}
+  private constructor(private environment: Config | undefined, private fetcher: Fetch, private file: string, private storage: SecureCredentialStorage) {}
 
-  static async open(environment: Config | undefined, fetcher: Fetch, file: string, storage: SafeStorage) {
+  static async open(environment: Config | undefined, fetcher: Fetch, file: string, storage: SecureCredentialStorage) {
     const result = new DesktopLastFm(environment, fetcher, file, storage);
     if (result.persistent()) {
       try {
@@ -70,7 +71,8 @@ export class DesktopLastFm {
   status(): LastFmStatus {
     return { configured: !!this.config, persistent: this.persistent(), user: this.account?.user, enabled: this.account?.enabled === true,
       configuration: this.local ? 'local' : this.environment ? 'environment' : undefined,
-      waiting: this.token && this.token.until > Date.now() || undefined, issue: this.failure?.issue, apiCode: this.failure?.apiCode };
+      waiting: this.token && this.token.until > Date.now() || undefined, issue: this.failure?.issue, apiCode: this.failure?.apiCode,
+      ...(this.revocationUnconfirmed && { revocationUnconfirmed: true }) };
   }
   private changed() { const status = this.status(); this.onChange?.(status); return status; }
   private async save(local: Config | undefined, account: SessionState | undefined) {
@@ -85,6 +87,16 @@ export class DesktopLastFm {
     } catch { throw new ServiceError('storage'); }
     finally { await rm(tmp, { force: true }).catch(() => {}); }
   }
+  private async saveRevocation(local: Config | undefined, account: SessionState | undefined) {
+    try {
+      await this.save(local, account);
+      this.revocationUnconfirmed = false;
+    } catch (error) {
+      this.revocationUnconfirmed = true;
+      throw error;
+    }
+  }
+
   private async execute(action: () => Promise<void>) {
     if (this.working) return this.status();
     this.working = true;
@@ -108,7 +120,7 @@ export class DesktopLastFm {
   forgetCredentials() {
     return this.execute(async () => {
       this.clearConnection();
-      await this.save(undefined, undefined);
+      await this.saveRevocation(undefined, undefined);
       this.local = undefined;
     });
   }
@@ -170,9 +182,16 @@ export class DesktopLastFm {
     return this.execute(async () => {
       if (!this.account) return;
       this.resetRequests();
-      this.account = { ...this.account, enabled };
+      const next = { ...this.account, enabled };
+      if (!enabled) {
+        this.account = next;
+        await this.saveRevocation(this.local, next);
+      } else {
+        await this.save(this.local, next);
+        this.revocationUnconfirmed = false;
+        this.account = next;
+      }
       this.startedAt = Math.floor(Date.now() / 1000);
-      await this.save(this.local, this.account);
     });
   }
   private resetRequests() {
@@ -189,7 +208,7 @@ export class DesktopLastFm {
   disconnect() {
     return this.execute(async () => {
       this.clearConnection();
-      await this.save(this.local, undefined);
+      await this.saveRevocation(this.local, undefined);
     });
   }
   async record(value: unknown) {

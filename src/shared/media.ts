@@ -1,3 +1,4 @@
+import type { ProviderCommandRequest, ProviderCommandResult } from './provider-command.js';
 import type { DownloadResult, InstallResult, ReleaseHistoryEntry, UpdateDownloadState, UpdateReport } from './release-updates.js';
 import type { DiscordStatus, DiscordTrack } from './discord-presence.js';
 import type { SharedPlaylist } from './playlist-share.js';
@@ -23,7 +24,7 @@ import type { OpenwhydDraft } from './openwhyd.js';
 import type { RadioBrowserQuery, RadioBrowserStation } from './radio-browser.js';
 
 import type { CatalogReply } from './catalog-reply.js';
-import type { VkBounds, VkCollection, VkSiteAction, VkSiteState } from './vk-site.js';
+import type { VkBounds, VkCollection, VkHistoryFeedback, VkHistoryFeedbackResult, VkSiteAction, VkSiteState } from './vk-site.js';
 import type { WebBounds, WebSiteAction, WebSiteId, WebSiteState } from './web-site.js';
 
 export const AUDIO_MIMES = {
@@ -126,8 +127,11 @@ export interface DesktopBridge {
     layout(id: number, bounds: VkBounds | null, foreground: boolean): Promise<void>;
     close(id: number): Promise<void>;
     command(id: number, action: VkSiteAction, fraction?: number): Promise<boolean>;
+    commandTracked(id: number, action: VkSiteAction, fraction: number | undefined, request: ProviderCommandRequest): Promise<ProviderCommandResult>;
+    cancelCommand(id: number, requestId: string): Promise<void>;
     collection(id: number, kind: VkCollection, name?: string): Promise<boolean>;
     playTrack(id: number, url: string): Promise<boolean>;
+    setHistoryFeedback(id: number, trackId: string, action: VkHistoryFeedback): Promise<VkHistoryFeedbackResult>;
     album(id: number): Promise<boolean>;
     /** The opaque cover key of a saved VK listen, read from its own track page. */
     cover(link: string): Promise<string | undefined>;
@@ -140,8 +144,11 @@ export interface DesktopBridge {
     layout(id: number, bounds: WebBounds | null, foreground: boolean): Promise<boolean>;
     close(id: number): Promise<boolean>;
     command(id: number, action: WebSiteAction, fraction?: number): Promise<boolean>;
+    commandTracked(id: number, action: WebSiteAction, fraction: number | undefined, request: ProviderCommandRequest): Promise<ProviderCommandResult>;
+    cancelCommand(id: number, requestId: string): Promise<void>;
     /** Silences every open web guest, used when Luma's own playback takes over. */
     pause(): Promise<boolean>;
+    shareLink(id: number): Promise<string | undefined>;
     reset(id: number): Promise<boolean>;
     onState(callback: (id: number, state: WebSiteState) => void): () => void;
   };

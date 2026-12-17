@@ -3,7 +3,10 @@ import type { EventBus } from './event-bus.js';
 import { toResult, MusicControlError } from './errors.js';
 import type { ProviderRegistry } from './provider-registry.js';
 import { musicFailure, musicOk, readMusicCommand } from './types.js';
-import type { MusicCommand, MusicProviderId, MusicResult } from './types.js';
+import type { MusicCommand, MusicProviderId, MusicResult, MusicSnapshot } from './types.js';
+
+const commandPrefix = Math.random().toString(36).slice(2);
+let commandSequence = 0;
 
 export interface MusicCommandEvent {
   readonly provider: MusicProviderId;
@@ -33,6 +36,19 @@ const validate = (command: MusicCommand): MusicResult | undefined => {
   if (command.kind === 'volume' && (!Number.isFinite(command.level) || command.level < 0 || command.level > 1)) return musicFailure('invalid', 'volume level');
   return undefined;
 };
+
+function observedSwitch(command: MusicCommand, snapshot: MusicSnapshot) {
+  switch (command.kind) {
+    case 'toggle': return snapshot.playing;
+    case 'mute': return snapshot.muted;
+    case 'toggleLike': return snapshot.liked;
+    case 'toggleDislike': return snapshot.disliked;
+    case 'toggleFavorite': return snapshot.favorite;
+    case 'toggleShuffle': return snapshot.shuffle;
+    case 'cycleRepeat': return snapshot.repeat;
+    default: return undefined;
+  }
+}
 
 /**
  * One gate for every service command. It owns the four things the callers must not each
@@ -76,14 +92,16 @@ export class CommandRouter {
 
     const perProvider = this.inFlight.get(provider) ?? new Map<string, Tracked>();
     this.inFlight.set(provider, perProvider);
-    const key = JSON.stringify(command);
+    // If the player has already reported the new switch position, a press now
+    // targets the opposite state. It is not a duplicate of the earlier gesture.
+    const key = JSON.stringify([command, observedSwitch(command, snapshot)]);
     const existing = perProvider.get(key);
-    // A double press is one command: the second caller receives the first answer.
+    // A double press on the same observed control shares the first answer.
     if (existing && started - existing.startedAt <= this.dedupeMs) return existing.promise;
     // A newer command of the same kind supersedes the older one; the older answers
     // `cancelled` instead of succeeding late and confusing the caller.
-    for (const [otherKey, other] of perProvider) {
-      if (other.kind === command.kind && otherKey !== key) other.controller.abort();
+    for (const other of perProvider.values()) {
+      if (other.kind === command.kind) other.controller.abort();
     }
 
     const controller = new AbortController();
@@ -101,24 +119,28 @@ export class CommandRouter {
   private async run(provider: MusicProviderId, command: MusicCommand, controller: AbortController, timeoutMs: number, started: number): Promise<MusicResult> {
     const adapter = this.registry.get(provider);
     if (!adapter) return this.report(provider, command, musicFailure('unavailable'), started);
+    const request = { id: `${commandPrefix}-${++commandSequence}`, expiresAt: started + timeoutMs };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<MusicResult>((resolve) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        resolve(musicFailure('timeout'));
-      }, timeoutMs);
+    let timedOut = false;
+    let onAbort: (() => void) | undefined;
+    const cancelled = new Promise<MusicResult>((resolve) => {
+      onAbort = () => resolve(musicFailure(timedOut ? 'timeout' : 'cancelled'));
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
     });
     try {
-      const work = adapter.execute(command, controller.signal).then(
-        (accepted) => (accepted ? musicOk() : musicFailure('failed')),
+      const work = adapter.execute(command, controller.signal, request).then(
+        (result) => result === true || result === 'applied' ? musicOk()
+          : musicFailure(result === 'unconfirmed' ? 'unconfirmed' : result === 'cancelled' ? 'cancelled' : 'failed'),
         (error: unknown) => toResult(error, controller.signal),
       );
-      const result = await Promise.race([work, deadline]);
+      const result = await Promise.race([work, cancelled]);
       return this.report(provider, command, result, started);
     } catch (error) {
       return this.report(provider, command, toResult(error, controller.signal), started);
     } finally {
       if (timer) clearTimeout(timer);
+      if (onAbort) controller.signal.removeEventListener('abort', onAbort);
     }
   }
 

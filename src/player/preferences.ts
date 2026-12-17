@@ -67,15 +67,20 @@ export interface ListeningStats {
   /** Tracks started in the Яндекс Музыка and Spotify guests. */
   yandexListens: number;
   spotifyListens: number;
-  /** Seconds the deck actually played, local and VK together. */
+  yandexSeconds: number;
+  spotifySeconds: number;
+  /** Recorded playback time across local and guest players. */
   seconds: number;
   /** ISO date of the first counted listen. */
   since: string;
 }
 
-export const emptyStats: ListeningStats = { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, seconds: 0, since: '' };
+export const emptyStats: ListeningStats = { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' };
 const readCount = (value: unknown, max: number) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), max) : 0;
+const readSeconds = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.round(Math.min(value, 10_000_000_000) * 1_000) / 1_000 : 0;
 export function readListeningStats(value: unknown): ListeningStats {
   if (!value || typeof value !== 'object') return { ...emptyStats };
   const data = value as Partial<ListeningStats>;
@@ -85,7 +90,9 @@ export function readListeningStats(value: unknown): ListeningStats {
     vkListens: readCount(data.vkListens, 10_000_000),
     yandexListens: readCount(data.yandexListens, 10_000_000),
     spotifyListens: readCount(data.spotifyListens, 10_000_000),
-    seconds: readCount(data.seconds, 10_000_000_000),
+    yandexSeconds: readSeconds(data.yandexSeconds),
+    spotifySeconds: readSeconds(data.spotifySeconds),
+    seconds: readSeconds(data.seconds),
     since,
   };
 }

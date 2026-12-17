@@ -1,5 +1,6 @@
+import type { ProviderCommandRequest, ProviderCommandResult } from '../shared/provider-command';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { VkBounds, VkCollection, VkSiteAction, VkSiteState } from '../shared/vk-site';
+import type { VkBounds, VkCollection, VkHistoryFeedback, VkHistoryFeedbackResult, VkSiteAction, VkSiteState } from '../shared/vk-site';
 
 const initial: VkSiteState = { phase: 'loading', host: '', back: false, signIn: false };
 let nextView = 0;
@@ -68,6 +69,20 @@ export function useVkSite(onClosed: () => void) {
     return api && session && !session.resetting ? api.command(session.id, action, ratio).catch(() => false) : Promise.resolve(false);
   }, [api]);
 
+  const trackedViews = useRef(new Map<string, number>());
+  const commandTracked = useCallback(async (action: VkSiteAction, ratio: number | undefined, request: ProviderCommandRequest): Promise<ProviderCommandResult> => {
+    const session = active.current;
+    if (!api || !session || session.resetting) return 'rejected';
+    trackedViews.current.set(request.id, session.id);
+    try { return await api.commandTracked(session.id, action, ratio, request); }
+    catch { return 'unconfirmed'; }
+    finally { trackedViews.current.delete(request.id); }
+  }, [api]);
+  const cancelCommand = useCallback((requestId: string) => {
+    const id = trackedViews.current.get(requestId);
+    if (id !== undefined) void api?.cancelCommand(id, requestId).catch(() => {});
+  }, [api]);
+
   /** Opens the album of the track the guest is showing. */
   const album = useCallback(() => {
     const session = active.current;
@@ -78,6 +93,12 @@ export function useVkSite(onClosed: () => void) {
   const playTrack = useCallback((url: string) => {
     const session = active.current;
     return api && session && !session.resetting ? api.playTrack(session.id, url).catch(() => false) : Promise.resolve(false);
+  }, [api]);
+
+  const setHistoryFeedback = useCallback((trackId: string, action: VkHistoryFeedback): Promise<VkHistoryFeedbackResult> => {
+    const session = active.current;
+    if (!api?.setHistoryFeedback || !session || session.resetting) return Promise.resolve('unavailable');
+    return api.setHistoryFeedback(session.id, trackId, action).catch(() => 'not-confirmed');
   }, [api]);
 
   /** Starts a VK catalogue entry in the guest; the page may be behind Luma at the time. */
@@ -110,7 +131,7 @@ export function useVkSite(onClosed: () => void) {
     }
   }, [api, retry, store]);
 
-  return { view, open, close, command, collection, playTrack, album, layout, hasSession, pause, retry, reset };
+  return { view, open, close, command, commandTracked, cancelCommand, collection, playTrack, setHistoryFeedback, album, layout, hasSession, pause, retry, reset };
 }
 
 export type VkSiteController = ReturnType<typeof useVkSite>;

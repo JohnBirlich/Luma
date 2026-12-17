@@ -423,7 +423,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
       catch {
         if (intent === playIntent.current) {
           endFade();
-          setSnapshot((previous) => ({ ...previous, loading: false, error: 'Не удалось отключить воспроизведение VK.' }));
+          setSnapshot((previous) => ({ ...previous, loading: false, error: 'Не удалось отключить воспроизведение сервиса.' }));
         }
         return;
       }

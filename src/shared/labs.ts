@@ -1,6 +1,6 @@
 /**
  * Settings the app reads in the main process before the window exists: the VK
- * domain, the VK proxy and whether credential files may stay unencrypted.
+ * domain and the VK proxy.
  * They live in their own small file (`labs.json` in the profile), because the
  * renderer's preferences are not readable at that point.
  */
@@ -9,14 +9,11 @@ export interface ProxySettings { enabled: boolean; host: string; port: string }
 export interface LabSettings {
   /** «Использовать домен vk.ru» — vk.com stays available for networks that block it. */
   vkDomain: VkDomainName;
-  /** Stored in plain text on disk; only for devices whose keystore keeps failing. */
-  unencryptedStorage: boolean;
   proxy: ProxySettings;
 }
 
 export const DEFAULT_LABS: LabSettings = {
   vkDomain: 'vk.ru',
-  unencryptedStorage: false,
   proxy: { enabled: false, host: '', port: '' },
 };
 
@@ -47,7 +44,6 @@ export function readLabSettings(value: unknown): LabSettings {
   const port = text(proxy.port, 5);
   return {
     vkDomain: row.vkDomain === 'vk.com' ? 'vk.com' : 'vk.ru',
-    unencryptedStorage: row.unencryptedStorage === true,
     proxy: {
       enabled: proxy.enabled === true,
       host: validProxyHost(host) ? host : '',
@@ -61,7 +57,6 @@ export function mergeLabSettings(current: LabSettings, patch: unknown): LabSetti
   const row = (patch ?? {}) as Partial<Record<keyof LabSettings, unknown>>;
   return readLabSettings({
     vkDomain: row.vkDomain ?? current.vkDomain,
-    unencryptedStorage: row.unencryptedStorage ?? current.unencryptedStorage,
     proxy: { ...current.proxy, ...(typeof row.proxy === 'object' && row.proxy ? row.proxy : {}) },
   });
 }

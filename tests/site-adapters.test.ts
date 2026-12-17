@@ -278,3 +278,34 @@ test('the adapter recovers after a reload, on the same page that was broken befo
   assert.equal(failed.title, '');
   assert.equal(failed.controls.toggle, undefined);
 });
+
+test('Yandex does not press a playlist-like or a dislike when the current player has no like button', () => {
+  const page = `<button data-testid="player-like" aria-pressed="false"></button>${yandexPlayer(
+    '<span class="PlayerBarTrack_title__x">Current track</span><button class="player-dislike" aria-pressed="false"></button>')}`;
+  const window = open(page, 'https://music.yandex.ru/home');
+  let clicks = 0;
+  for (const button of window.document.querySelectorAll('button')) button.addEventListener('click', () => clicks++);
+  assert.equal((window as unknown as { eval(code: string): unknown }).eval(webActionScript('yandex', 'like')), false);
+  assert.equal(clicks, 0);
+});
+
+test('Spotify shares the matching now-playing title link, never the open track or playlist', () => {
+  const unrelated = 'https://open.spotify.com/track/1cOdK2wGLETKBW3PvgPWqT';
+  const current = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=discard';
+  const base = '<!doctype html><html><body>' + spotifyBody;
+  const noAnchor = base + '<a data-testid="nowplaying-track-link" href="' + unrelated + '">Судно</a></body></html>';
+  assert.equal(probe('spotify', noAnchor, unrelated).result?.titleLink, undefined);
+  const withAnchor = noAnchor.replace('data-testid="context-item-link"', 'data-testid="context-item-link" href="' + current + '"');
+  assert.equal(probe('spotify', withAnchor, unrelated).result?.titleLink, current);
+});
+
+test('Yandex shares the current title anchor only when it agrees with Media Session', () => {
+  const titleAnchor = '<a class="Meta_title__q" href="/album/123/track/456">Судно</a>';
+  const html = '<!doctype html><html><body>' + yandexBody.replace('<span class="Meta_title__q">Судно</span>', titleAnchor) + '</body></html>';
+  const page = 'https://music.yandex.ru/album/4/track/5';
+  const { window, result } = probe('yandex', html, page);
+  assert.equal(result?.titleLink, 'https://music.yandex.ru/album/123/track/456');
+  Object.defineProperty(window.navigator, 'mediaSession', { value: { metadata: { title: 'The next track' } } });
+  const resultAfterSwitch = readWebProbe((window as unknown as { eval(code: string): unknown }).eval(webInspectScript('yandex')));
+  assert.equal(resultAfterSwitch?.titleLink, undefined);
+});

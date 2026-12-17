@@ -1,3 +1,4 @@
+import type { ProviderCommandRequest, ProviderCommandResult } from '../../shared/provider-command.js';
 import { featureSet } from '../adapter.js';
 import type { MusicAdapter } from '../adapter.js';
 import type { MusicCommand, MusicFeature, MusicSnapshot, MusicProviderId } from '../types.js';
@@ -7,7 +8,8 @@ export interface WebAdapterPort {
   readonly site: WebSiteId;
   /** The guest's published state, or `undefined` when another service (or nothing) is open. */
   state(): WebSiteState | undefined;
-  command(action: WebSiteAction, ratio?: number): Promise<boolean>;
+  command(action: WebSiteAction, ratio?: number, request?: ProviderCommandRequest): Promise<boolean | ProviderCommandResult>;
+  cancel?(requestId: string): void;
   controllable(): boolean;
 }
 
@@ -59,28 +61,36 @@ export function createWebAdapter(id: MusicProviderId, port: WebAdapterPort, decl
         capabilities,
       };
     },
-    async execute(command: MusicCommand) {
+    async execute(command: MusicCommand, signal: AbortSignal, request?: ProviderCommandRequest) {
+      if (signal.aborted) return 'cancelled';
+      const send = async (action: Parameters<typeof port.command>[0], ratio?: number) => {
+        if (signal.aborted) return 'cancelled';
+        const cancel = () => { if (request) port.cancel?.(request.id); };
+        signal.addEventListener('abort', cancel, { once: true });
+        try { return await port.command(action, ratio, request); }
+        finally { signal.removeEventListener('abort', cancel); }
+      };
       const now = track();
       switch (command.kind) {
-        case 'play': return now?.playing === true || port.command('toggle');
+        case 'play': return request ? send('play') : now?.playing === true || send('toggle');
         // The page has a single transport button: pausing a service that is already
         // silent would start it, so an idle service answers without a press.
-        case 'pause': return now?.playing === true ? port.command('toggle') : true;
-        case 'toggle': return port.command('toggle');
-        case 'next': return port.command('next');
-        case 'previous': return port.command('previous');
+        case 'pause': return request ? send('pause') : now?.playing === true ? send('toggle') : true;
+        case 'toggle': return send('toggle');
+        case 'next': return send('next');
+        case 'previous': return send('previous');
         case 'seek': {
           const duration = now?.duration ?? 0;
           if (!(duration > 0)) return false;
-          return port.command('seek', clamp01(command.position / duration));
+          return send('seek', clamp01(command.position / duration));
         }
-        case 'volume': return port.command('volume', clamp01(command.level));
-        case 'mute': return port.command('mute');
-        case 'toggleShuffle': return port.command('shuffle');
-        case 'cycleRepeat': return port.command('repeat');
-        case 'toggleLike': return port.command('like');
-        case 'toggleDislike': return port.command('dislike');
-        case 'toggleFavorite': return port.command('favorite');
+        case 'volume': return send('volume', clamp01(command.level));
+        case 'mute': return send('mute');
+        case 'toggleShuffle': return send('shuffle');
+        case 'cycleRepeat': return send('repeat');
+        case 'toggleLike': return send('like');
+        case 'toggleDislike': return send('dislike');
+        case 'toggleFavorite': return send('favorite');
         default: return false;
       }
     },

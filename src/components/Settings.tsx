@@ -467,9 +467,7 @@ export function SettingsPage(props: SettingsProps) {
             <SettingCard title={t("Ранний доступ")} detail={t("Эти настройки находятся в очень раннем доступе и могут негативно повлиять на работу приложения. Их могут позже или убрать из этой секции, или совсем убрать из приложения.")}>
               <ToggleRow title={t("Использовать домен vk.ru")} detail={t("Может помочь если в белых списках нет vk.com")} disabled={!labs}
                 enabled={labs?.vkDomain !== 'vk.com'} change={() => updateLabs({ vkDomain: labs?.vkDomain === 'vk.com' ? 'vk.ru' : 'vk.com' })} />
-              <ToggleRow title={t("Отключить шифрование данных")} disabled={!labs} enabled={labs?.unencryptedStorage === true}
-                detail={t("Ваши данные входа будут сохранены без шифрования. Уменьшает безопасность, но исправляет выходы из аккаунта на устройствах с проблемным хранилищем.")}
-                change={() => updateLabs({ unencryptedStorage: labs?.unencryptedStorage !== true })} />
+              <p className="settings-labs-note">{t("Данные входа сохраняются только в защищённом хранилище системы. Если оно недоступно, новый вход действует до закрытия Luma.")}</p>
               <p className="settings-labs-note">{t("Для применения изменений полностью перезапустите приложение.")}</p>
             </SettingCard>
             <SettingCard title={t("Аудиореактивные фоны")} detail={t("Экспериментальный спектр и подсветка для файлов в Luma.")}>
@@ -587,7 +585,7 @@ function LastFmSettings({ connected }: { connected: boolean }) {
       <ToggleRow title={t('Отправлять прослушивания в Last.fm')} detail={t('Не менее половины трека или 4 минут. Перемотка не считается.')} enabled={status.enabled} disabled={busy} change={() => bridge && run(() => bridge.enable(!status.enabled))} />
     </>}
     {bridge && status?.configured && !editing && <div className="settings-actions">
-      {status.user ? <button className="button outline-button" type="button" disabled={busy} onClick={() => run(bridge.disconnect)}>{t('Отключить Last.fm')}</button> : <>
+      {status.user || status.revocationUnconfirmed ? <button className="button outline-button" type="button" disabled={busy} onClick={() => run(bridge.disconnect)}>{t('Отключить Last.fm')}</button> : <>
         <button className="button outline-button" type="button" disabled={busy || !connected} onClick={() => run(bridge.begin)}>
           {t(status.waiting ? 'Открыть вход заново' : 'Подключить Last.fm')}
         </button>
@@ -598,6 +596,7 @@ function LastFmSettings({ connected }: { connected: boolean }) {
     </div>}
     {!connected && bridge && <p>{t('Для подключения и отправки прослушиваний нужна сеть.')}</p>}
     {status?.waiting && !status.issue && <p role="status">{t('Разрешите Luma доступ на сайте Last.fm и вернитесь сюда.')}</p>}
+    {status?.revocationUnconfirmed && <p className="lastfm-issue" role="alert">{t('Отправка в Last.fm сейчас отключена, но отключение не сохранено. Повторите попытку или отзовите доступ Luma в Last.fm перед перезапуском.')}</p>}
     {status?.issue && <p className="lastfm-issue" role="status">{t(LASTFM_ISSUES[status.issue])}{status.apiCode && <> <b>{t('Код Last.fm: {0}', status.apiCode)}</b></>}</p>}
   </Service>;
 }

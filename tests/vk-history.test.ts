@@ -46,9 +46,11 @@ test('VK history upgrades a search to an exact track URL, deduplicates replays a
   assert.equal(same, plays);
   const upgraded = rememberVkListen(plays, direct);
   assert.deepEqual(upgraded, [{ ...sample, link: canonical }]);
-  assert.equal(rememberVkListen(upgraded, sample), upgraded);
+  assert.deepEqual(rememberVkListen(upgraded, sample), [sample, ...upgraded]);
   const older = rememberVkListen(upgraded, { title: 'Другая запись', artist: 'Артист' });
-  assert.deepEqual(rememberVkListen(older, sample).map(({ title }) => title), ['Запись', 'Другая запись']);
+  const unverified = rememberVkListen(older, sample);
+  assert.deepEqual(unverified.map(({ title }) => title), ['Запись', 'Другая запись', 'Запись']);
+  assert.equal(unverified[0].link, undefined);
   const many = Array.from({ length: VK_HISTORY_LIMIT + 5 }, (_, i) => ({ title: String(i), artist: 'Автор' }));
   assert.equal(readVkHistory(many).length, VK_HISTORY_LIMIT);
   assert.equal(many.reduce(rememberVkListen, [] as ReturnType<typeof readVkHistory>).length, VK_HISTORY_LIMIT);

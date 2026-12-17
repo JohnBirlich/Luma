@@ -34,6 +34,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
 const nextVersion = `${Number(version.split('.')[0]) + 1}.0.0`;
 const profile = await mkdtemp(join(tmpdir(), 'luma-desktop-smoke-'));
+const devProfile = join(profile, `${APP_PROFILE_DIR} Dev`);
 app.setAppPath(root);
 app.setPath('appData', profile);
 app.disableHardwareAcceleration();
@@ -75,20 +76,20 @@ await writeFile(broken, taggedMp3(sample, {
   title: "Ty Zdes'", picture: { mime: 'image/png', data: Buffer.from('89504e470d0a1a0a', 'hex') },
 }));
 try {
-  const library = await DesktopLibrary.open(join(profile, APP_PROFILE_DIR));
+  const library = await DesktopLibrary.open(devProfile);
   const { added } = await library.importPaths([tagged, broken]);
   assert.equal(added.length, 2);
   const localTagged = library.list().find(({ id }) => id === added[0]);
   assert.equal(localTagged.isrc, 'USABC1200001');
   // An upgraded library has no format fields. Find the fixture by ID: realpath can expand Windows short names.
-  const libraryFile = join(profile, APP_PROFILE_DIR, 'library.json');
+  const libraryFile = join(devProfile, 'library.json');
   const index = JSON.parse(await readFile(libraryFile, 'utf8'));
   const legacyEntry = index.find((entry) => entry.id === added[1]);
   assert.ok(legacyEntry?.format);
   delete legacyEntry.format;
   await writeFile(libraryFile, JSON.stringify(index));
 } catch (error) { fail(error); }
-const indexedLocal = (await DesktopLibrary.open(join(profile, APP_PROFILE_DIR))).list().find(({ fileName }) => fileName === 'Ты здесь.mp3');
+const indexedLocal = (await DesktopLibrary.open(devProfile)).list().find(({ fileName }) => fileName === 'Ты здесь.mp3');
 const groupedJamendo = { ...jamendoRecording, id: 'f1a70211-e1f3-48a9-834b-b196122c5bc1', title: indexedLocal.title,
   creator: indexedLocal.artist, duration: Math.round(indexedLocal.duration * 1000), audio_set: { title: indexedLocal.album }, isrc: indexedLocal.isrc,
   foreign_landing_url: 'https://www.jamendo.com/track/3111002', url: 'https://prod-1.storage.jamendo.com/?trackid=3111002&format=mp32' };
@@ -103,6 +104,7 @@ await import('../dist-electron/electron/main.js');
 
 async function smoke() {
   await app.whenReady();
+  assert.equal(app.getPath('userData'), devProfile, 'source smoke uses a separate development profile');
   const window = await waitFor('application window', () => BrowserWindow.getAllWindows()[0]);
   window.webContents.setAudioMuted(true);
   const run = (script) => window.webContents.executeJavaScript(script, true);
@@ -1134,8 +1136,7 @@ async function smoke() {
       await isolatedVk.cookies.remove(authCookie.url, authCookie.name);
       await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
       await waitFor('explicit close destroys the website', () => !vkView());
-      await click('.player-bar .play-button');
-      await waitFor('Luma can resume its own stream', () => run(`!document.querySelector('${onlineAudio}').paused`));
+      await waitFor('Opening and closing an idle VK search leaves Luma playback running', () => run(`!document.querySelector('${onlineAudio}').paused`));
       await click('[data-home-tab="home"]');
       await waitFor('genres, moods and former Browse collections are together, in order', () => run(`(() => {
         const headings = [...document.querySelectorAll('.home-page .hub-shelf-head h2')].map(h => h.textContent);
@@ -1214,7 +1215,7 @@ async function smoke() {
       assert.deepEqual(vkRequests.slice(startRequest), [VK_MUSIC_URL, vkSignInUrl(VK_MUSIC_URL), fakeQr(VK_MUSIC_URL)]);
       assert.equal(await run(`!!document.querySelector('.vk-site-intro, .vk-site a[target="_blank"], [data-vk-open], iframe')`), false);
       assert.equal(await run(`!!document.querySelector('.vk-site-bar [data-vk-reset]:enabled')`), true);
-      assert.equal(await run(`document.querySelector('${onlineAudio}').paused`), true);
+      assert.equal(await run(`document.querySelector('${onlineAudio}').paused`), false, 'opening VK sign-in never pauses the local deck');
       assert.equal(await firstView.webContents.executeJavaScript('typeof window.__lumaVkPlayback'), 'undefined');
 
       app.emit('second-instance', {}, [process.execPath, '--', musicLaunchUrl(vkLink)]);
@@ -1484,10 +1485,13 @@ async function smoke() {
       await waitFor('VK sleep timer is available', () => run(`!!document.querySelector('.sleep-timer button')`));
       await click('.sleep-timer button:first-child');
       await waitFor('VK timer has a deadline', () => run(`document.querySelector('.sleep-timer button')?.textContent === 'Отменить таймер'`));
+      assert.equal(await guestRun('fixtureAudio.paused'), true);
+      await guestRun('window.fixtureAction = "already-paused-before-sleep"');
       await run(`void (window.originalClock = Date.now, Date.now = () => window.originalClock() + 6 * 60_000)`);
       try {
         powerMonitor.emit('resume');
-        await waitFor('sleep timer cannot resume a paused VK track', async () => await guestRun('fixtureAudio.paused && fixtureAction === "pause"')
+        await waitFor('sleep timer cannot resume or toggle a paused VK track', async () =>
+          await guestRun('fixtureAudio.paused && fixtureAction === "already-paused-before-sleep"')
           && await run(`document.querySelector('.sleep-timer button')?.textContent === '5 мин'`));
       } finally { await run(`void (Date.now = window.originalClock, delete window.originalClock)`); }
       await closeSettings();
@@ -1623,9 +1627,14 @@ async function smoke() {
       assert.deepEqual((await preferences()).favorites, beforeFavorite);
       if (!await run(`!!document.querySelector('#play-queue')`)) await click('.player-bar .queue-toggle');
       await click('#play-queue .queue-current .queue-song');
-      await waitFor('the Luma queue can take over from a playing VK guest', () => !vkView());
-      await waitFor('return to Luma audio', () => run(`!document.querySelector('${onlineAudio}').paused`));
+      await waitFor('the Luma queue takes over after confirming VK paused without closing the guest', async () =>
+        !historyGuest.isDestroyed() && await historyGuest.executeJavaScript('document.querySelector("audio").paused')
+        && await run(`!document.querySelector('${onlineAudio}').paused`));
       assert.deepEqual((await preferences()).queue, vkQueue);
+      await click('[data-home-tab="vk"]');
+      await waitFor('reopening VK reveals the original paused guest', () => vkView() === lastView && lastView.getVisible());
+      await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
+      await waitFor('explicit close still destroys the paused guest', () => historyGuest.isDestroyed());
       await click('[data-home-tab="vk"]');
       const resettingView = await waitVk(VK_MUSIC_URL);
       await waitFor('VK ready for toolbar reset', readyView);
@@ -1662,6 +1671,10 @@ async function smoke() {
       assert.equal((await session.defaultSession.cookies.get({ name: 'lumaFixture' })).length, 1);
       assert.deepEqual(await oldVkData(), { bookmarks: legacyBookmarks, tracks: legacyTracks });
       fixtureNotice('VK website', 'Official-host fixture: sign-in, chrome, MP3, fullscreen and widget mirroring, supported controls, retained session, stop, source handoff and reset. No real account used.');
+      // The confirmed reset has already been asserted; close its QR pane before
+      // seeding the later, explicitly authenticated radio handoff fixture.
+      await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
+      await waitFor('the reset QR guest has been closed', () => !vkView());
       await click('[data-home-tab="home"]');
       await run(`document.querySelector('${homeImport}').focus()`);
       await click(homeImport);
@@ -1903,9 +1916,18 @@ async function smoke() {
       await waitFor('Home omits lyrics and disables karaoke for a station', () => run(`document.querySelector('.hero h2')?.textContent === ${JSON.stringify(recordStation.name)}
         && document.querySelector('.hero-karaoke')?.disabled && !document.querySelector('.home-page .lyrics-card')`));
       await isolatedVk.cookies.set(authCookie);
-      await click('[data-home-tab="vk"]');
-      const guestBeforeRadio = await waitVk(VK_MUSIC_URL);
-      await waitFor('guest ready for radio handoff', () => guestBeforeRadio.getVisible());
+      app.emit('second-instance', {}, [process.execPath, '--', musicLaunchUrl(vkLink)]);
+      await waitFor('radio handoff setup offers the explicit VK playlist', () =>
+        run(`!!document.querySelector('.music-link-dialog[open] [data-provider="vk"] .primary-button')`));
+      await click('.music-link-dialog .music-link-target .primary-button');
+      const guestBeforeRadio = await waitFor('authenticated fixture speaker is available for radio handoff', async () => {
+        const view = vkView();
+        return view?.getVisible() && view.webContents.getURL() === vkLink.url
+          && await view.webContents.executeJavaScript(`!!document.querySelector('#fixture-toggle')`) && view;
+      }).catch((error) => {
+        console.log('Radio handoff fixture paths:', vkRequests.slice(-8).map((value) => new URL(value).pathname));
+        throw error;
+      });
       await guestBeforeRadio.webContents.executeJavaScript(`document.querySelector('#fixture-toggle').click()`);
       await waitFor('VK plays before switching to radio', () => run(`document.querySelector('.player-bar[data-playback-source="vk"] .play-button')?.getAttribute('aria-label') === 'Пауза'`));
       // Luma's own Radio entry stays put in every section; only the guest site hides
@@ -1934,7 +1956,9 @@ async function smoke() {
       assert.equal(guestBeforeRadio.getVisible(), false);
       await click(`${russkoeTile} .station-play`);
       await waitForStation(russkoeStation);
-      assert.equal(vkView(), undefined, 'choosing a station hands off from VK before radio plays');
+      assert.equal(guestBeforeRadio.webContents.isDestroyed(), false, 'radio handoff preserves the VK session');
+      assert.equal(await guestBeforeRadio.webContents.executeJavaScript('document.querySelector("audio").paused'), true,
+        'choosing a station confirms VK paused before radio plays');
       await isolatedVk.cookies.remove(authCookie.url, authCookie.name);
       await click('.player-bar .playing-mini');
       await waitFor('Russian Radio cover shows in Now Playing over the active visual scene', async () => await hasRusskoeCover('.home-now .hero-featured-cover img')
@@ -2238,7 +2262,7 @@ async function smoke() {
     }
 
   }
-  const journalFile = join(profile, APP_PROFILE_DIR, 'logs', 'diagnostics.json');
+  const journalFile = join(devProfile, 'logs', 'diagnostics.json');
   const snapshot = await waitFor('desktop and renderer startup events', async () => {
     const data = await run('window.luma.diagnostics.snapshot()');
     const names = data.entries.map(({ event }) => event);

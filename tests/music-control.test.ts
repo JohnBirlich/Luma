@@ -266,6 +266,27 @@ test('a double press is one command, and its second caller gets the same answer'
   assert.equal(vk.calls.length, 1);
 });
 
+test('a second mute is not deduplicated after the player reports that it muted', async () => {
+  let muted = false, calls = 0;
+  const adapter: MusicAdapter = {
+    id: 'vk',
+    declared: featureSet(ALL),
+    snapshot: () => ({ playing: true, muted, volume: muted ? 0 : .42, capabilities: ['mute'] }),
+    execute: async (_command, signal) => {
+      if (++calls > 1) return 'applied';
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    },
+    dispose() { },
+  };
+  const { router } = routerWith([adapter], { dedupeMs: 2000 });
+  const first = router.execute('vk', { kind: 'mute' });
+  muted = true;
+  const second = router.execute('vk', { kind: 'mute' });
+  assert.deepEqual(await first, { ok: false, error: 'cancelled' });
+  assert.deepEqual(await second, { ok: true });
+  assert.equal(calls, 2);
+});
+
 test('a newer seek cancels the older one instead of letting it land late', async () => {
   const calls: MusicCommand[] = [];
   let release: (() => void) | undefined;
@@ -336,43 +357,60 @@ test('every command is reported on the bus exactly once, with its duration', asy
 
 // ---------------------------------------------------------------- coordinator
 
-test('a service that starts playing pauses the other one through the router', async () => {
-  const vk = fakeAdapter('vk');
-  const spotify = fakeAdapter('spotify');
-  const { router, registry, capabilities } = routerWith([vk, spotify]);
-  const coordinator = new PlaybackCoordinator(router);
-  const vkState = { provider: 'vk' as const, playing: true, revision: 1, at: 1 };
-  const spotifyState = { provider: 'spotify' as const, playing: true, revision: 1, at: 1 };
-  await coordinator.observe(vkState, [vkState, spotifyState]);
-  assert.deepEqual(spotify.calls, [{ kind: 'pause' }]);
-  assert.deepEqual(vk.calls, []);
-  assert.ok(registry.has('vk') && capabilities);
+test('a service starting on its own pauses the local deck and keeps focus when paused', async () => {
+  const calls: string[] = [];
+  const coordinator = new PlaybackCoordinator(async (source) => { calls.push(source); return true; });
+  const local = { provider: 'local' as const, playing: true };
+  const vk = { provider: 'vk' as const, playing: true };
+  assert.equal(coordinator.update([local], 100), 'local');
+  assert.equal(coordinator.update([local, vk], 200), 'vk');
+  assert.deepEqual(calls, ['local']);
+  assert.equal(coordinator.update([{ ...local, playing: false }, { ...vk, playing: false }], 300), 'vk');
+  assert.equal(coordinator.update([{ ...local, playing: false }], 400), 'local');
 });
 
-test('the coordinator does not pause a service that is already silent, and runs once per start', async () => {
-  const vk = fakeAdapter('vk');
-  const spotify = fakeAdapter('spotify');
-  const { router } = routerWith([vk, spotify]);
-  const coordinator = new PlaybackCoordinator(router);
-  const vkState = { provider: 'vk' as const, playing: true, revision: 1, at: 1 };
-  const silent = { provider: 'spotify' as const, playing: false, revision: 1, at: 1 };
-  await coordinator.observe(vkState, [vkState, silent]);
-  await coordinator.observe(vkState, [vkState, silent]);
-  assert.deepEqual(spotify.calls, []);
-  await coordinator.observe({ ...vkState, revision: 2 }, [vkState, silent]);
-  assert.deepEqual(spotify.calls, []);
+test('same-tick polls cannot reorder a winner based on title, time, or registry order', () => {
+  const calls: string[] = [];
+  const coordinator = new PlaybackCoordinator(async (source) => { calls.push(source); return false; });
+  const yandex = { provider: 'yandex' as const, playing: true };
+  const spotify = { provider: 'spotify' as const, playing: true };
+  assert.equal(coordinator.update([spotify], 100), 'spotify');
+  assert.equal(coordinator.update([yandex, spotify], 200), 'yandex');
+  assert.equal(coordinator.update([spotify, yandex], 400), 'yandex');
+  assert.deepEqual(calls, ['spotify']);
 });
 
-test('a pause that a service refuses does not break the one that started', async () => {
-  const vk = fakeAdapter('vk');
-  const spotify = fakeAdapter('spotify', { answer: () => false });
-  const { router } = routerWith([vk, spotify]);
-  const coordinator = new PlaybackCoordinator(router);
-  const vkState = { provider: 'vk' as const, playing: true, revision: 1, at: 1 };
-  const spotifyState = { provider: 'spotify' as const, playing: true, revision: 1, at: 1 };
-  await coordinator.observe(vkState, [vkState, spotifyState]);
-  assert.deepEqual(vk.calls, []);
-  assert.equal(coordinator.audible.includes('vk'), true);
+test('local handoff pauses every sounding guest and does not claim playback on failure', async () => {
+  const calls: string[] = [];
+  const coordinator = new PlaybackCoordinator(async (source) => { calls.push(source); return source !== 'vk'; });
+  const readings = [
+    { provider: 'vk' as const, playing: true },
+    { provider: 'spotify' as const, playing: true },
+    { provider: 'yandex' as const, playing: false },
+  ];
+  coordinator.update(readings, 1, false);
+  assert.equal(await coordinator.prepare('local'), false);
+  assert.deepEqual(calls, ['vk', 'spotify']);
+  assert.equal(coordinator.owner, 'spotify');
+});
+
+test('automatic arbitration and a pending handoff coalesce a pause request', async () => {
+  let release!: () => void;
+  let presses = 0;
+  const coordinator = new PlaybackCoordinator(() => new Promise((resolve) => {
+    presses++;
+    release = () => resolve(true);
+  }));
+  const vk = { provider: 'vk' as const, playing: true };
+  const spotify = { provider: 'spotify' as const, playing: true };
+  coordinator.update([vk], 1);
+  coordinator.update([vk, spotify], 5);
+  const local = { provider: 'local' as const, playing: false };
+  coordinator.update([vk, local], 1_500, false);
+  const handoff = coordinator.prepare('local');
+  assert.equal(presses, 1);
+  release();
+  assert.equal(await handoff, true);
 });
 
 // ---------------------------------------------------------------- adapters: VK
@@ -533,18 +571,31 @@ test('the core publishes what the pages report and answers who is audible', () =
   control.dispose();
 });
 
-test('attaching a different web service replaces the adapter and forgets the old state', () => {
-  const control = new MusicControl();
-  const port = { state: () => webState(), command: async () => true, controllable: () => true };
-  control.attach({ web: { site: 'spotify', port: { ...port, site: 'spotify' } } });
+test('both web sites retain independently addressable ports while navigating', async () => {
+  const pressed: string[] = [];
+  let yandexPlaying = true;
+  const spotify = { site: 'spotify' as const, state: () => webState({ playing: false }),
+    command: async (action: string) => { pressed.push('spotify:' + action); return true; }, controllable: () => true };
+  const yandex = { site: 'yandex' as const, state: () => webState({ playing: yandexPlaying }),
+    command: async (action: string) => { pressed.push('yandex:' + action); return true; }, controllable: () => true };
+  const control = new MusicControl({ web: { yandex, spotify } });
   control.sync(1_000);
+  assert.equal(control.playbackOwner(), 'yandex');
   assert.ok(control.stateOf('spotify'));
-  control.attach({ web: { site: 'yandex', port: { ...port, site: 'yandex' } } });
-  assert.equal(control.stateOf('spotify'), undefined);
-  control.sync(2_000);
   assert.ok(control.stateOf('yandex'));
-  control.attach({});
+  control.attach({ web: { spotify, yandex } });
+  assert.equal(control.playbackOwner(), 'yandex');
+  assert.deepEqual(pressed, []);
+  assert.equal((await control.execute('spotify', { kind: 'next' })).ok, true);
+  assert.deepEqual(pressed, ['spotify:next']);
+  yandexPlaying = false;
+  control.sync(2_000);
+  assert.equal(control.playbackOwner(), 'yandex');
+  control.attach({ web: { spotify } });
+  control.sync(3_000);
+  assert.equal(control.playbackOwner(), 'local');
   assert.equal(control.stateOf('yandex'), undefined);
+  assert.ok(control.stateOf('spotify'));
   control.dispose();
 });
 

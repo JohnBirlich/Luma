@@ -1,6 +1,6 @@
 {
   "name": "luma-player",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "private": true,
   "type": "module",
   "description": "A Windows music player for local files, native mixes, karaoke and open audio catalogs",
@@ -26,6 +26,7 @@
     "test:desktop": "electron tests/desktop-smoke.mjs",
     "report:size": "node scripts/report-size.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs .",
+    "audit:electron": "node scripts/check-electron-runtime.mjs",
     "test:runtime": "electron tests/electron-runtime.mjs"
   },
   "dependencies": {
@@ -43,7 +44,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "45.3.4",
+    "electron": "45.8.1",
     "electron-builder": "^26.18.0",
     "jsdom": "^31.0.1",
     "rusty-chromaprint-wasm": "0.1.5",

@@ -56,7 +56,7 @@ test('the app window keeps the hardening switches', () => {
     assert.match(guest, /nodeIntegration:\s*false/u);
     assert.match(guest, /sandbox:\s*true/u);
     assert.doesNotMatch(guest, /nodeIntegration:\s*true|contextIsolation:\s*false|sandbox:\s*false/u);
-    assert.match(guest, /partition:|session:\s*this\.partition\(\)/u, 'each service keeps its own session');
+    assert.match(guest, /partition:|session:\s*this\.partition\((?:site)?\)/u, 'each service keeps its own session');
     // Third-party panes never get capture: no microphone, no camera, no screen.
     assert.doesNotMatch(guest, /permission === 'media'/u, 'a service page must not be granted capture');
   }

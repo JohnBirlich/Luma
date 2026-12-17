@@ -1,3 +1,4 @@
+import type { ProviderCommandRequest, ProviderCommandResult } from '../shared/provider-command.js';
 import type { MusicCommand, MusicFeature, MusicProviderId, MusicSnapshot } from './types.js';
 
 /**
@@ -15,7 +16,7 @@ export interface MusicAdapter {
    * Runs one command. Resolves `true` only when the service accepted it; the router
    * adds timeouts, cancellation and error codes around it.
    */
-  execute(command: MusicCommand, signal: AbortSignal): Promise<boolean>;
+  execute(command: MusicCommand, signal: AbortSignal, request?: ProviderCommandRequest): Promise<boolean | ProviderCommandResult>;
   dispose(): void;
 }
 
