@@ -266,6 +266,27 @@ test('a double press is one command, and its second caller gets the same answer'
   assert.equal(vk.calls.length, 1);
 });
 
+test('a second mute is not deduplicated after the player reports that it muted', async () => {
+  let muted = false, calls = 0;
+  const adapter: MusicAdapter = {
+    id: 'vk',
+    declared: featureSet(ALL),
+    snapshot: () => ({ playing: true, muted, volume: muted ? 0 : .42, capabilities: ['mute'] }),
+    execute: async (_command, signal) => {
+      if (++calls > 1) return 'applied';
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    },
+    dispose() { },
+  };
+  const { router } = routerWith([adapter], { dedupeMs: 2000 });
+  const first = router.execute('vk', { kind: 'mute' });
+  muted = true;
+  const second = router.execute('vk', { kind: 'mute' });
+  assert.deepEqual(await first, { ok: false, error: 'cancelled' });
+  assert.deepEqual(await second, { ok: true });
+  assert.equal(calls, 2);
+});
+
 test('a newer seek cancels the older one instead of letting it land late', async () => {
   const calls: MusicCommand[] = [];
   let release: (() => void) | undefined;

@@ -3,7 +3,7 @@ import type { EventBus } from './event-bus.js';
 import { toResult, MusicControlError } from './errors.js';
 import type { ProviderRegistry } from './provider-registry.js';
 import { musicFailure, musicOk, readMusicCommand } from './types.js';
-import type { MusicCommand, MusicProviderId, MusicResult } from './types.js';
+import type { MusicCommand, MusicProviderId, MusicResult, MusicSnapshot } from './types.js';
 
 const commandPrefix = Math.random().toString(36).slice(2);
 let commandSequence = 0;
@@ -36,6 +36,19 @@ const validate = (command: MusicCommand): MusicResult | undefined => {
   if (command.kind === 'volume' && (!Number.isFinite(command.level) || command.level < 0 || command.level > 1)) return musicFailure('invalid', 'volume level');
   return undefined;
 };
+
+function observedSwitch(command: MusicCommand, snapshot: MusicSnapshot) {
+  switch (command.kind) {
+    case 'toggle': return snapshot.playing;
+    case 'mute': return snapshot.muted;
+    case 'toggleLike': return snapshot.liked;
+    case 'toggleDislike': return snapshot.disliked;
+    case 'toggleFavorite': return snapshot.favorite;
+    case 'toggleShuffle': return snapshot.shuffle;
+    case 'cycleRepeat': return snapshot.repeat;
+    default: return undefined;
+  }
+}
 
 /**
  * One gate for every service command. It owns the four things the callers must not each
@@ -79,9 +92,11 @@ export class CommandRouter {
 
     const perProvider = this.inFlight.get(provider) ?? new Map<string, Tracked>();
     this.inFlight.set(provider, perProvider);
-    const key = JSON.stringify(command);
+    // If the player has already reported the new switch position, a press now
+    // targets the opposite state. It is not a duplicate of the earlier gesture.
+    const key = JSON.stringify([command, observedSwitch(command, snapshot)]);
     const existing = perProvider.get(key);
-    // A double press is one command: the second caller receives the first answer.
+    // A double press on the same observed control shares the first answer.
     if (existing && started - existing.startedAt <= this.dedupeMs) return existing.promise;
     // A newer command of the same kind supersedes the older one; the older answers
     // `cancelled` instead of succeeding late and confusing the caller.
