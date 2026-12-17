@@ -1916,9 +1916,18 @@ async function smoke() {
       await waitFor('Home omits lyrics and disables karaoke for a station', () => run(`document.querySelector('.hero h2')?.textContent === ${JSON.stringify(recordStation.name)}
         && document.querySelector('.hero-karaoke')?.disabled && !document.querySelector('.home-page .lyrics-card')`));
       await isolatedVk.cookies.set(authCookie);
-      await click('[data-home-tab="vk"]');
-      const guestBeforeRadio = await waitVk(VK_MUSIC_URL);
-      await waitFor('guest ready for radio handoff', () => guestBeforeRadio.getVisible());
+      app.emit('second-instance', {}, [process.execPath, '--', musicLaunchUrl(vkLink)]);
+      await waitFor('radio handoff setup offers the explicit VK playlist', () =>
+        run(`!!document.querySelector('.music-link-dialog[open] [data-provider="vk"] .primary-button')`));
+      await click('.music-link-dialog .music-link-target .primary-button');
+      const guestBeforeRadio = await waitFor('authenticated fixture speaker is available for radio handoff', async () => {
+        const view = vkView();
+        return view?.getVisible() && view.webContents.getURL() === vkLink.url
+          && await view.webContents.executeJavaScript(`!!document.querySelector('#fixture-toggle')`) && view;
+      }).catch((error) => {
+        console.log('Radio handoff fixture paths:', vkRequests.slice(-8).map((value) => new URL(value).pathname));
+        throw error;
+      });
       await guestBeforeRadio.webContents.executeJavaScript(`document.querySelector('#fixture-toggle').click()`);
       await waitFor('VK plays before switching to radio', () => run(`document.querySelector('.player-bar[data-playback-source="vk"] .play-button')?.getAttribute('aria-label') === 'Пауза'`));
       // Luma's own Radio entry stays put in every section; only the guest site hides
