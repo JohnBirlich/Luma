@@ -1627,9 +1627,14 @@ async function smoke() {
       assert.deepEqual((await preferences()).favorites, beforeFavorite);
       if (!await run(`!!document.querySelector('#play-queue')`)) await click('.player-bar .queue-toggle');
       await click('#play-queue .queue-current .queue-song');
-      await waitFor('the Luma queue can take over from a playing VK guest', () => !vkView());
-      await waitFor('return to Luma audio', () => run(`!document.querySelector('${onlineAudio}').paused`));
+      await waitFor('the Luma queue takes over after confirming VK paused without closing the guest', async () =>
+        !historyGuest.isDestroyed() && await historyGuest.executeJavaScript('document.querySelector("audio").paused')
+        && await run(`!document.querySelector('${onlineAudio}').paused`));
       assert.deepEqual((await preferences()).queue, vkQueue);
+      await click('[data-home-tab="vk"]');
+      await waitFor('reopening VK reveals the original paused guest', () => vkView() === lastView && lastView.getVisible());
+      await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
+      await waitFor('explicit close still destroys the paused guest', () => historyGuest.isDestroyed());
       await click('[data-home-tab="vk"]');
       const resettingView = await waitVk(VK_MUSIC_URL);
       await waitFor('VK ready for toolbar reset', readyView);
