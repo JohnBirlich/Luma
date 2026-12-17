@@ -32,11 +32,12 @@ import { demoTracks } from './data/demos';
 import { connectionState, recordDiagnostic, subscribeConnection } from './data/diagnostics';
 import { saveSharedPlaylist } from './data/playlist-share';
 import { musicLaunchUrl, readMusicLink } from './shared/music-links';
-import { vkMusicSearchUrl, vkSiteEntry } from './shared/vk-site';
+import { vkHistoryLink, vkMusicSearchUrl, vkSiteEntry } from './shared/vk-site';
 import { rememberVkListen, vkHistoryDestination, vkHistoryKey } from './shared/vk-history';
 import type { VkHistoryActions } from './components/VkHistory';
 import type { VkHistoryEntry } from './shared/vk-history';
-import type { VkCollection, VkSiteAction } from './shared/vk-site';
+import { vkHistoryTrackId } from './shared/vk-site';
+import type { VkCollection, VkHistoryFeedback, VkSiteAction } from './shared/vk-site';
 import type { WebSiteAction } from './shared/web-site';
 import { VK_MUSIC_URL } from './shared/vk';
 import { localLibrary } from './data/library';
@@ -52,8 +53,13 @@ import { usePresentation } from './player/usePresentation';
 import { useVkSite } from './player/useVkSite';
 import { useWebSite } from './player/useWebSite';
 import { useMusicControl } from './player/useMusicControl';
+import { musicErrorText } from './music-control/types';
+import type { ProviderCommandRequest } from './shared/provider-command';
 import { musicCommandFor, servicePlaybackProps } from './player/musicControls';
-import { rememberWebListen, WEB_SITE_CONFIG } from './shared/web-site';
+import { rememberWebListen, WEB_SITE_CONFIG, webTrackLink } from './shared/web-site';
+import type { WebSiteId } from './shared/web-site';
+import { initialWebPlaybackClock, observeWebPlayback } from './shared/web-playback-stats';
+import type { WebPlaybackClock } from './shared/web-playback-stats';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
@@ -79,6 +85,14 @@ import type { QueueState } from './shared/queue';
 type NoticeText = string | ((t: Text) => string);
 interface Notice { message: NoticeText; detail?: NoticeText; error?: boolean }
 const noticeText = (t: Text, message: NoticeText) => typeof message === 'function' ? message(t) : t(message);
+const freshPlayerState = <T extends { phase: string; playbackReadAt?: number; track?: { playing: boolean } }>(
+  view?: { resetting: boolean; state: T },
+): T | undefined => {
+  const state = view?.state;
+  if (!state?.track || state.phase !== 'ready' || view?.resetting) return;
+  if (state.track.playing && (!state.playbackReadAt || Date.now() - state.playbackReadAt > 8_000)) return;
+  return state;
+};
 const demoIds = demoTracks.map((track) => track.id);
 const noop = () => undefined;
 const noMediaActions = {};
@@ -112,22 +126,30 @@ export default function App() {
   const [page, setPage] = useState<Page>(boot.playback.startPage === 'local' ? 'library' : boot.playback.startPage);
   const [homeTab, setHomeTab] = useState<HomeTab>('home');
   const [homeQuery, setHomeQuery] = useState('');
-  // «Сейчас играет» belongs to exactly one player at a time: the deck, VK Music or a web
-  // service. A guest keeps reporting its last track long after its pane is closed, so what
-  // is audible decides the owner — never the mere presence of a track.
-  const [owner, setOwner] = useState<'local' | 'vk' | 'web'>('local');
+  const webTab = homeTab === 'yandex' || homeTab === 'spotify' ? homeTab : undefined;
   const leaveVkTab = useCallback(() => setHomeTab((tab) => tab === 'vk' ? 'home' : tab), []);
-  const leaveWebTab = useCallback(() => setHomeTab((tab) => tab === 'yandex' || tab === 'spotify' ? 'home' : tab), []);
+  const leaveWebTab = useCallback((site: NonNullable<typeof webTab>) => setHomeTab((tab) => tab === site ? 'home' : tab), []);
   const vkSite = useVkSite(leaveVkTab);
-  const webSite = useWebSite(leaveWebTab);
-  // One control layer for all three services. The panes keep their own pages, their own
-  // seek and their own switches; this only decides who is addressed and what is offered.
-  const controllability = useRef({ vk: false, web: false });
-  const music = useMusicControl({
-    vk: { state: () => vkSite.view?.state, command: (action, ratio) => vkSite.command(action, ratio), controllable: () => controllability.current.vk },
-    web: { site: webSite.view?.site ?? 'spotify', state: () => webSite.view?.state, command: (action, ratio) => webSite.command(action, ratio), controllable: () => controllability.current.web },
+  const webSite = useWebSite(leaveWebTab, webTab);
+  const localTransport = useRef<{ playing(): boolean; pause(): boolean }>(undefined);
+  const webPort = (site: NonNullable<typeof webTab>) => ({
+    site,
+    state: () => freshPlayerState(webSite.sessions[site]),
+    command: (action: WebSiteAction, ratio?: number, request?: ProviderCommandRequest) => request
+      ? webSite.commandTrackedFor(site, action, ratio, request) : webSite.commandFor(site, action, ratio),
+    cancel: (requestId: string) => webSite.cancelCommandFor(site, requestId),
+    controllable: () => !!freshPlayerState(webSite.sessions[site]),
   });
-  const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk, pause: pauseVk } = vkSite;
+  const music = useMusicControl({
+    vk: { state: () => freshPlayerState(vkSite.view),
+      command: (action, ratio, request) => request ? vkSite.commandTracked(action, ratio, request) : vkSite.command(action, ratio),
+      cancel: vkSite.cancelCommand,
+      controllable: () => !!freshPlayerState(vkSite.view) },
+    web: { yandex: webPort('yandex'), spotify: webPort('spotify') },
+    local: { playing: () => localTransport.current?.playing() ?? false, pause: () => localTransport.current?.pause() ?? true },
+  });
+  const { owner, sync: syncPlayback, prepareLocal, stopAll: stopPlayback } = music;
+  const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk } = vkSite;
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
   const settingsFrom = useRef<{ page: Exclude<Page, 'settings'>; top: number }>({ page: 'player', top: 0 });
   const returningTop = useRef(0);
@@ -209,38 +231,55 @@ export default function App() {
   const { kind: presentationKind, show: showStage, close: closePresentation, stage: presentationStage } = usePresentation(appearance.nativeFullscreen);
   const presentationOpen = presentationKind !== null;
   const homeVisible = page === 'player' && !widget && !modalOpen && !presentationOpen;
-  const closeWebSite = useCallback(() => { webSite.close(); }, [webSite]);
-  const pauseWebSite = webSite.pause;
+  const closeWebSite = webSite.close;
   const vkVisible = !!vkSite.view && homeTab === 'vk' && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
     && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
-  const webTab = homeTab === 'yandex' || homeTab === 'spotify' ? homeTab : undefined;
-  const webVisible = !!webSite.view && homeTab === webSite.view.site && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
+  const webVisible = !!webSite.view && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
     && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
-  // The guest of the selected service is created once and then kept: switching tabs or
-  // opening a dialog never throws away a loading page or its login.
   const openWebGuest = webSite.open;
-  const webGuestSite = webSite.view?.site;
-  const webGuestPhase = webSite.view?.state.phase;
+  const webView = webSite.view;
   useEffect(() => {
-    if (!webTab || !window.luma?.webSite || !connected) return;
-    if (webGuestSite === webTab) return;
-    openWebGuest(webTab);
-  }, [webTab, connected, openWebGuest, webGuestSite, webGuestPhase]);
-  const webTrackRaw = webSite.view?.state.track;
-  const webListening = webTrackRaw?.playing === true && !webSite.view?.resetting;
-  const webTrackTitle = webTrackRaw?.title, webTrackArtist = webTrackRaw?.artist, webListenCover = webSite.view?.state.cover;
+    if (webTab && !webView && window.luma?.webSite && connected) openWebGuest(webTab);
+  }, [webTab, webView, connected, openWebGuest]);
+  const webGuestSite = owner === 'spotify' || owner === 'yandex' ? owner : undefined;
+  const webPlaybackView = webGuestSite ? webSite.sessions[webGuestSite] : undefined;
+  const webTrackRaw = freshPlayerState(webPlaybackView)?.track;
+  const webListening = webTrackRaw?.playing === true;
+  const webTrackTitle = webTrackRaw?.title, webTrackArtist = webTrackRaw?.artist, webListenCover = webPlaybackView?.state.cover;
   useEffect(() => {
     if (!webListening || !webTrackTitle || !webGuestSite || !playback.rememberRecent) return;
     setPreferences((data) => {
       const webRecent = rememberWebListen(data.webRecent, { site: webGuestSite, title: webTrackTitle, artist: webTrackArtist ?? '',
         ...(webListenCover ? { cover: webListenCover } : {}), at: Date.now() });
-      if (webRecent === data.webRecent) return data;
-      const key: 'yandexListens' | 'spotifyListens' = webGuestSite === 'yandex' ? 'yandexListens' : 'spotifyListens';
-      return { ...data, webRecent, stats: { ...data.stats, [key]: data.stats[key] + 1, since: data.stats.since || new Date().toISOString() } };
+      return webRecent === data.webRecent ? data : { ...data, webRecent };
     });
   }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, playback.rememberRecent]);
-  const vkPresent = vkSite.view?.state.engaged === true;
-  const vkTrackRaw = vkPresent ? vkSite.view?.state.track : undefined;
+  const webStats = useRef<Record<WebSiteId, WebPlaybackClock>>({
+    yandex: initialWebPlaybackClock, spotify: initialWebPlaybackClock,
+  });
+  useEffect(() => {
+    for (const site of ['spotify', 'yandex'] as const) {
+      const state = freshPlayerState(webSite.sessions[site]);
+      const sample = state?.phase === 'ready' && !state.signIn ? state.sample : undefined;
+      if (!sample) {
+        const clock = webStats.current[site];
+        if (clock.previous) webStats.current[site] = { ...clock, previous: undefined };
+        continue;
+      }
+      const { clock, starts, milliseconds } = observeWebPlayback(webStats.current[site], sample, state?.track);
+      webStats.current[site] = clock;
+      if (!starts && !milliseconds) continue;
+      const listens = site === 'yandex' ? 'yandexListens' : 'spotifyListens';
+      const time = site === 'yandex' ? 'yandexSeconds' : 'spotifySeconds';
+      const seconds = milliseconds / 1_000;
+      setPreferences((data) => ({ ...data, stats: { ...data.stats,
+        [listens]: data.stats[listens] + starts, [time]: data.stats[time] + seconds,
+        seconds: data.stats.seconds + seconds, since: data.stats.since || new Date().toISOString(),
+      } }));
+    }
+  }, [webSite.sessions]);
+  const vkTrackRaw = freshPlayerState(vkSite.view)?.track;
+  const vkPresent = !!vkTrackRaw;
   // The core works in seconds; both players work in ratios of the track they show. The
   // duration each pane reports is the only honest translation, so it is kept aside.
   const durations = useRef<{ vk?: number; web?: number }>({});
@@ -257,26 +296,26 @@ export default function App() {
   // Only the owner's guest is shown: a parked service contributes nothing to the stage.
   const vkEngaged = owner === 'vk' && vkPresent;
   const vkTrack = vkEngaged ? vkTrackRaw : undefined;
-  const webEngaged = owner === 'web' && !!webTrackRaw?.title;
+  const webEngaged = !!webGuestSite && !!webTrackRaw?.title;
   const webTrack = webEngaged ? webTrackRaw : undefined;
   const vkTitle = vkTrack?.title || t('VK Музыка'), vkArtist = vkTrack?.artist ?? '';
   const vkCover = vkEngaged ? vkSite.view?.state.cover : undefined;
-  const vkLink = vkTrack?.link;
+  const vkLink = vkHistoryLink(vkTrack?.link);
   const vkDisplay = useMemo<PlayingTrack>(() => ({ source: 'vk', sourceName: 'VK Музыка', id: 'vk-now-playing', title: vkTitle, artist: vkArtist,
     album: '', artworkUrl: vkCover ?? VK_ARTWORK_URL, fallbackArtworkUrl: VK_ARTWORK_URL,
     ...(vkCover ? {} : { color: '#8cbfff' }), ...(vkLink ? { link: vkLink } : {}) }), [vkTitle, vkArtist, vkCover, vkLink]);
   // Яндекс Музыка and Spotify report what their own page is playing; Luma mirrors that
   // like the VK guest, so the home player drives every service the same way.
   const webSiteName = webGuestSite ? t(WEB_SITE_CONFIG[webGuestSite].label) : t('Сервис');
-  const webCover = webEngaged ? webSite.view?.state.cover : undefined;
-  const webLink = webTrack?.link;
+  const webCover = webEngaged ? webPlaybackView?.state.cover : undefined;
+  const webLink = webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrack?.link) : undefined;
   const webDisplay = useMemo<PlayingTrack>(() => ({ source: 'web', sourceName: webSiteName, id: 'web-now-playing',
     title: webTrack?.title || webSiteName, artist: webTrack?.artist ?? '', album: '',
     artworkUrl: webCover ?? VK_ARTWORK_URL, fallbackArtworkUrl: VK_ARTWORK_URL,
     ...(webCover ? {} : { color: '#8cbfff' }), ...(webLink ? { link: webLink } : {}) }),
     [webTrack?.title, webTrack?.artist, webCover, webLink, webSiteName]);
   const remoteEngaged = vkEngaged || webEngaged;
-  const remoteBusy = vkEngaged ? !!vkSite.view?.resetting : !!webSite.view?.resetting;
+  const remoteBusy = vkEngaged ? !!vkSite.view?.resetting : !!webPlaybackView?.resetting;
   const remoteControllable = remoteEngaged && !remoteBusy;
   const remotePlaying = vkEngaged ? vkTrack?.playing === true : webEngaged ? webTrack?.playing === true : undefined;
   const remotePosition = vkEngaged ? vkTrack?.timeline?.position : webTrack?.position;
@@ -291,41 +330,16 @@ export default function App() {
     const stats = { ...data.stats, localListens: data.stats.localListens + 1, since: data.stats.since || new Date().toISOString() };
     return { ...data, recent: recent === data.recent ? data.recent : recent, stats };
   }), []);
-  // A local track hands the sound back from whichever guest was playing it.
-  const handoffPlayback = useCallback(() => { pauseWebSite(); return stopVk(); }, [pauseWebSite, stopVk]);
+  const handoffPlayback = useCallback(async () => {
+    if (!await prepareLocal()) throw new Error('Remote playback did not pause');
+  }, [prepareLocal]);
   const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, transition, recover, handoffPlayback);
   const { load, isPlaying, position, play, pause, toggle, seek } = player;
-  // The service takes the sound over: the local deck stops instead of playing under it.
-  useEffect(() => { if (webListening && player.playing) pause(); }, [webListening, player.playing, pause]);
-  // Whoever starts making sound owns «Сейчас играет»; a local track takes it back, which
-  // is why a newly selected file always appears on the stage again.
-  useEffect(() => { if (player.playing) setOwner('local'); }, [player.playing]);
-  useEffect(() => { if (webListening) setOwner('web'); }, [webListening]);
-  useEffect(() => { if (listeningToVk) setOwner('vk'); }, [listeningToVk]);
-  // A service also owns the stage without playing: a track it loaded and paused is still
-  // the track on screen, so opening its pane or a new track on its page shows up in Luma.
-  const webTrackKey = `${webTrackRaw?.title ?? ''}|${webTrackRaw?.artist ?? ''}`;
-  const localSounding = useRef(false);
-  useEffect(() => { localSounding.current = player.playing; }, [player.playing]);
-  useEffect(() => {
-    if (!webTrackKey.trim() || localSounding.current) return;
-    if (webVisible || webListening) setOwner('web');
-  }, [webTrackKey, webVisible, webListening]);
-  // One sound at a time: whichever service starts playing silences the other guest. The
-  // pause travels through the core like any other command, so a service that cannot pause
-  // reports it instead of failing silently.
-  useEffect(() => { if (webListening) void music.execute('vk', { kind: 'pause' }); }, [webListening, music]);
-  const webProvider = webSite.view?.site;
-  useEffect(() => {
-    if (!listeningToVk || !webProvider) return;
-    void music.execute(webProvider, { kind: 'pause' });
-  }, [listeningToVk, music, webProvider]);
-  // A closed guest (or one whose track vanished) hands the stage back to the deck.
-  useEffect(() => {
-    if (owner === 'local') return;
-    if (owner === 'web' && !webTrackRaw?.title) setOwner('local');
-    if (owner === 'vk' && !vkPresent) setOwner('local');
-  }, [owner, webTrackRaw?.title, vkPresent]);
+  localTransport.current = { playing: isPlaying, pause: () => { pause(); return !isPlaying(); } };
+  const vkSnapshot = vkSite.view?.state;
+  const spotifySnapshot = webSite.sessions.spotify?.state;
+  const yandexSnapshot = webSite.sessions.yandex?.state;
+  useEffect(syncPlayback, [syncPlayback, player.playing, vkSnapshot, spotifySnapshot, yandexSnapshot]);
   // Listening statistics are local counters: one per started track plus the seconds the deck really played.
   const vkCounted = useRef('');
   useEffect(() => {
@@ -348,13 +362,17 @@ export default function App() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [player.playing, listeningToVk]);
-  const pausePlayback = useCallback(() => { pause(); pauseVk(); pauseWebSite(); }, [pause, pauseVk, pauseWebSite]);
-  const sleepExpired = useCallback(() => setNotice({ message: 'Таймер сна поставил музыку на паузу' }), []);
-  const { deadline: sleepDeadline, change: changeSleepTimer, expire: expireSleep } = useSleepTimer(pausePlayback, sleepExpired);
+  const pausePlayback = useCallback(() => {
+    void stopPlayback().then((ok) => {
+      setNotice(ok ? { message: 'Таймер сна поставил музыку на паузу' }
+        : { message: 'Не удалось отключить воспроизведение сервиса.', error: true });
+    });
+  }, [stopPlayback]);
+  const { deadline: sleepDeadline, change: changeSleepTimer, expire: expireSleep } = useSleepTimer(pausePlayback, noop);
   useLayoutEffect(() => {
     recover.current = (failed) => {
       const state = queueRef.current;
-      if (!preferences.localFallback || state.currentId !== failed.id || hasVkSession() || expireSleep()) return false;
+      if (!preferences.localFallback || state.currentId !== failed.id || expireSleep()) return false;
       const replacement = verifiedLocalReplacement(failed, collection.filter(({ id }) => !dislikedIds.has(id)));
       if (!replacement) return false;
       const next = replaceCurrent(state, failed.id, replacement.id);
@@ -364,7 +382,7 @@ export default function App() {
       setNotice({ message: 'Включён резервный локальный файл', detail: (t) => t('Онлайн-источник недоступен. Играет «{0}» с этого устройства.', replacement.title) });
       return true;
     };
-  }, [collection, commit, dislikedIds, expireSleep, hasVkSession, load, preferences.localFallback]);
+  }, [collection, commit, dislikedIds, expireSleep, load, preferences.localFallback]);
   const { discord } = preferences;
   const discordTitle = player.playing && !live && !sessionCatalogId(current?.id) ? current?.title : undefined;
   const discordArtist = discordTitle ? current?.artist : undefined;
@@ -451,8 +469,8 @@ export default function App() {
   useEffect(() => {
     if (!ready || bootPlayback.current) return;
     bootPlayback.current = true;
-    if (boot.playback.autoPlay && current && !current.online && !isPlaying() && !hasVkSession()) play();
-  }, [ready, boot, current, isPlaying, play, hasVkSession]);
+    if (boot.playback.autoPlay && current && !current.online && !isPlaying()) play();
+  }, [ready, boot, current, isPlaying, play]);
   useEffect(() => { if (presentationOpen && !displayTrack) closePresentation(); }, [presentationOpen, displayTrack, closePresentation]);
   useLayoutEffect(() => {
     scrollArea.current?.scrollTo({ top: returningTop.current });
@@ -511,9 +529,9 @@ export default function App() {
   }, [playTrack, position, seek]);
   useEffect(() => {
     ended.current = () => {
-      if (!hasVkSession() && !expireSleep() && shouldAdvanceAfterEnd(playback, queueRef.current.repeat)) next(true);
+      if (!expireSleep() && shouldAdvanceAfterEnd(playback, queueRef.current.repeat)) next(true);
     };
-  }, [expireSleep, hasVkSession, next, playback]);
+  }, [expireSleep, next, playback]);
   const cancelTransitions = player.cancelTransitions;
   useEffect(() => {
     if (!playback.crossfade) {
@@ -525,12 +543,12 @@ export default function App() {
       seconds: playback.crossfade,
       next(track) {
         const state = queueRef.current;
-        if (!playback.autoNext || state.currentId !== track.id || hasVkSession() || expireSleep()) return;
+        if (!playback.autoNext || state.currentId !== track.id || expireSleep()) return;
         return byId.get(adjacentId(state, 1, true) ?? '');
       },
       advance(id) { commit({ ...queueRef.current, currentId: id }); },
     };
-  }, [byId, cancelTransitions, commit, expireSleep, hasVkSession, playback.autoNext, playback.crossfade]);
+  }, [byId, cancelTransitions, commit, expireSleep, playback.autoNext, playback.crossfade]);
   const mediaActions = useMemo(() => ({
     play, pause, ...(!live || connected ? { nexttrack: () => next(), previoustrack: previous } : {}),
     stop: () => { pause(); seek(0); },
@@ -541,7 +559,7 @@ export default function App() {
     }),
   }), [next, previous, play, pause, seek, live, connected, playback.seekStep]);
   // The audible guest already owns Chromium's system media session. Do not publish a second controller.
-  const delegateMediaSession = vkVisible || webVisible || remoteEngaged;
+  const delegateMediaSession = remoteEngaged;
   useMediaSession(delegateMediaSession ? null : current, player.playing, player.elapsed, player.duration,
     delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, remoteEngaged ? displayTrack?.title : undefined);
 
@@ -549,32 +567,25 @@ export default function App() {
   // navigation stays with the pane, because «назад» and «обновить» are not music control.
   const vkAction = useCallback((action: VkSiteAction, ratio?: number) => {
     const command = musicCommandFor(action, ratio, durations.current.vk);
-    if (!command) return commandVk(action, ratio).then((ok) => {
-      if (!ok && hasVkSession()) setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
-      return ok;
-    });
+    if (!command) return Promise.resolve(false);
     return music.execute('vk', command).then((result) => {
-      // A superseded seek or volume drag is not a message the listener needs to read.
       if (!result.ok && result.error !== 'cancelled' && hasVkSession()) {
-        setNotice({ message: 'Эта команда сейчас недоступна в плеере VK.', error: true });
+        setNotice({ message: musicErrorText(result) ?? 'VK не принял действие.', error: true });
       }
       return result.ok;
     });
-  }, [commandVk, hasVkSession, music, setNotice]);
+  }, [hasVkSession, music, setNotice]);
   const webAction = useCallback((action: WebSiteAction, ratio?: number) => {
-    const provider = webSite.view?.site;
-    const command = provider ? musicCommandFor(action, ratio, durations.current.web) : undefined;
-    if (!provider || !command) return webSite.command(action, ratio).then((ok) => {
-      if (!ok && webSite.view) setNotice({
-        message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
-      return ok;
-    });
+    const provider = webGuestSite;
+    const command = musicCommandFor(action, ratio, durations.current.web);
+    if (!provider || !command) return Promise.resolve(false);
     return music.execute(provider, command).then((result) => {
-      if (!result.ok && result.error !== 'cancelled' && webSite.view) setNotice({
-        message: action === 'seek' ? 'Плеер сервиса не принял перемотку.' : 'Эта команда сейчас недоступна в плеере сервиса.', error: true });
+      if (!result.ok && result.error !== 'cancelled') {
+        setNotice({ message: musicErrorText(result) ?? 'Сервис не принял действие.', error: true });
+      }
       return result.ok;
     });
-  }, [music, setNotice, webSite]);
+  }, [music, setNotice, webGuestSite]);
   // Each service seeks through its own progress bar: VK's player reads a ratio too, and
   // the guest presses the bar itself, so no address or media stream is ever touched.
   const seekRemote = useCallback((seconds: number, relative = false) => {
@@ -938,15 +949,22 @@ export default function App() {
       if (saved) setNotice({ message: 'Файл сохранён', detail: (t) => t('Копия «{0}» записана туда, куда вы указали.', track.title) });
     }, () => setNotice({ message: 'Не удалось сохранить файл.', error: true }));
   };
-  // A listen inside VK, Яндекс Музыке or Spotify is shared as the service's own page.
-  const shareSite = useCallback(() => {
-    const link = displayTrack && 'link' in displayTrack ? displayTrack.link : undefined;
-    if (!link) { setNotice({ message: 'У этого трека нет ссылки на страницу сервиса.' }); return; }
-    const copy = navigator.clipboard?.writeText(link);
-    if (!copy) { setNotice({ message: 'Не удалось скопировать ссылку.', error: true }); return; }
-    void copy.then(() => setNotice({ message: 'Ссылка на трек скопирована', detail: link }),
-      () => setNotice({ message: 'Не удалось скопировать ссылку.', error: true }));
-  }, [displayTrack, setNotice]);
+  // The pane can change tracks before the next poll. Only copy the displayed track if
+  // a fresh guest reading confirms that the very same deep link is still current.
+  const shareWebId = webEngaged ? webPlaybackView?.id : undefined;
+  const shareSite = useCallback(async () => {
+    let link = vkLink;
+    if (shareWebId !== undefined && webGuestSite && webLink) {
+      const currentLink = await window.luma?.webSite?.shareLink?.(shareWebId).catch(() => undefined);
+      link = webTrackLink(webGuestSite, currentLink) === webLink ? webLink : undefined;
+    }
+    if (!link) { setNotice({ message: 'У этого трека нет подтверждённой ссылки на страницу сервиса.' }); return; }
+    if (!navigator.clipboard) { setNotice({ message: 'Не удалось скопировать ссылку.', error: true }); return; }
+    try {
+      await navigator.clipboard.writeText(link);
+      setNotice({ message: 'Ссылка на трек скопирована', detail: link });
+    } catch { setNotice({ message: 'Не удалось скопировать ссылку.', error: true }); }
+  }, [vkLink, shareWebId, webGuestSite, webLink, setNotice]);
   const seedFavorites = (tracks: readonly Track[]) => {
     const ids = new Set(readFavorites(tracks.map(({ id }) => id)));
     if (!ids.size) return;
@@ -998,10 +1016,9 @@ export default function App() {
   }, []);
   const openVk = useCallback((url: string) => {
     if (!window.luma?.vkSite || !connected || document.hidden || !vkSiteEntry(url)) return;
-    pause(); // Keep the position and contents of the local queue.
     openVkSite(url);
     showVkTab();
-  }, [connected, pause, openVkSite, showVkTab]);
+  }, [connected, openVkSite, showVkTab]);
   const returnToVk = useCallback(() => {
     if (hasVkSession()) { closePresentation(); showVkTab(); }
     else openVk(VK_MUSIC_URL);
@@ -1025,6 +1042,7 @@ export default function App() {
     setHomeTab(webGuestSite);
     setHomeQuery('');
   }, [webGuestSite]);
+  const closeWebPlayback = useCallback(() => { if (webGuestSite) webSite.closeFor(webGuestSite); }, [webGuestSite, webSite.closeFor]);
   const returnToSite = vkEngaged ? returnToVk : webEngaged ? showWebTab : returnToVk;
   const openRadio = useCallback(() => {
     navigate('player');
@@ -1049,7 +1067,7 @@ export default function App() {
   const startVkCollection = useCallback(async (kind: VkCollection, name?: string) => {
     if (!window.luma?.vkSite || !connected) return false;
     // Loading the guest without laying it out keeps the user on Luma's own screen.
-    if (!hasVkSession()) { pause(); openVkSite(VK_MUSIC_URL); }
+    if (!hasVkSession()) openVkSite(VK_MUSIC_URL);
     const deadline = Date.now() + 12_000;
     for (;;) {
       const session = vkViewRef.current;
@@ -1061,11 +1079,8 @@ export default function App() {
       if (session.state.phase === 'failed' || Date.now() > deadline) return false;
       await new Promise((resolve) => { setTimeout(resolve, 200); });
     }
-    const started = await vkSite.collection(kind, name);
-    // The local queue keeps its place; VK is the sound from here.
-    if (started) pause();
-    return started;
-  }, [connected, hasVkSession, openVkSite, pause, showVkTab, vkSite]);
+    return vkSite.collection(kind, name);
+  }, [connected, hasVkSession, openVkSite, showVkTab, vkSite]);
   /** Waits for the guest to show a usable music page; resolves false on sign-in or failure. */
   const waitVkMusic = useCallback(async (deadline: number) => {
     for (;;) {
@@ -1093,21 +1108,20 @@ export default function App() {
       if (!ok && !vkViewRef.current?.state.track?.playing) setNotice({ message: 'Не удалось запустить трек в VK Музыке.', error: true });
     })();
   }, [connected, hasVkSession, openVkSite, pause, setNotice, showVkTab, vkSite, waitVkMusic]);
-  const vkRecentAction = useCallback((entry: VkHistoryEntry, action: 'favorite' | 'dislike') => {
-    playVkRecent(entry);
-    const deadline = Date.now() + 25_000;
-    void (async () => {
-      for (;;) {
-        if (vkViewRef.current?.state.track?.playing) break;
-        if (Date.now() > deadline) { setNotice({ message: 'Трек в VK не запустился, действие недоступно.', error: true }); return; }
-        await new Promise((resolve) => { setTimeout(resolve, 400); });
-      }
-      const ok = await commandVk(action);
-      setNotice(ok
-        ? { message: action === 'favorite' ? 'Трек добавлен в мою музыку VK.' : 'Отмечено «Не нравится» в VK.' }
-        : { message: 'VK не принял действие для этого трека.', error: true });
-    })();
-  }, [commandVk, playVkRecent, setNotice]);
+  const vkHistoryRequest = useRef(0);
+  const vkRecentAction = useCallback((entry: VkHistoryEntry, action: VkHistoryFeedback) => {
+    const id = vkHistoryTrackId(entry.link);
+    if (!id || !window.luma?.vkSite || !connected) return;
+    const request = ++vkHistoryRequest.current;
+    if (!hasVkSession()) openVkSite('https://vk.ru/audio' + id);
+    void vkSite.setHistoryFeedback(id, action).then((result) => {
+      if (vkHistoryRequest.current !== request || result === 'cancelled') return;
+      if (vkViewRef.current?.state.signIn) { showVkTab(); return; }
+      setNotice(result === 'confirmed'
+        ? { message: action === 'favorite' ? 'Трек в моей музыке VK.' : 'Трек отмечен «Не нравится» в VK.' }
+        : { message: result === 'not-confirmed' ? 'VK не подтвердил действие. Проверьте отметку на странице трека.' : 'Действие недоступно для этого трека VK.', error: true });
+    });
+  }, [connected, hasVkSession, openVkSite, setNotice, showVkTab, vkSite]);
   const openVkAlbum = useCallback((entry: VkHistoryEntry) => {
     const url = vkHistoryDestination(entry);
     if (!window.luma?.vkSite || !connected || !url) return;
@@ -1192,43 +1206,17 @@ export default function App() {
       commit({ ...state, repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
     }, previous, next: () => next(), toggleMute: mute, setVolume, seek,
   };
-  const vkControllable = !!vkTrack && !vkSite.view?.resetting;
-  controllability.current.vk = vkControllable;
-  // VK's switches redraw without changing the marker Luma can read, so a press this
-  // side is reflected at once and the guest's own read takes over again shortly.
-  const vkMode = useRef<{ shuffle?: boolean; repeat?: Repeat }>({});
-  const [, refreshVkMode] = useState(0);
-  const vkModeKey = `${vkTrack?.title ?? ''}|${vkTrack?.link ?? ''}`;
-  const vkModeKeyRef = useRef(vkModeKey);
-  if (vkModeKeyRef.current !== vkModeKey) { vkModeKeyRef.current = vkModeKey; vkMode.current = {}; }
-  useEffect(() => {
-    const mode = vkMode.current;
-    if (mode.shuffle !== undefined && vkTrack?.shuffle === mode.shuffle) { delete mode.shuffle; refreshVkMode((tick) => tick + 1); }
-    if (mode.repeat !== undefined && vkTrack?.repeat === mode.repeat) { delete mode.repeat; refreshVkMode((tick) => tick + 1); }
-  }, [vkTrack?.shuffle, vkTrack?.repeat]);
-  const vkShuffle = vkMode.current.shuffle ?? vkTrack?.shuffle ?? false;
-  const vkRepeat = vkMode.current.repeat ?? vkTrack?.repeat ?? 'off';
-  const pressVkMode = useCallback((change: { shuffle?: boolean; repeat?: Repeat }) => {
-    vkMode.current = { ...vkMode.current, ...change };
-    refreshVkMode((tick) => tick + 1);
-    void vkAction('shuffle' in change ? 'shuffle' : 'repeat').then((ok) => {
-      // A refused press gives the switch back to VK; an accepted one stays pressed
-      // on this side until the guest reports the same state or another track starts.
-      if (ok) return;
-      vkMode.current = {};
-      refreshVkMode((tick) => tick + 1);
-    });
-  }, [vkAction]);
-  const toggleVkShuffle = useCallback(() => pressVkMode({ shuffle: !vkShuffle }), [pressVkMode, vkShuffle]);
-  const cycleVkRepeat = useCallback(() => pressVkMode({ repeat: vkRepeat === 'off' ? 'all' : vkRepeat === 'all' ? 'one' : 'off' }), [pressVkMode, vkRepeat]);
+  // Render the observed provider modes; an unconfirmed click must not set the UI state.
+  const vkShuffle = vkTrack?.shuffle === true;
+  const vkRepeat = vkTrack?.repeat ?? 'off';
+  const toggleVkShuffle = useCallback(() => void vkAction('shuffle'), [vkAction]);
+  const cycleVkRepeat = useCallback(() => void vkAction('repeat'), [vkAction]);
   // Each service reports the switches it really renders: the dock and the stage show only
   // those, so «Мне нравится» in Luma is the same button as on the site.
-  const webControllable = !!webTrack && !webSite.view?.resetting;
-  controllability.current.web = webControllable;
   const webControls: PlaybackProps = servicePlaybackProps({
     source: 'web',
-    capabilities: music.capabilitiesOf(webSite.view?.site ?? 'spotify'),
-    state: music.stateOf(webSite.view?.site ?? 'spotify'),
+    capabilities: music.capabilitiesOf(webGuestSite ?? 'spotify'),
+    state: music.stateOf(webGuestSite ?? 'spotify'),
     playing: displayPlaying,
     elapsed: webTrack?.position ?? 0,
     duration: webTrack?.duration ?? 0,
@@ -1248,8 +1236,6 @@ export default function App() {
     elapsed: vkTrack?.timeline?.position ?? 0,
     duration: vkTrack?.timeline?.duration ?? 0,
     volume: vkTrack?.volume ?? 0,
-    // VK's switches redraw without changing the marker Luma can read, so the press this
-    // side is kept until the guest reports it back.
     shuffle: vkShuffle,
     repeat: vkRepeat,
     togglePlay: togglePlayback, previous: () => void vkAction('previous'), next: () => void vkAction('next'), seek: seekRemote,
@@ -1302,8 +1288,8 @@ export default function App() {
             sharePlaylist={sharePlaylist} seedFavorites={seedFavorites} openFavorites={() => navigate('favorites')}
             nowPlaying={<NowPlayingCard siteControls={remoteEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
               playing={remoteEngaged ? displayPlaying : player.playing} loading={!remoteEngaged && !!player.loading} position={queue.order.indexOf(current?.id ?? '') + 1}
-              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} shareSite={remoteEngaged ? shareSite : undefined}
-              openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebSite : closeVk}
+              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} shareSite={vkLink || webLink ? shareSite : undefined}
+              openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebPlayback : closeVk}
               favorite={!!current && (live ? stationIds : favoriteIds).has(current.id)} toggleFavorite={toggleFavorite} openAppearance={() => setShowAppearance(true)}
               openPresentation={showPresentation} openKaraoke={showKaraoke} sleepActive={sleepDeadline !== undefined} openSleepTimer={() => openSettings('playback')} sceneVisible={page === 'player' && !widget && !presentationOpen && !modalOpen}
               readSpectrum={player.readSpectrum} editCover={editTrackCover} editDetails={editTrackDetails} addMusic={choose} />}
@@ -1313,7 +1299,7 @@ export default function App() {
           basePage === 'diagnostics' ? <DiagnosticsPage back={backToMenu} locale={locale} /> :
           basePage === 'menu' ? <MenuPage localCount={localTracks.length} fullNumbers={appearance.fullNumbers}
             openSettings={openSettings} openLibrary={goToLibrary} openFavorites={() => navigate('favorites')} openRecent={() => navigate('recent')} openMixes={openMixes} openDiagnostics={() => navigate('diagnostics')} openEqualizer={openEqualizer}
-            statistics={{ stats: preferences.stats, ticking: player.playing || listeningToVk, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
+            statistics={{ stats: preferences.stats, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
               favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length,
               webRecentCount: preferences.webRecent.length, fullNumbers: appearance.fullNumbers,
               accounts: { vk: vkSignedIn, vkName: vkSite.view?.state.user || preferences.vkAccount } }} /> :

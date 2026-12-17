@@ -5,6 +5,9 @@ import type { ProviderRegistry } from './provider-registry.js';
 import { musicFailure, musicOk, readMusicCommand } from './types.js';
 import type { MusicCommand, MusicProviderId, MusicResult } from './types.js';
 
+const commandPrefix = Math.random().toString(36).slice(2);
+let commandSequence = 0;
+
 export interface MusicCommandEvent {
   readonly provider: MusicProviderId;
   readonly command: MusicCommand;
@@ -82,8 +85,8 @@ export class CommandRouter {
     if (existing && started - existing.startedAt <= this.dedupeMs) return existing.promise;
     // A newer command of the same kind supersedes the older one; the older answers
     // `cancelled` instead of succeeding late and confusing the caller.
-    for (const [otherKey, other] of perProvider) {
-      if (other.kind === command.kind && otherKey !== key) other.controller.abort();
+    for (const other of perProvider.values()) {
+      if (other.kind === command.kind) other.controller.abort();
     }
 
     const controller = new AbortController();
@@ -101,24 +104,28 @@ export class CommandRouter {
   private async run(provider: MusicProviderId, command: MusicCommand, controller: AbortController, timeoutMs: number, started: number): Promise<MusicResult> {
     const adapter = this.registry.get(provider);
     if (!adapter) return this.report(provider, command, musicFailure('unavailable'), started);
+    const request = { id: `${commandPrefix}-${++commandSequence}`, expiresAt: started + timeoutMs };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<MusicResult>((resolve) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        resolve(musicFailure('timeout'));
-      }, timeoutMs);
+    let timedOut = false;
+    let onAbort: (() => void) | undefined;
+    const cancelled = new Promise<MusicResult>((resolve) => {
+      onAbort = () => resolve(musicFailure(timedOut ? 'timeout' : 'cancelled'));
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
     });
     try {
-      const work = adapter.execute(command, controller.signal).then(
-        (accepted) => (accepted ? musicOk() : musicFailure('failed')),
+      const work = adapter.execute(command, controller.signal, request).then(
+        (result) => result === true || result === 'applied' ? musicOk()
+          : musicFailure(result === 'unconfirmed' ? 'unconfirmed' : result === 'cancelled' ? 'cancelled' : 'failed'),
         (error: unknown) => toResult(error, controller.signal),
       );
-      const result = await Promise.race([work, deadline]);
+      const result = await Promise.race([work, cancelled]);
       return this.report(provider, command, result, started);
     } catch (error) {
       return this.report(provider, command, toResult(error, controller.signal), started);
     } finally {
       if (timer) clearTimeout(timer);
+      if (onAbort) controller.signal.removeEventListener('abort', onAbort);
     }
   }
 

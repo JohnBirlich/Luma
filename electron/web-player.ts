@@ -33,7 +33,12 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
   };
   const usable = (el: any) => !!el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('[inert]');
-  const find = (selectors: string[]) => all(selectors).find((el) => laidOut(el) && usable(el)) || null;
+  const roots = all(logic.roots);
+  const find = (selectors: string[]) => {
+    const matches = [...new Set(all(selectors))].filter((el: any) => laidOut(el) && usable(el));
+    if (roots.length) return matches.find((el: any) => roots.some((root) => root.contains(el))) || null;
+    return matches.length === 1 ? matches[0] : null;
+  };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
   const pressedOf = (el: any): boolean | undefined => {
     if (!el) return undefined;
@@ -112,6 +117,10 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return map;
   }, {});
 
+  // Some releases use substring class selectors for thumbs. Never guess which of
+  // two overlapping selectors describes a control that changes the user's library.
+  if (bars.like && bars.dislike && (bars.like.contains(bars.dislike) || bars.dislike.contains(bars.like))) delete bars.like;
+
   if (action === 'volume') {
     if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return false;
     state.__lumaVolume = Math.max(0, Math.min(1, ratio));
@@ -146,7 +155,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return false;
   }
   if (action) {
-    const el = action === 'progress' ? progress : (bars[action] || find(logic[action] || []));
+    const el = action === 'progress' ? progress : (['like', 'dislike', 'favorite', 'shuffle', 'repeat'].includes(action) ? bars[action] : find(logic[action] || []));
     if (!el) return false;
     return click(el);
   }
@@ -208,13 +217,24 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     : /^(?:воспроизвести|продолжить|играть|play|resume)/iu.test(toggleLabel) ? false : undefined;
   const sessionState = session ? session.playbackState : undefined;
   const sounding = media.some((el) => !el.paused) ? true : (labelPlaying ?? sessionState === 'playing');
+  const title = (meta && meta.title) || text(logic.title) || '';
+  // Only a link belonging to the now-playing title is evidence; the open album, playlist
+  // or unrelated track page can stay on screen while the queue changes songs.
+  const key = (value: string) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
+  const links = all(logic.title).filter((node) =>
+    laidOut(node) && logic.roots.some((selector: string) => node.closest(selector)))
+    .flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
+    .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
+    .map((anchor) => anchor.href as string);
+  const titleLink = [...new Set(links)].length === 1 ? links[0] : undefined;
   const snapshot: any = {
     host: location.host,
-    href: location.href.slice(0, 2048),
-    title: (meta && meta.title) || text(logic.title) || '',
+    title,
+    titleLink,
     artist: (meta && meta.artist) || text(logic.artist) || '',
     artwork: artwork.slice(0, 6),
     playing: sounding,
+    playbackKnown: media.length > 0 || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
     // The page's own loudness, so Luma's slider starts where the service already is.
@@ -272,11 +292,12 @@ export function webSeekScript(site: WebSiteId, ratio: number) {
 
 export interface WebProbeResult {
   host: string;
-  href: string;
+  titleLink?: string;
   title: string;
   artist: string;
   artwork: string[];
   playing: boolean;
+  playbackKnown?: boolean;
   position?: number;
   duration?: number;
   liked?: boolean;
@@ -326,11 +347,12 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
   const pointControl = (name: string) => point(controls[name]);
   return {
     host,
-    href: bounded(data.href, 2048),
+    ...(typeof data.titleLink === 'string' && data.titleLink.length <= 512 ? { titleLink: data.titleLink } : {}),
     title: bounded(data.title, 200),
     artist: bounded(data.artist, 200),
     artwork,
     playing: data.playing === true,
+    ...(data.playbackKnown === true ? { playbackKnown: true } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration === undefined ? {} : { duration }),
     ...(flag(data.liked) === undefined ? {} : { liked: flag(data.liked) }),

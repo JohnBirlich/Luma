@@ -13,6 +13,7 @@ export interface LastFmStatus {
   enabled: boolean;
   waiting?: boolean;
   issue?: LastFmIssue;
+  revocationUnconfirmed?: boolean;
   apiCode?: number;
 }
 export interface ListeningEvent {

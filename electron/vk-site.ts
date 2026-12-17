@@ -6,15 +6,21 @@ import { fileURLToPath } from 'node:url';
 import { LEGACY_VK_SESSION } from '../src/shared/vk.js';
 import { proxyRules, vkMusicUrlFor } from '../src/shared/labs.js';
 import type { LabSettings } from '../src/shared/labs.js';
-import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, vkArtworkPixels, vkArtworkUrl, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
-import type { VkNowPlaying, VkPlaybackAction, VkSiteState } from '../src/shared/vk-site.js';
+import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, readVkTrackId, vkArtworkPixels, vkArtworkUrl, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
+import type { VkHistoryFeedbackResult, VkNowPlaying, VkPlaybackAction, VkSiteState } from '../src/shared/vk-site.js';
 import { vkAppearanceScript } from './vk-appearance.js';
 import { inspectVkPlayer, inspectVkProfile } from './vk-player.js';
+import { inspectVkHistoryFeedback } from './vk-history-action.js';
+import type { VkHistoryProbe } from './vk-history-action.js';
 import { inspectVkAlbum, inspectVkCollection } from './vk-collection.js';
 import { fetchVkArtwork, readVkPageCover } from './vk-artwork.js';
 import type { VkArtwork } from './vk-artwork.js';
 import { vkCoverKey } from './vk-cover-cache.js';
 import type { VkCoverCache } from './vk-cover-cache.js';
+
+import { readProviderCommandRequest } from '../src/shared/provider-command.js';
+import type { ProviderCommandRequest, ProviderCommandResult } from '../src/shared/provider-command.js';
+import { ProviderCommandGate, commandLane, commandScript } from './provider-command.js';
 
 interface CurrentCover { key: string; id: string; cancel: AbortController; image?: VkArtwork }
 
@@ -23,6 +29,7 @@ interface VkView {
   windowVisible: boolean; minimized: boolean;
   state: VkSiteState; revision: number; reading: boolean; confirming: boolean; qrStarted: boolean; returnToEntry: boolean; unbind(): void;
   cover?: CurrentCover;
+  historyOperation?: AbortController;
   poll?: ReturnType<typeof setInterval>; timer?: ReturnType<typeof setTimeout>;
   /** How often the profile name was asked for in this document. */
   profileNameTries: number; profileTimer?: ReturnType<typeof setTimeout>;
@@ -43,7 +50,7 @@ export class VkSite {
   constructor(private readonly covers?: VkCoverCache, private readonly lab?: { readonly value: LabSettings }) {}
 
   private get settings(): LabSettings {
-    return this.lab?.value ?? { vkDomain: 'vk.ru', unencryptedStorage: false, proxy: { enabled: false, host: '', port: '' } };
+    return this.lab?.value ?? { vkDomain: 'vk.ru', proxy: { enabled: false, host: '', port: '' } };
   }
 
   /** The experimental proxy applies to the VK profile only, never to Luma's own requests. */
@@ -79,7 +86,7 @@ export class VkSite {
         void this.loadCover(active, cover, urls);
       }
     }
-    this.publish(active, { track, engaged, cover: active.cover?.image ? `luma://app/media/vk-cover/${active.cover.id}` : undefined });
+    this.publish(active, { track, engaged, playbackReadAt: Date.now(), cover: active.cover?.image ? `luma://app/media/vk-cover/${active.cover.id}` : undefined });
     // A page that starts playing outside its native slot is still silent until the
     // audio is unmuted again, and only engagement can move it out of that state.
     if (engaged) this.visibility(active);
@@ -236,6 +243,7 @@ export class VkSite {
   }
 
   private dispose(active: VkView, announce = true) {
+    active.historyOperation?.abort();
     this.dropCover(active);
     if (announce) this.publish(active, { phase: 'closed', track: undefined, engaged: undefined, cover: undefined });
     this.active = undefined;
@@ -251,6 +259,7 @@ export class VkSite {
 
   private fail(active: VkView) {
     if (this.active !== active) return;
+    active.historyOperation?.abort();
     clearTimeout(active.timer);
     if (!active.foreground) { this.dispose(active); return; }
     this.dropCover(active);
@@ -280,6 +289,7 @@ export class VkSite {
     const navigation = (event: Electron.Event & { isMainFrame: boolean; isSameDocument: boolean }) => { if (event.isMainFrame && !event.isSameDocument) close(); };
     const syncWindow = () => {
       if (this.active !== active) return;
+      if (!active.windowVisible || active.minimized) active.historyOperation?.abort();
       if ((!active.windowVisible || active.minimized) && !active.state.engaged) close();
       else this.visibility(active);
     };
@@ -318,7 +328,7 @@ export class VkSite {
       const safe = vkSiteUrl(dest);
       if (!safe) return;
       // Don't load a new page silently over the retained session (in particular, a login page).
-      if (!this.inForeground(active)) { this.dispose(active); return; }
+      if (!this.inForeground(active) && !active.historyOperation) { this.dispose(active); return; }
       clearTimeout(active.timer);
       active.revision++;
       this.dropCover(active);
@@ -394,7 +404,7 @@ export class VkSite {
       if (!this.isLive(active, revision)) return;
       signIn = snapshot?.signedOut === true;
     }
-    if ((!music || signIn) && !this.inForeground(active)) {
+    if ((!music || signIn) && !this.inForeground(active) && !active.historyOperation) {
       this.dispose(active); return;
     }
     // Let VK handle security checks as-is. Only choose QR on a recognized signed-out
@@ -438,10 +448,16 @@ export class VkSite {
     const revision = active.revision;
     try {
       const contents = active.view.webContents;
-      const [snapshot, media] = await Promise.all([
-        contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }]),
-        contents.executeJavaScript(playback()).catch(() => undefined),
-      ]);
+      let timer: number | ReturnType<typeof setTimeout> | undefined;
+      const answer = await Promise.race([
+        Promise.all([
+          contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }]),
+          contents.executeJavaScript(playback()).catch(() => undefined),
+        ]),
+        new Promise<undefined>((resolve) => { timer = setTimeout(resolve, 4_000); }),
+      ]).finally(() => clearTimeout(timer));
+      if (!answer) return;
+      const [snapshot, media] = answer;
       if (!this.musicReady(active) || active.revision !== revision) return;
       if (snapshot?.signedOut === true) {
         if (!this.inForeground(active)) { this.dispose(active); return; }
@@ -479,15 +495,111 @@ export class VkSite {
         track.canMute ||= previous.canMute;
       }
       const engaged = track?.playing ? true : active.state.engaged;
-      if (!active.foreground && !engaged) { this.dispose(active); return; }
+      if (!active.foreground && !engaged && !active.historyOperation) { this.dispose(active); return; }
       const started = engaged !== active.state.engaged;
       this.publishTrack(active, track, engaged, snapshot?.artwork);
       if (started) this.visibility(active);
     } catch {
       // Navigation can replace the frame before the read finishes.
-      if (this.isLive(active, revision) && !active.foreground && !active.state.engaged) this.dispose(active);
+      if (this.isLive(active, revision) && !active.foreground && !active.state.engaged && !active.historyOperation) this.dispose(active);
     }
     finally { active.reading = false; }
+  }
+
+  /**
+   * Set a history mark on a canonical recording. The exact-track proof and the
+   * only allowed mutation are co-located in the guest; the host never converts
+   * an arbitrary current player's toggle or an unverified click into success.
+   */
+  async setHistoryFeedback(owner: BrowserWindow, viewId: unknown, requestedId: unknown, action: unknown): Promise<VkHistoryFeedbackResult> {
+    const active = this.active, contents = active?.view.webContents;
+    const id = readVkTrackId(requestedId);
+    if (!id || (action !== 'favorite' && action !== 'dislike') || this.resetting ||
+      !active || active.owner !== owner || active.id !== viewId || !contents || contents.isDestroyed() ||
+      !active.windowVisible || active.minimized) return 'unavailable';
+
+    active.historyOperation?.abort();
+    const operation = new AbortController();
+    const token = randomUUID();
+    active.historyOperation = operation;
+    const deadline = Date.now() + 14_000;
+    const signal = AbortSignal.any([operation.signal, AbortSignal.timeout(14_000)]);
+    let dispatched = false;
+    const current = () => this.active === active && active.historyOperation === operation
+      && !contents.isDestroyed() && !this.resetting && active.windowVisible && !active.minimized && !signal.aborted;
+    const aborted = () => operation.signal.aborted || this.active !== active ? 'cancelled' : dispatched ? 'not-confirmed' : 'unavailable';
+    const wait = (ms: number) => delay(ms, undefined, { signal });
+    const bounded = <T>(task: Promise<T>) => new Promise<T>((resolve, reject) => {
+      if (signal.aborted) { void task.catch(() => {}); reject(signal.reason); return; }
+      const cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
+      void task.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    });
+    try {
+      if (!active.shown) {
+        const [width, height] = owner.getContentSize();
+        active.view.setBounds({ x: 0, y: 0, width: Math.max(1024, width), height: Math.max(720, height) });
+      }
+      while (current() && active.state.phase === 'loading') await wait(100);
+      if (!current()) return aborted();
+      if (active.state.signIn || active.state.phase === 'failed') return 'unavailable';
+      let revision = active.revision;
+      const probe = (set: boolean) => {
+        if (!current() || !this.musicReady(active) || revision !== active.revision) return Promise.resolve<VkHistoryProbe>('missing');
+        return bounded(contents.executeJavaScriptInIsolatedWorld(world,
+          [{ code: inspectVkHistoryFeedback(id, action, set, contents.getURL(), deadline, token) }], set)) as Promise<VkHistoryProbe>;
+      };
+      let state = await probe(false);
+      if (!current() || active.revision !== revision) return current() ? 'cancelled' : aborted();
+      if (state === 'missing') {
+        const target = withVkDomain('https://vk.ru/audio' + id, this.settings.vkDomain);
+        if (!target) return 'unavailable';
+        if (target !== contents.getURL()) {
+          // Await this specific navigation so loaded state from the old player
+          // can never satisfy the requested recording.
+          await bounded(contents.loadURL(target));
+          if (!current()) return aborted();
+        }
+        while (current() && (active.state.phase as VkSiteState['phase']) === 'loading') await wait(100);
+        if (!current()) return aborted();
+        if (!this.musicReady(active)) return 'unavailable';
+        revision = active.revision;
+      }
+
+      // Only observations are retried while awaiting the rendered controls.
+      const preparation = Math.min(deadline, Date.now() + 3_000);
+      while (current() && active.revision === revision) {
+        state = await probe(false);
+        if (!current() || active.revision !== revision) return current() ? 'cancelled' : aborted();
+        if (state === 'on') return 'confirmed';
+        if (state === 'off') break;
+        if (Date.now() >= preparation) return 'unavailable';
+        await wait(125);
+      }
+      if (!current() || active.revision !== revision) return aborted();
+      // The isolated turn rechecks the ID and state before clicking. No retry
+      // is allowed after this dispatch, even if the response is delayed/lost.
+      dispatched = true;
+      state = await probe(true);
+      if (!current() || active.revision !== revision) return 'not-confirmed';
+      if (state === 'on') return 'confirmed';
+      if (state !== 'sent') return 'unavailable';
+      const verification = Math.min(deadline, Date.now() + 2_500);
+      do {
+        await wait(150);
+        if (!current() || active.revision !== revision) return 'not-confirmed';
+        state = await probe(false);
+        if (!current() || active.revision !== revision) return 'not-confirmed';
+        if (state === 'on') return 'confirmed';
+      } while (Date.now() < verification);
+      return 'not-confirmed';
+    } catch { return aborted(); }
+    finally {
+      if (active.historyOperation === operation) {
+        active.historyOperation = undefined;
+        if (this.active === active) this.visibility(active);
+      }
+    }
   }
 
   /**
@@ -502,6 +614,7 @@ export class VkSite {
     const literal = action === 'genre' || action === 'mood' ? readVkCollectionName(name) : undefined;
     if ((action === 'genre' || action === 'mood') && !literal) return false;
     if (!active.windowVisible || active.minimized) return false;
+    active.historyOperation?.abort();
     // A background start keeps Luma's own screen in front, so the guest was opened
     // without bounds. Its catalogue only lays out inside a real viewport, so give it
     // the window's size while it stays invisible.
@@ -555,6 +668,7 @@ export class VkSite {
     const active = this.active, contents = active?.view.webContents;
     if (!active || active.owner !== owner || active.id !== id || this.resetting || !contents || contents.isDestroyed()) return false;
     if (!active.windowVisible || active.minimized || !vkSiteEntry(url)) return false;
+    active.historyOperation?.abort();
     const onPage = contents.getURL() === url;
     if (onPage && active.state.track?.playing) return true;
     if (!active.shown) {
@@ -609,6 +723,7 @@ export class VkSite {
     const active = this.active, contents = active?.view.webContents;
     if (!active || active.owner !== owner || active.id !== id || this.resetting || !contents || contents.isDestroyed()) return false;
     if (!active.windowVisible || active.minimized || !this.musicReady(active)) return false;
+    active.historyOperation?.abort();
     const revision = active.revision;
     try {
       const result: unknown = await contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkAlbum() }], true);
@@ -623,96 +738,135 @@ export class VkSite {
     } catch { return false; }
   }
 
+  private readonly commandGates = new WeakMap<VkView, ProviderCommandGate>();
+
+  private commandGate(active: VkView) {
+    let gate = this.commandGates.get(active);
+    if (!gate) { gate = new ProviderCommandGate(); this.commandGates.set(active, gate); }
+    return gate;
+  }
+
+  cancelCommand(owner: BrowserWindow, id: unknown, requestId: unknown) {
+    const active = this.active;
+    if (active?.owner === owner && active.id === id) this.commandGate(active).cancel(requestId);
+  }
+
+  async commandTracked(owner: BrowserWindow, id: unknown, action: unknown, fraction: unknown, raw: unknown): Promise<ProviderCommandResult> {
+    const request = readProviderCommandRequest(raw);
+    if (!request) return 'cancelled';
+    if (action === 'back' || action === 'music' || action === 'reload') return 'rejected';
+    return this.runCommand(owner, id, action, fraction, request);
+  }
+
   async command(owner: BrowserWindow, id: unknown, action: unknown, fraction?: unknown) {
+    return await this.runCommand(owner, id, action, fraction, { id: randomUUID(), expiresAt: Date.now() + 4000 }) === 'applied';
+  }
+
+  private async runCommand(owner: BrowserWindow, id: unknown, action: unknown, fraction: unknown, request: ProviderCommandRequest): Promise<ProviderCommandResult> {
     const active = this.active, contents = active?.view.webContents;
-    if (this.resetting || !active || active.owner !== owner || active.id !== id || !contents || contents.isDestroyed()) return false;
+    if (this.resetting || !active || active.owner !== owner || active.id !== id || !contents || contents.isDestroyed()) return 'rejected';
+    active.historyOperation?.abort();
     const foreground = this.inForeground(active) && active.shown;
-    if (action === 'back' && foreground && contents.navigationHistory.canGoBack()) { contents.navigationHistory.goBack(); return true; }
-    if (action === 'music' && foreground && !active.state.signIn) { this.navigate(active, vkMusicUrlFor(this.settings.vkDomain)); return true; }
+    if (action === 'back' && foreground && contents.navigationHistory.canGoBack()) { contents.navigationHistory.goBack(); return 'applied'; }
+    if (action === 'music' && foreground && !active.state.signIn) { this.navigate(active, vkMusicUrlFor(this.settings.vkDomain)); return 'applied'; }
     if (action === 'reload' && foreground) {
       if (vkSiteUrl(contents.getURL())) contents.reload();
       else this.navigate(active, active.entry);
-      return true;
+      return 'applied';
     }
-    const canControl = () => this.musicReady(active) && ((this.inForeground(active) && active.shown) || active.state.engaged);
-    if (!canControl()) return false;
-    const revision = active.revision;
-    const stillHere = () => canControl() && active.revision === revision;
+    const canControl = () => this.musicReady(active) && ((this.inForeground(active) && active.shown) || active.state.engaged === true);
+    if (!canControl() || typeof action !== 'string') return 'rejected';
+    const revision = active.revision, url = contents.getURL();
+    const lease = this.commandGate(active).begin(commandLane(action), request,
+      () => canControl() && active.revision === revision && contents.getURL() === url);
+    const bounded = <T>(work: Promise<T>, ms = 750) => Promise.race([work.catch(() => undefined), delay(ms).then(() => undefined)]);
     try {
-      const track = active.state.track;
-      const fromDom = async (command: VkPlaybackAction | 'seek', ratio?: number, gesture: 'click' | 'pointer' | 'trusted' = 'click') => {
-        if (!stillHere()) return false;
-        const result: unknown = await contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer(command, ratio, gesture) }], true);
-        if (result === true) return true;
-        // A trusted gesture comes back as a point: the host replays it as genuine
-        // input so a handler that ignores scripted clicks still receives a press.
-        const point = gesture === 'trusted' && result && typeof result === 'object' ? (result as { point?: { x?: unknown; y?: unknown } }).point : undefined;
-        const x = Math.round(Number(point?.x)), y = Math.round(Number(point?.y));
-        if (!Number.isFinite(x) || !Number.isFinite(y) || x <= 0 || y <= 0) return false;
-        if (contents.isDestroyed()) return false;
+      const time = await bounded(contents.executeJavaScript('performance.timeOrigin'));
+      if (!lease.live()) return 'cancelled';
+      if (typeof time !== 'number' || !Number.isFinite(time)) return 'unconfirmed';
+      const guarded = (code: string) => commandScript(code, url, time, request.expiresAt);
+      const dom = (code: string): Promise<any> => contents.executeJavaScriptInIsolatedWorld(world, [{ code: guarded(code) }], true);
+      const media = (code: string): Promise<any> => contents.executeJavaScript(guarded(code), true);
+      const read = async () => {
+        if (!lease.live()) return;
+        const [visible, element] = await Promise.all([bounded(dom(inspectVkPlayer())), bounded(media(playback()))]);
+        const track = readVkNowPlaying(visible);
+        if (!track) return;
+        return { ...track,
+          playing: typeof element?.playing === 'boolean' ? element.playing : track.playing,
+          timeline: element?.timeline?.seek || !track.timeline ? element?.timeline : track.timeline,
+          volume: typeof element?.volume === 'number' ? element.volume : track.volume,
+          muted: typeof element?.muted === 'boolean' ? element.muted : undefined,
+        };
+      };
+      const before = await read();
+      if (!lease.live()) return 'cancelled';
+      if (!before) return 'unconfirmed';
+      const ratio = vkSeekRatio(fraction);
+      const field = action === 'like' ? 'liked' : action === 'dislike' ? 'disliked' : action;
+      const isMode = field === 'liked' || field === 'disliked' || field === 'favorite' || field === 'shuffle' || field === 'repeat';
+      if (action === 'pause' && !before.playing) return 'applied';
+      if ((action === 'seek' && (ratio === undefined || !before.timeline?.seek)) ||
+        (action === 'volume' && (ratio === undefined || before.volume === undefined)) ||
+        (action === 'mute' && before.muted === undefined) ||
+        (isMode && before[field] === undefined)) return 'unconfirmed';
+      const sameTrack = (after: VkNowPlaying) => before.link && after.link
+        ? before.link === after.link : before.title === after.title && before.artist === after.artist;
+      const fromDom = async (control: VkPlaybackAction | 'seek', gesture: 'pointer' | 'trusted' = 'pointer') => {
+        if (!lease.live()) return undefined;
+        const code = inspectVkPlayer(control, ratio, gesture);
+        const guardTrack = isMode || action === 'seek';
+        const script = guardTrack
+          ? `(() => { const track = ${inspectVkPlayer()}; if (!track || (track.link && ${JSON.stringify(before.link ?? '')} ? track.link !== ${JSON.stringify(before.link ?? '')} : track.title !== ${JSON.stringify(before.title)} || track.artist !== ${JSON.stringify(before.artist)})) return false; return ${code}; })()`
+          : code;
+        const result = await bounded(dom(script));
+        if (!lease.live()) return undefined;
+        if (result === undefined) return undefined;
+        if (result === true || gesture !== 'trusted') return result === true;
+        const x = Math.round(Number(result?.point?.x)), y = Math.round(Number(result?.point?.y));
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x <= 0 || y <= 0) return result === undefined ? undefined : false;
         contents.sendInputEvent({ type: 'mouseMove', x, y });
         contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
         contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
         return true;
       };
-      const fromMedia = (command: VkPlaybackAction | 'seek', ratio?: number) => contents.executeJavaScript(playback(command, ratio), true).catch(() => false);
-      if (action === 'seek') {
-        const ratio = vkSeekRatio(fraction);
-        return ratio !== undefined && track?.timeline?.seek === true && ((await fromMedia('seek', ratio)) === true || await fromDom('seek', ratio));
-      }
-      if (action === 'volume' || action === 'mute') {
-        const ratio = vkSeekRatio(fraction);
-        if (track?.volume === undefined || (action === 'volume' ? ratio === undefined : !track.canMute)) return false;
-        return await fromDom(action, ratio) || (stillHere() && (await fromMedia(action, ratio)) === true);
-      }
-      const modes = ['shuffle', 'repeat', 'favorite', 'like', 'dislike'] as const;
-      const toggle = (modes as readonly unknown[]).includes(action) ? action as typeof modes[number] : undefined;
-      if (toggle) {
-        // The published snapshot is a poll behind the rendered player, so a stale
-        // "not offered" flag must not refuse a control that is on screen.
-        const field = toggle === 'like' ? 'liked' : toggle === 'dislike' ? 'disliked' : toggle;
-        const read = async () => readVkNowPlaying(await contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }])
-          .catch(() => undefined))?.[field];
-        const before = await read();
-        // A verified change is published at once, so the card answers the press
-        // instead of waiting for the next poll of a player that may be hidden.
-        const publishMode = (value: unknown) => {
-          const current = active.state.track;
-          if (!current) return;
-          if (field === 'repeat') {
-            if (value === 'off' || value === 'one' || value === 'all') this.publish(active, { track: { ...current, repeat: value } });
-          } else if (typeof value === 'boolean') {
-            this.publish(active, { track: { ...current, [field]: value } as VkNowPlaying });
-          }
-        };
-        const settled = async () => {
-          const after = await read();
-          if (after === before) return false;
-          publishMode(after);
-          return true;
-        };
-        // Without a readable state the switch cannot be verified, so it gets a
-        // single faithful gesture instead of two presses that could cancel out.
-        if (!await fromDom(toggle, undefined, before === undefined ? 'trusted' : 'pointer')) return false;
-        if (before === undefined) return true;
-        // VK applies a mode locally but a feedback mark after a server round trip,
-        // so the first press is given time before it is ever repeated.
-        for (const pause of [340, 260]) {
-          await delay(pause);
-          if (await settled()) return true;
+      const fromMedia = (control: VkPlaybackAction | 'seek') => lease.live() ? bounded(media(playback(control, ratio))) : Promise.resolve(undefined);
+      let sent: unknown;
+      if (action === 'seek' || action === 'volume' || action === 'mute') {
+        sent = await fromMedia(action);
+        if (sent === false) sent = await fromDom(action);
+      } else if (isMode) {
+        sent = await fromDom(action as VkPlaybackAction, 'trusted');
+      } else if (action === 'pause' || VK_TRANSPORT.some((value) => value === action)) {
+        const control = action as VkPlaybackAction;
+        sent = await fromMedia(control);
+        if (sent === false) sent = await fromDom(control);
+        if (sent === false && lease.live() && (control === 'toggle' || control === 'pause')) {
+          // A detached audio element has neither a handler nor a visible button.
+          // Try it only after both routes explicitly reported that nothing was sent.
+          sent = await bounded(media(playback(control, undefined, true)));
         }
-        // Scripted clicks are ignored by some builds; replay it as genuine input.
-        if (!await fromDom(toggle, undefined, 'trusted')) return false;
-        await delay(460);
-        return await settled();
+      } else return 'rejected';
+      if (!lease.live()) return 'cancelled';
+      if (sent !== true) return sent === false ? 'rejected' : 'unconfirmed';
+      for (const wait of [160, 300, 540, 800]) {
+        await delay(wait);
+        if (!lease.live()) return 'cancelled';
+        const after = await read();
+        if (!lease.live()) return 'cancelled';
+        if (!after) continue;
+        if (action === 'pause' && !after.playing) return 'applied';
+        if (action === 'toggle' && after.playing !== before.playing) return 'applied';
+        if ((action === 'next' || action === 'previous') && !sameTrack(after)) return 'applied';
+        if (action === 'seek' && ratio !== undefined && before.timeline && after.timeline && sameTrack(after)
+          && Math.abs(after.timeline.position - ratio * before.timeline.duration) <= 2) return 'applied';
+        if (action === 'volume' && ratio !== undefined && after.volume !== undefined && Math.abs(after.volume - ratio) <= .02) return 'applied';
+        if (action === 'mute' && after.muted !== undefined && after.muted !== before.muted) return 'applied';
+        if (isMode && sameTrack(after) && after[field] !== undefined && after[field] !== before[field]) return 'applied';
       }
-      if (action !== 'pause' && !VK_TRANSPORT.some((value) => value === action)) return false;
-      const transport = action as typeof VK_TRANSPORT[number] | 'pause';
-      if (transport !== 'pause' && !track?.[transport]) return false;
-      if (await fromMedia(transport) === true || await fromDom(transport)) return true;
-      return (transport === 'toggle' || transport === 'pause') && stillHere() && await contents.executeJavaScript(playback(transport, undefined, true), true) === true;
-    } catch { return false; }
-    finally { void this.readTrack(active); }
+      return 'unconfirmed';
+    } catch { return lease.live() ? 'unconfirmed' : 'cancelled'; }
+    finally { lease.done(); void this.readTrack(active); }
   }
 
   async clear(owner: BrowserWindow, id: unknown, message: Electron.MessageBoxOptions) {

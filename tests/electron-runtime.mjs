@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, session } from 'electron';
+import { APP_PROFILE_DIR } from '../dist-electron/src/shared/app-info.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'luma-runtime-'));
@@ -74,6 +75,11 @@ async function inspect() {
   contents.setAudioMuted(true);
   await waitFor('application page', () => contents.getURL().startsWith('luma://app/'));
   const run = (script, ms = 15_000) => withTimeout(contents.executeJavaScript(script, true), ms, 'executeJavaScript');
+
+  await check('the source-built desktop app uses its development profile without a Vite server', () => {
+    assert.equal(app.isPackaged, false);
+    assert.equal(app.getPath('userData'), join(profile, `${APP_PROFILE_DIR} Dev`));
+  });
 
   await check('the window was created with sandbox, isolated context and no Node in the renderer', () => {
     const preferences = contents.getLastWebPreferences();

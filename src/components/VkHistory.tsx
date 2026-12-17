@@ -4,6 +4,7 @@ import { VK_ARTWORK_URL } from '../data/artwork';
 import { useText } from '../i18n/context';
 import { vkHistoryDestination, vkHistoryKey } from '../shared/vk-history';
 import type { VkHistoryEntry } from '../shared/vk-history';
+import { vkHistoryTrackId } from '../shared/vk-site';
 import { Artwork } from './Artwork';
 import './vk-history.css';
 
@@ -64,8 +65,9 @@ export function VkHistoryRows({ entries, open, actions }: { entries: readonly Vk
       const label = t(playable ? 'Включить {0} в VK Музыке' : 'Открыть {0} в VK', entry.title);
       const start = () => { if (actions?.play) actions.play(entry); else if (url) open?.(url); };
       const buttons: { label: string; icon: typeof Plus; run(): void }[] = [];
-      if (actions?.addToLibrary) buttons.push({ label: t('Добавить в мою музыку'), icon: Plus, run: () => actions.addToLibrary!(entry) });
-      if (actions?.dislike) buttons.push({ label: t('Не нравится'), icon: ThumbsDown, run: () => actions.dislike!(entry) });
+      const identifiable = !!vkHistoryTrackId(entry.link);
+      if (identifiable && actions?.addToLibrary) buttons.push({ label: t('Добавить в мою музыку'), icon: Plus, run: () => actions.addToLibrary!(entry) });
+      if (identifiable && actions?.dislike) buttons.push({ label: t('Не нравится'), icon: ThumbsDown, run: () => actions.dislike!(entry) });
       if (actions?.openAlbum) buttons.push({ label: t('Открыть альбом'), icon: Disc3, run: () => actions.openAlbum!(entry) });
       if (actions?.copyLink || url) buttons.push({ label: t('Скопировать ссылку'), icon: Copy, run: () => actions?.copyLink ? actions.copyLink(entry) : url && void navigator.clipboard.writeText(url).catch(() => {}) });
       return <li key={key} className="vk-history-row">

@@ -5,9 +5,9 @@ import { readReleaseHistory } from '../src/shared/release-updates.js';
 import { withVkDomain } from '../src/shared/vk-site.js';
 
 test('lab settings fall back to the documented defaults and reject junk', () => {
-  assert.deepEqual(readLabSettings(undefined), { vkDomain: 'vk.ru', unencryptedStorage: false, proxy: { enabled: false, host: '', port: '' } });
+  assert.deepEqual(readLabSettings(undefined), { vkDomain: 'vk.ru', proxy: { enabled: false, host: '', port: '' } });
   assert.deepEqual(readLabSettings({ vkDomain: 'evil.example', unencryptedStorage: 'yes', proxy: { enabled: 1, host: 'http://127.0.0.1', port: '70000' } }),
-    { vkDomain: 'vk.ru', unencryptedStorage: false, proxy: { enabled: false, host: '', port: '' } });
+    { vkDomain: 'vk.ru', proxy: { enabled: false, host: '', port: '' } });
   assert.equal(readLabSettings({ vkDomain: 'vk.com' }).vkDomain, 'vk.com');
 });
 
@@ -15,7 +15,7 @@ test('a patch only touches known fields and keeps the rest', () => {
   const stored = readLabSettings({ vkDomain: 'vk.com', proxy: { enabled: true, host: '127.0.0.1', port: '1080' } });
   const merged = mergeLabSettings(stored, { unencryptedStorage: true, proxy: { port: '8080' } });
   assert.equal(merged.vkDomain, 'vk.com');
-  assert.equal(merged.unencryptedStorage, true);
+  assert.equal(Object.hasOwn(merged, 'unencryptedStorage'), false);
   assert.deepEqual(merged.proxy, { enabled: true, host: '127.0.0.1', port: '8080' });
   assert.equal(mergeLabSettings(stored, { removed: true, proxy: 'nonsense' }).proxy.host, '127.0.0.1');
 });

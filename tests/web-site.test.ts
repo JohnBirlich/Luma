@@ -46,10 +46,10 @@ test('the mirrored track keeps only bounded text and plausible seconds', () => {
 });
 
 test('only known actions reach the guest console', () => {
-  for (const action of ['previous', 'toggle', 'next', 'seek', 'back', 'reload', 'home', 'login']) assert.equal(readWebAction(action), action);
+  for (const action of ['previous', 'toggle', 'next', 'play', 'pause', 'seek', 'back', 'reload', 'home', 'login']) assert.equal(readWebAction(action), action);
   // Each site's own switches travel the same way: Luma only presses what the page renders.
   for (const action of ['like', 'dislike', 'favorite', 'shuffle', 'repeat']) assert.equal(readWebAction(action), action);
-  for (const value of ['play', 'eval', '', null, 42]) assert.equal(readWebAction(value), undefined);
+  for (const value of ['eval', '', null, 42]) assert.equal(readWebAction(value), undefined);
 });
 
 test('the switched marks of the playing service survive only as booleans', () => {

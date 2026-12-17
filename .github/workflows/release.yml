@@ -43,6 +43,18 @@ jobs:
               .path == ".github/workflows/windows.yml" and .event == "push" and
               .head_branch == $branch and .head_repository.full_name == $repo and
               .head_sha == $sha and .status == "completed" and .conclusion == "success"'
+      - name: Require successful Fast checks for this exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs" \
+            -f event=push -f head_sha="$GITHUB_SHA" -f branch="$GITHUB_REF_NAME" -f per_page=20 |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" '
+              [.workflow_runs[] | select(
+                .path == ".github/workflows/checks.yml" and .event == "push" and
+                .head_branch == $branch and .head_repository.full_name == $repo and .head_sha == $sha
+              )] | max_by(.id) | .status == "completed" and .conclusion == "success"'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Luma-Windows-x64

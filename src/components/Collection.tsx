@@ -148,7 +148,7 @@ export function NowPlayingCard(props: NowPlayingProps) {
             aria-label={t('Таймер сна')} title={t('Таймер сна')}><Clock3 size={17} /></button>
           {site && <button type="button" className="button outline-button" onClick={props.closeVk}
             aria-label={closeLabel} title={closeLabel}><X size={17} /></button>}
-          {track && !radio && (site || (native && !native.demo && !sessionCatalogId(native.id))) && <button type="button" className="button outline-button"
+          {track && !radio && (site ? !!props.shareSite : (native && !native.demo && !sessionCatalogId(native.id))) && <button type="button" className="button outline-button"
             onClick={() => { if (site) props.shareSite?.(); else if (native) props.shareTrack(native); }}
             aria-label={t('Поделиться треком')} title={site ? t('Скопировать ссылку на трек') : t('Поделиться треком')}><Share2 size={16} /></button>}
           {native && !native.demo && !native.online && <button type="button" className="button outline-button track-details-button" onClick={() => props.editDetails(native.id)}

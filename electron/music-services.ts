@@ -1,6 +1,6 @@
 import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { SafeStorage } from 'electron';
+import type { SecureCredentialStorage } from './credential-storage.js';
 import { createGeniusLookup } from '../src/shared/genius.js';
 import { createJamendoSearch } from '../src/shared/jamendo.js';
 import { readListeningEvent } from '../src/shared/lastfm.js';
@@ -43,14 +43,14 @@ export class DesktopMusicServices {
   private seen = new Set<string>();
   onChange?: (service: CredentialService, status: MusicServiceStatus) => void;
 
-  private constructor(private file: string, private storage: SafeStorage, fetcher: PublicApiFetch, version: string, private now: () => number) {
+  private constructor(private file: string, private storage: SecureCredentialStorage, fetcher: PublicApiFetch, version: string, private now: () => number) {
     this.genius = createGeniusLookup(fetcher);
     this.jamendo = createJamendoSearch(fetcher);
     this.listenbrainz = createListenBrainzApi(fetcher, version);
     this.optedInAt = Math.floor(this.now() / 1000);
   }
 
-  static async open(file: string, storage: SafeStorage, fetcher: PublicApiFetch, version: string, now = Date.now) {
+  static async open(file: string, storage: SecureCredentialStorage, fetcher: PublicApiFetch, version: string, now = Date.now) {
     const result = new DesktopMusicServices(file, storage, fetcher, version, now);
     if (!result.persistent()) return result;
     try {

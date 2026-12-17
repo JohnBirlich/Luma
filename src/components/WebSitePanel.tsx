@@ -81,12 +81,15 @@ export function WebSitePanel({ controller, connected, close }: {
   }}>
     <header className="vk-site-bar">
       <button className="icon-button" type="button" disabled={!state.back || resetting} aria-label={t('Назад по сайту')} title={t('Назад по сайту')} onClick={() => send('back')}><ArrowLeft size={17} /></button>
-      <button className="icon-button" type="button" disabled={resetting} aria-label={t('Обновить страницу сайта')} title={t('Обновить страницу сайта')} onClick={() => send('reload')}><RotateCw size={16} /></button>
+      <button className="icon-button" type="button" disabled={resetting || state.resetFailed} aria-label={t('Обновить страницу сайта')} title={t('Обновить страницу сайта')} onClick={() => send('reload')}><RotateCw size={16} /></button>
       <span className="vk-site-origin" role="status"><LockKeyhole size={13} /><strong>{state.host || config.label}</strong>
         <small>{t(state.phase === 'loading' ? 'Загружаем…' : state.phase === 'failed' ? 'Недоступно' : 'Официальный сайт')}</small></span>
       <button className="icon-button" type="button" disabled={state.phase !== 'ready' || resetting} aria-label={t('На главную сайта')} title={t('На главную сайта')} onClick={() => send('home')}><Globe2 size={17} /></button>
       <button className="icon-button" type="button" disabled={resetting || state.phase === 'loading'} aria-label={t('Сбросить сессию сайта')} title={t('Сбросить сессию сайта')}
-        onClick={() => { setNotice(''); void controller.reset(); }}><RotateCcw size={17} /></button>
+        onClick={() => {
+          setNotice('');
+          void controller.reset().then((ok) => { if (!ok) setNotice('Не удалось подтвердить очистку сессии сайта.'); });
+        }}><RotateCcw size={17} /></button>
       <button className="icon-button" type="button" aria-label={t('Закрыть веб-плеер')} title={t('Закрыть веб-плеер')} onClick={close}><X size={19} /></button>
     </header>
     {state.signIn && <div className="vk-site-login">
@@ -101,10 +104,10 @@ export function WebSitePanel({ controller, connected, close }: {
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
       {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}
       {(state.phase === 'failed' || (state.phase === 'loading' && stalled)) && <div className="vk-site-error" role="status">
-        <h3>{t(state.phase === 'failed' ? 'Сайт не загрузился' : 'Сайт долго не отвечает')}</h3>
-        <p>{t('Проверьте сеть и повторите попытку.')}</p>
+        <h3>{t(state.resetFailed ? 'Не удалось подтвердить очистку сессии сайта.' : state.phase === 'failed' ? 'Сайт не загрузился' : 'Сайт долго не отвечает')}</h3>
+        <p>{t(state.resetFailed ? 'Повторите сброс. До завершения сайт не будет открыт.' : 'Проверьте сеть и повторите попытку.')}</p>
         {state.error && <p className="vk-site-error-code">{state.error}</p>}
-        <button className="button primary-button" type="button" onClick={() => { setStalled(false); send('reload'); }}>{t('Повторить')}</button></div>}
+        {!state.resetFailed && <button className="button primary-button" type="button" onClick={() => { setStalled(false); send('reload'); }}>{t('Повторить')}</button>}</div>}
     </div>
   </section>;
 }

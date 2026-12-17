@@ -312,9 +312,14 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     return id && `https://vk.ru/audio${id}`;
   };
   const trackAnchors = (root: Element) => [...root.querySelectorAll<HTMLAnchorElement>('a[href]')].filter(a => recording(a));
-  const directLink = (root: Element) => {
-    const hrefs = new Set(trackAnchors(root).filter(readable).map(recording));
-    return hrefs.size === 1 ? [...hrefs][0] : undefined;
+  const directLinks = (root: Element) => {
+    const found = trackAnchors(root).filter(link => readable(link) &&
+      (root.matches(trackRow) ? link.closest(trackRow) === root : !link.closest(trackRow) && !!link.closest(titleSelector))).map(recording);
+    for (const attr of ['data-full-id', 'data-track-id', 'data-audio-id']) {
+      const id = root.getAttribute(attr);
+      if (id && /^-?[1-9]\d{0,14}_[1-9]\d{0,14}$/.test(id)) found.push('https://vk.ru/audio' + id);
+    }
+    return found.filter(Boolean);
   };
   const names = (root: Element) => {
     let title = text(root, titleSelector), artist = text(root, artistSelector);
@@ -338,7 +343,8 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     title: text(row, '.audio_row__title_inner, .audio_row__title, [data-testid="audio-track-title"]'),
     artist: text(row, '.audio_row__performers, [data-testid="audio-track-artist"]'),
   }))];
-  const playerLink = relevant.map(directLink).find(Boolean);
+  const exactLinks = new Set(relevant.filter(root => inPage.includes(root) || compact.includes(root) || rows.includes(root)).flatMap(directLinks));
+  const playerLink = exactLinks.size === 1 ? [...exactLinks][0] : undefined;
   // A newer VK catalogue can have the only rendered copy of the active cover.
   // Look at bounded, identifiable music rows, and require either a matching
   // track link or one unambiguous match for the current title and artist.
@@ -358,7 +364,9 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   const playingRows = rendered.filter(row => row.active);
   const matching = playingRows.length ? playingRows : rendered;
   const row = matching[0] && matching.every(other => other.href === matching[0].href) ? matching[0] : undefined;
-  const link = playerLink ?? row?.href;
+  // An ordinary catalogue row matched only by labels is useful for artwork, never as a recording ID.
+  const exact = new Set([...exactLinks, ...playingRows.map(row => row.href).filter(Boolean)]);
+  const link = exact.size === 1 ? [...exact][0] : undefined;
   const artwork: string[] = [];
   const host = new RegExp(artworkHost);
   const isCdn = (src: string) => {

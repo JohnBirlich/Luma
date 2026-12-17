@@ -117,7 +117,7 @@ export const NO_CAPABILITIES: MusicCapabilities = { declared: new Set<MusicFeatu
 export const supportsFeature = (capabilities: MusicCapabilities | undefined, feature: MusicFeature) =>
   !!capabilities && capabilities.declared.has(feature) && capabilities.available.has(feature);
 
-export const MUSIC_ERROR_CODES = ['unsupported', 'unavailable', 'invalid', 'timeout', 'cancelled', 'failed', 'no-track'] as const;
+export const MUSIC_ERROR_CODES = ['unsupported', 'unavailable', 'invalid', 'timeout', 'cancelled', 'failed', 'unconfirmed', 'no-track'] as const;
 export type MusicErrorCode = typeof MUSIC_ERROR_CODES[number];
 
 export type MusicResult =
@@ -136,6 +136,7 @@ export function musicErrorText(result: MusicResult): string | undefined {
     case 'no-track': return 'Сервис не показывает трек.';
     case 'timeout': return 'Сервис не ответил вовремя.';
     case 'cancelled': return 'Действие отменено.';
+    case 'unconfirmed': return 'Команда отправлена, но сервис не подтвердил изменение.';
     case 'invalid': return 'Некорректная команда.';
     default: return 'Сервис не принял действие.';
   }

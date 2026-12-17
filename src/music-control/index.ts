@@ -8,6 +8,7 @@ import { CommandRouter } from './command-router.js';
 import type { MusicCommandEvent, RouterOptions } from './command-router.js';
 import { EventBus } from './event-bus.js';
 import { PlaybackCoordinator } from './playback-coordinator.js';
+import type { PlaybackReading, PlaybackSource } from './playback-coordinator.js';
 import { ProviderRegistry } from './provider-registry.js';
 import { ServiceDetector } from './service-detector.js';
 import type { MusicFocus } from './service-detector.js';
@@ -20,8 +21,9 @@ import type { WebSiteId } from '../shared/web-site.js';
 export interface MusicControlPorts {
   /** Present while a VK guest exists; the pane's own preload call is the only way out. */
   readonly vk?: VkAdapterPort;
-  /** At most one web service is open at a time, so its site travels with the port. */
-  readonly web?: { readonly site: WebSiteId; readonly port: WebAdapterPort };
+  /** The page being browsed is independent of every provider's playback port. */
+  readonly web?: Partial<Record<WebSiteId, WebAdapterPort>>;
+  readonly local?: { playing(): boolean; pause(): boolean };
 }
 
 /**
@@ -42,15 +44,14 @@ export class MusicControl {
   private readonly router: CommandRouter;
   private readonly coordinator: PlaybackCoordinator;
   private vk?: VkAdapterPort;
-  private web?: { site: WebSiteId; port: WebAdapterPort };
+  private readonly web = new Map<WebSiteId, WebAdapterPort>();
+  private local?: MusicControlPorts['local'];
 
   constructor(ports: MusicControlPorts = {}, options: RouterOptions = {}) {
     this.router = new CommandRouter(this.registry, this.capabilities, this.commandBus, options);
-    this.coordinator = new PlaybackCoordinator(this.router);
-    this.stateBus.subscribe(({ state }) => {
-      this.detector.note(state);
-      void this.coordinator.observe(state, this.states.all());
-    });
+    this.coordinator = new PlaybackCoordinator(async (source) =>
+      source === 'local' ? this.local?.pause() ?? true : (await this.router.execute(source, { kind: 'pause' })).ok);
+    this.stateBus.subscribe(({ state }) => { this.detector.note(state); });
     this.attach(ports);
   }
 
@@ -66,14 +67,16 @@ export class MusicControl {
       this.vk = undefined;
       this.detach('vk');
     }
-    const web = ports.web;
-    if (web && (web.site !== this.web?.site || web.port !== this.web?.port)) {
-      if (this.web) this.detach(this.web.site);
-      this.web = web;
-      this.registry.register(web.site === 'spotify' ? createSpotifyAdapter(web.port) : createYandexAdapter(web.port));
-    } else if (!web && this.web) {
-      this.detach(this.web.site);
-      this.web = undefined;
+    this.local = ports.local;
+    for (const site of ['spotify', 'yandex'] as const) {
+      const port = ports.web?.[site];
+      if (port === this.web.get(site)) continue;
+      this.detach(site);
+      this.web.delete(site);
+      if (port) {
+        this.web.set(site, port);
+        this.registry.register(site === 'spotify' ? createSpotifyAdapter(port) : createYandexAdapter(port));
+      }
     }
   }
 
@@ -82,7 +85,6 @@ export class MusicControl {
     this.capabilities.clear();
     this.detector.forget(provider);
     this.states.clear(provider);
-    this.coordinator.forget(provider);
     this.router.cancel(provider);
   }
 
@@ -90,22 +92,35 @@ export class MusicControl {
    * One poll of every mounted service: publish what changed, then answer who owns the
    * stage. Called from the renderer's existing poll cadence, so no new timer appears.
    */
-  sync(now = Date.now()): MusicFocus {
+  sync(now = Date.now(), arbitrate = true): MusicFocus {
+    const readings: PlaybackReading[] = [{ provider: 'local', playing: this.local?.playing() ?? false }];
     for (const adapter of this.registry.list()) {
       const snapshot = adapter.snapshot();
       if (!snapshot) {
         if (this.states.get(adapter.id)) {
           this.states.clear(adapter.id);
           this.detector.forget(adapter.id);
-          this.coordinator.forget(adapter.id);
         }
         continue;
       }
       this.capabilities.remember(adapter, snapshot);
       this.states.publish(adapter.id, snapshot, { at: now });
+      readings.push({ provider: adapter.id, playing: snapshot.playing });
     }
-    void this.coordinator.reconcile(this.states.all(), now);
+    this.coordinator.update(readings, now, arbitrate);
     return this.detector.focus(now);
+  }
+
+  playbackOwner(): PlaybackSource { return this.coordinator.owner; }
+
+  prepareLocal() {
+    this.sync(Date.now(), false);
+    return this.coordinator.prepare('local');
+  }
+
+  stopAll() {
+    this.sync(Date.now(), false);
+    return this.coordinator.stopAll();
   }
 
   execute(provider: MusicProviderId, command: MusicCommand): Promise<MusicResult> {
@@ -140,7 +155,8 @@ export class MusicControl {
     this.stateBus.clear();
     this.commandBus.clear();
     this.vk = undefined;
-    this.web = undefined;
+    this.web.clear();
+    this.local = undefined;
   }
 }
 

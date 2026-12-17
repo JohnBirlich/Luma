@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { ProviderCommandRequest, ProviderCommandResult } from '../shared/provider-command';
 import type { WebBounds, WebSiteAction, WebSiteId, WebSiteState } from '../shared/web-site';
 
 export interface WebSiteSession {
@@ -8,88 +9,104 @@ export interface WebSiteSession {
   resetting: boolean;
 }
 
+type Sessions = Partial<Record<WebSiteId, WebSiteSession>>;
 const initial: WebSiteState = { phase: 'loading', host: '', back: false, signIn: false };
 let nextView = 0;
 
-/**
- * Owns the guest of Яндекс Музыка or Spotify for as long as Luma runs, so switching to
- * another tab does not throw away a loading page or its login.
- */
-export function useWebSite(onClosed: () => void) {
+/** One session per provider; switching the visible tab neither reassigns IDs nor stops sound. */
+export function useWebSite(onClosed: (site: WebSiteId) => void, selected?: WebSiteId) {
   const api = window.luma?.webSite;
-  const [view, setView] = useState<WebSiteSession>();
-  const active = useRef<WebSiteSession>(undefined);
-  const store = useCallback((session?: WebSiteSession) => {
-    active.current = session;
-    setView(session);
+  const [sessions, setSessions] = useState<Sessions>({});
+  const active = useRef<Sessions>({});
+  const store = useCallback((site: WebSiteId, session?: WebSiteSession) => {
+    const next = { ...active.current };
+    if (session) next[site] = session;
+    else delete next[site];
+    active.current = next;
+    setSessions(next);
   }, []);
 
   useLayoutEffect(() => {
     if (!api) return;
     const unsubscribe = api.onState((id, state) => {
-      const session = active.current;
-      if (session?.id !== id) return;
-      if (state.phase === 'closed') { store(); onClosed(); }
-      else store({ ...session, state });
+      const session = Object.values(active.current).find((item) => item?.id === id);
+      if (!session) return;
+      if (state.phase === 'closed') {
+        store(session.site);
+        onClosed(session.site);
+      } else store(session.site, { ...session, state });
     });
     return () => {
       unsubscribe();
-      const session = active.current;
-      active.current = undefined;
-      if (session) void api.close(session.id).catch(() => {});
+      for (const session of Object.values(active.current)) {
+        if (session) void api.close(session.id).catch(() => {});
+      }
+      active.current = {};
     };
   }, [api, onClosed, store]);
 
   const open = useCallback((site: WebSiteId) => {
-    if (!api) return;
-    const current = active.current;
-    if (current?.site === site && current.state.phase !== 'failed') return;
-    // The service that was on screen is not closed: the host parks its guest, and the
-    // same page comes back where it was when the tab returns (a track may still play).
-    if (current) void api.layout(current.id, null, false).catch(() => {});
+    if (!api || active.current[site]) return;
     const id = ++nextView;
-    store({ id, site, state: initial, resetting: false });
-    void api.open(id, site, '', null).catch(() => {
-      const session = active.current;
-      if (session?.id === id) store({ ...session, state: { ...initial, phase: 'failed' } });
-    });
+    store(site, { id, site, state: initial, resetting: false });
+    const fail = () => {
+      const session = active.current[site];
+      if (session?.id === id) store(site, { ...session, state: { ...initial, phase: 'failed' } });
+    };
+    void api.open(id, site, '', null).then((ok) => { if (!ok) fail(); }, fail);
   }, [api, store]);
 
-  const close = useCallback(() => {
-    const session = active.current;
+  const closeFor = useCallback((site: WebSiteId) => {
+    const session = active.current[site];
     if (!api || !session) return;
-    store();
-    onClosed();
+    store(site);
+    onClosed(site);
     void api.close(session.id).catch(() => {});
   }, [api, onClosed, store]);
+  const close = useCallback(() => { if (selected) closeFor(selected); }, [closeFor, selected]);
 
   const layout = useCallback((id: number, bounds: WebBounds | null, foreground: boolean) => {
     void api?.layout(id, bounds, foreground).catch(() => {});
   }, [api]);
 
-  const command = useCallback((action: WebSiteAction, fraction?: number) => {
-    const session = active.current;
+  const commandFor = useCallback((site: WebSiteId, action: WebSiteAction, fraction?: number) => {
+    const session = active.current[site];
     return api && session && !session.resetting ? api.command(session.id, action, fraction).catch(() => false) : Promise.resolve(false);
   }, [api]);
+  const command = useCallback((action: WebSiteAction, fraction?: number) =>
+    selected ? commandFor(selected, action, fraction) : Promise.resolve(false), [commandFor, selected]);
 
-  /** The sleep timer and any local track take the sound back from every site. */
-  const pause = useCallback(() => {
-    if (!api) return;
-    void api.pause().catch(() => {});
+  const trackedViews = useRef(new Map<string, { site: WebSiteId; id: number }>());
+  const commandTrackedFor = useCallback(async (site: WebSiteId, action: WebSiteAction,
+    fraction: number | undefined, request: ProviderCommandRequest): Promise<ProviderCommandResult> => {
+    const session = active.current[site];
+    if (!api || !session || session.resetting) return 'rejected';
+    trackedViews.current.set(request.id, { site, id: session.id });
+    try { return await api.commandTracked(session.id, action, fraction, request); }
+    catch { return 'unconfirmed'; }
+    finally { trackedViews.current.delete(request.id); }
+  }, [api]);
+  const cancelCommandFor = useCallback((site: WebSiteId, requestId: string) => {
+    const target = trackedViews.current.get(requestId);
+    if (target?.site === site) void api?.cancelCommand(target.id, requestId).catch(() => {});
   }, [api]);
 
-  const reset = useCallback(() => {
-    const session = active.current;
-    if (!api || !session) return Promise.resolve(false);
-    store({ ...session, resetting: true });
-    const done = () => {
-      const latest = active.current;
-      if (latest?.id === session.id) store({ ...latest, state: initial, resetting: false });
-    };
-    return api.reset(session.id).then(done, done);
-  }, [api, store]);
+  const reset = useCallback(async () => {
+    const site = selected;
+    if (!api || !site) return false;
+    const session = active.current[site];
+    if (!session || session.resetting) return false;
+    store(site, { ...session, resetting: true });
+    try { return await api.reset(session.id); }
+    catch { return false; }
+    finally {
+      const current = active.current[site];
+      if (current?.id === session.id) store(site, { ...current, resetting: false });
+    }
+  }, [api, selected, store]);
 
-  return { view, open, close, layout, command, reset, pause };
+  return { view: selected ? sessions[selected] : undefined, sessions, open, close, closeFor, layout,
+    command, commandFor, commandTrackedFor, cancelCommandFor, reset };
 }
 
 export type WebSiteController = ReturnType<typeof useWebSite>;

@@ -29,17 +29,15 @@ export function readVkHistory(value: unknown): VkHistoryEntry[] {
     if (entry && !result.some(other => vkHistoryKey(other) === vkHistoryKey(entry))) result.push(entry);
     if (result.length >= VK_HISTORY_LIMIT) break;
   }
-  // Reconcile an entry previously saved without its canonical link, without
-  // dropping distinct recordings that happen to have the same title and artist.
-  return result.filter((entry) => entry.link || result.filter(other => other.link && identity(other) === identity(entry)).length !== 1);
+  return result;
 }
 
 export function rememberVkListen(items: VkHistoryEntry[], value: unknown): VkHistoryEntry[] {
   const entry = readVkHistoryEntry(value);
   if (!entry) return items;
   const label = identity(entry);
-  const exact = items.filter(other => other.link && identity(other) === label);
-  const link = entry.link ?? (exact.length === 1 ? exact[0].link : undefined);
+  // An equal title/artist cannot identify a recording: do not inherit another listen's ID.
+  const link = entry.link;
   // A later listen without a cover address keeps the artwork that already worked.
   const known = entry.artwork ?? (link ? items.find(other => other.link === link)?.artwork : undefined)
     ?? items.find(other => identity(other) === label)?.artwork;
