@@ -1485,10 +1485,13 @@ async function smoke() {
       await waitFor('VK sleep timer is available', () => run(`!!document.querySelector('.sleep-timer button')`));
       await click('.sleep-timer button:first-child');
       await waitFor('VK timer has a deadline', () => run(`document.querySelector('.sleep-timer button')?.textContent === 'Отменить таймер'`));
+      assert.equal(await guestRun('fixtureAudio.paused'), true);
+      await guestRun('window.fixtureAction = "already-paused-before-sleep"');
       await run(`void (window.originalClock = Date.now, Date.now = () => window.originalClock() + 6 * 60_000)`);
       try {
         powerMonitor.emit('resume');
-        await waitFor('sleep timer cannot resume a paused VK track', async () => await guestRun('fixtureAudio.paused && fixtureAction === "pause"')
+        await waitFor('sleep timer cannot resume or toggle a paused VK track', async () =>
+          await guestRun('fixtureAudio.paused && fixtureAction === "already-paused-before-sleep"')
           && await run(`document.querySelector('.sleep-timer button')?.textContent === '5 мин'`));
       } finally { await run(`void (Date.now = window.originalClock, delete window.originalClock)`); }
       await closeSettings();
