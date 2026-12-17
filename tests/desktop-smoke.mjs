@@ -1134,8 +1134,7 @@ async function smoke() {
       await isolatedVk.cookies.remove(authCookie.url, authCookie.name);
       await click('.vk-site-bar [aria-label="Закрыть сайт VK"]');
       await waitFor('explicit close destroys the website', () => !vkView());
-      await click('.player-bar .play-button');
-      await waitFor('Luma can resume its own stream', () => run(`!document.querySelector('${onlineAudio}').paused`));
+      await waitFor('Opening and closing an idle VK search leaves Luma playback running', () => run(`!document.querySelector('${onlineAudio}').paused`));
       await click('[data-home-tab="home"]');
       await waitFor('genres, moods and former Browse collections are together, in order', () => run(`(() => {
         const headings = [...document.querySelectorAll('.home-page .hub-shelf-head h2')].map(h => h.textContent);
@@ -1214,7 +1213,7 @@ async function smoke() {
       assert.deepEqual(vkRequests.slice(startRequest), [VK_MUSIC_URL, vkSignInUrl(VK_MUSIC_URL), fakeQr(VK_MUSIC_URL)]);
       assert.equal(await run(`!!document.querySelector('.vk-site-intro, .vk-site a[target="_blank"], [data-vk-open], iframe')`), false);
       assert.equal(await run(`!!document.querySelector('.vk-site-bar [data-vk-reset]:enabled')`), true);
-      assert.equal(await run(`document.querySelector('${onlineAudio}').paused`), true);
+      assert.equal(await run(`document.querySelector('${onlineAudio}').paused`), false, 'opening VK sign-in never pauses the local deck');
       assert.equal(await firstView.webContents.executeJavaScript('typeof window.__lumaVkPlayback'), 'undefined');
 
       app.emit('second-instance', {}, [process.execPath, '--', musicLaunchUrl(vkLink)]);

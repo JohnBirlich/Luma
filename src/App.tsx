@@ -148,7 +148,7 @@ export default function App() {
     web: { yandex: webPort('yandex'), spotify: webPort('spotify') },
     local: { playing: () => localTransport.current?.playing() ?? false, pause: () => localTransport.current?.pause() ?? true },
   });
-  const { owner, sync: syncPlayback, prepareLocal, stopAll: stopPlayback } = music;
+  const { owner, sync: syncPlayback, prepare: prepareSource, prepareLocal, stopAll: stopPlayback } = music;
   const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk } = vkSite;
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
   const settingsFrom = useRef<{ page: Exclude<Page, 'settings'>; top: number }>({ page: 'player', top: 0 });
@@ -1100,14 +1100,17 @@ export default function App() {
     const url = vkHistoryDestination(entry);
     if (!window.luma?.vkSite || !connected || !url) return;
     const deadline = Date.now() + 25_000;
-    pause(); // One source at a time: the local queue keeps its place but goes quiet.
     void (async () => {
       if (!hasVkSession()) openVkSite(url);
       if (!await waitVkMusic(deadline)) { if (vkViewRef.current?.state.signIn) showVkTab(); return; }
+      if (!await prepareSource('vk')) {
+        setNotice({ message: 'Другой источник не подтвердил паузу.', error: true });
+        return;
+      }
       const ok = await vkSite.playTrack(url);
-      if (!ok && !vkViewRef.current?.state.track?.playing) setNotice({ message: 'Не удалось запустить трек в VK Музыке.', error: true });
+      if (!ok) setNotice({ message: 'Не удалось подтвердить запуск трека в VK Музыке.', error: true });
     })();
-  }, [connected, hasVkSession, openVkSite, pause, setNotice, showVkTab, vkSite, waitVkMusic]);
+  }, [connected, hasVkSession, openVkSite, prepareSource, setNotice, showVkTab, vkSite, waitVkMusic]);
   const vkHistoryRequest = useRef(0);
   const vkRecentAction = useCallback((entry: VkHistoryEntry, action: VkHistoryFeedback) => {
     const id = vkHistoryTrackId(entry.link);

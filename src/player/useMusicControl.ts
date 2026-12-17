@@ -51,6 +51,7 @@ export function useMusicControl(source: Sources) {
     execute: control.execute.bind(control),
     capabilitiesOf: control.capabilitiesOf.bind(control),
     stateOf: control.stateOf.bind(control),
+    prepare: control.prepare.bind(control),
     prepareLocal: control.prepareLocal.bind(control),
     stopAll: control.stopAll.bind(control),
   }), [control, owner, sync]);
