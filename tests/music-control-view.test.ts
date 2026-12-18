@@ -89,6 +89,7 @@ test('the mapper reads the marks of the service state, not the local library', (
 
 test('every music action of the panes has a neutral command and navigation has none', () => {
   assert.deepEqual(musicCommandFor('toggle'), { kind: 'toggle' });
+  assert.deepEqual(musicCommandFor('play'), { kind: 'play' });
   assert.deepEqual(musicCommandFor('pause'), { kind: 'pause' });
   assert.deepEqual(musicCommandFor('previous'), { kind: 'previous' });
   assert.deepEqual(musicCommandFor('next'), { kind: 'next' });
