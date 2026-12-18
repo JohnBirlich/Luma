@@ -495,3 +495,60 @@ test('Spotify does not guess the repeat mode from a generic pressed state', () =
     assert.equal(js(webActionScript('spotify', 'repeat')), false);
   } finally { window.close(); }
 });
+
+test('Yandex paused compact transport follows the exact accessible name of a replacement button', () => {
+  const { window } = probe('yandex', `
+    <main><button id="outside" aria-label="Продолжить воспроизведение"></button></main>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <span data-test-id="TRACK_TITLE">Compact track</span>
+      <span data-test-id="TIMECODE_TIME_START">0:08</span><span data-test-id="TIMECODE_TIME_END">2:34</span>
+      <button id="transport" data-test-id="PAUSE_BUTTON"></button>
+    </section>`, 'https://music.yandex.ru/home');
+  try {
+    let pauses = 0, resumes = 0, outside = 0;
+    const player = window.document.querySelector('section')!;
+    window.document.querySelector('#outside')!.addEventListener('click', () => outside++);
+    const js = (script: string) => window.eval(script);
+    const read = () => readWebProbe(js(webInspectScript('yandex')))!;
+    player.querySelector('#transport')!.addEventListener('click', () => {
+      pauses++;
+      player.querySelector('#transport')!.outerHTML = '<button id="resume" aria-labelledby="resume-label"><span id="resume-label" hidden>Продолжить воспроизведение</span></button>';
+      player.querySelector('#resume')!.addEventListener('click', () => {
+        resumes++;
+        player.querySelector('#resume')!.outerHTML = '<button data-test-id="PAUSE_BUTTON"></button>';
+      });
+    });
+    const playing = read();
+    assert.equal(js(webActionScript('yandex', 'play')), false, 'explicit play must never pause');
+    assert.equal(js(webActionScript('yandex', 'pause')), true);
+    const paused = read();
+    assert.equal(webCommandConfirmed('pause', playing, paused), true);
+    assert.deepEqual([paused.playing, paused.position, Boolean(paused.controls.toggle)], [false, 8, true]);
+    assert.equal(js(webActionScript('yandex', 'play')), true);
+    const resumed = read();
+    assert.equal(webCommandConfirmed('play', paused, resumed), true);
+    assert.deepEqual([resumed.position, pauses, resumes, outside], [8, 1, 1, 0]);
+    player.remove();
+    assert.equal(js(webActionScript('yandex', 'play')), false, 'no catalogue fallback');
+    assert.equal(outside, 0);
+  } finally { window.close(); }
+});
+
+test('Yandex never clicks ambiguous, conflicting, or inert resume controls', () => {
+  for (const markup of [
+    '<button aria-label="Продолжить" title="Пауза"></button>',
+    '<button aria-label="Продолжить"></button><button aria-label="Слушать"></button>',
+    '<div inert><button aria-label="Продолжить"></button></div>',
+    '<button aria-label="Слушать бесплатно"></button>',
+  ]) {
+    const { window, result } = probe('yandex', '<section data-test-id="PLAYERBAR_DESKTOP">' + markup + '</section>',
+      'https://music.yandex.ru/home');
+    try {
+      let clicks = 0;
+      window.document.addEventListener('click', () => clicks++);
+      assert.equal(result?.controls.toggle, undefined);
+      assert.equal(window.eval(webActionScript('yandex', 'play')), false);
+      assert.equal(clicks, 0);
+    } finally { window.close(); }
+  }
+});
