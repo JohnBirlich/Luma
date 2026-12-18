@@ -1401,9 +1401,20 @@ async function smoke() {
         document.querySelector('.web-site .vk-site-warning')?.textContent.includes('Воспроизведение внутри Luma не началось.')
         && !document.querySelector('${webDock}')`));
       assert.deepEqual(opened.splice(0), [], 'loading the mobile handoff does not open the system browser automatically');
-      await click('.web-site .vk-site-warning button:last-child');
+      const spotifyWarning = '.web-site .vk-site-warning';
+      await waitFor('the primary Spotify fallback is ready', () => run(`
+        !!document.querySelector('${spotifyWarning} button.primary-button:enabled')`));
+      await click(`${spotifyWarning} button.primary-button`);
       await waitFor('browser fallback opens only the canonical public Spotify link', () => opened.includes(spotifyPlaylist));
       assert.deepEqual(opened.splice(0), [spotifyPlaylist]);
+      await click(`${spotifyWarning} button.text-button`);
+      await waitFor('Spotify web retry navigates only to the clean URL', () => spotifyContents.getURL() === spotifyPlaylist);
+      await spotifyContents.loadURL(handoff);
+      await waitFor('a repeated app handoff preserves browser fallback but cannot loop the web retry', () => run(`
+        document.querySelector('${spotifyWarning}')?.textContent.includes('Spotify не запустил веб-плеер внутри Luma.')
+        && !!document.querySelector('${spotifyWarning} button.primary-button:enabled')
+        && !document.querySelector('${spotifyWarning} button.text-button')`));
+      assert.deepEqual(opened.splice(0), [], 'retry does not launch a system browser');
       await click('[data-home-tab="yandex"]');
       await click('.web-site [aria-label="Закрыть веб-плеер"]');
       await waitFor('closing Yandex destroys only its own guest', () => yandexContents.isDestroyed() && !spotifyContents.isDestroyed());
