@@ -2422,6 +2422,30 @@ async function smoke() {
       assert.ok(contrast.every(ratio => ratio >= 4.5), `${theme} preview text contrast: ${contrast.join(', ')}`);
     }
     assert.equal(palettes.size, 5);
+    assert.equal(await run(`(() => {
+      const rail = document.querySelector('.sidebar');
+      const dock = document.querySelector('.player-bar');
+      const card = document.querySelector('.setting-card');
+      const glass = CSS.supports('backdrop-filter', 'blur(1px)')
+        && !matchMedia('(prefers-reduced-transparency: reduce)').matches
+        && !matchMedia('(forced-colors: active)').matches;
+      const material = getComputedStyle(dock);
+      const isAppropriateMaterial = glass
+        ? material.backdropFilter.includes('blur(') && material.backgroundImage.includes('linear-gradient')
+        : material.backdropFilter === 'none' && material.backgroundImage === 'none';
+      return isAppropriateMaterial && parseFloat(getComputedStyle(rail).borderTopRightRadius) >= 16
+        && parseFloat(material.borderTopLeftRadius) >= 16 && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
+    })()`), true, 'MacOS materials use rounded edges and respect the system transparency preference');
+    assert.equal(await run(`(() => {
+      if (matchMedia('(forced-colors: active)').matches) return true;
+      return ['.title-bar', '.sidebar', '.player-bar', '.main-pane', '.setting-card'].every(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every(corner => parseFloat(style['border' + corner + 'Radius']) >= 14)
+          && ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+            parseFloat(style['border' + side + 'Width']) === 0 || style['border' + side + 'Color'] === 'rgba(0, 0, 0, 0)')
+          && style.boxShadow !== 'none';
+      });
+    })()`), true, 'MacOS chrome and cards use soft shadows instead of hard outlines on every edge');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
@@ -2465,6 +2489,14 @@ async function smoke() {
           })()`);
           assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
           if (opened) {
+            assert.equal(await run(`(() => {
+              const queue = document.querySelector('#play-queue');
+              const panel = queue.getBoundingClientRect();
+              const main = document.querySelector('.main-pane').getBoundingClientRect();
+              const tip = queue.querySelector('.queue-tip').getBoundingClientRect();
+              return Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - main.bottom) < 2
+                && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
+            })()`), true, 'the MacOS overlay fills the content height and contains its footer');
             assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') === 'true'
               && document.activeElement.matches('#play-queue .queue-close')
               && document.querySelectorAll('.app-shell > :is(.title-bar,.sidebar,.main-pane,.player-bar)[inert]').length === 4`),
