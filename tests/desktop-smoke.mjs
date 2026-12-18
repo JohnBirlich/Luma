@@ -1242,7 +1242,7 @@ async function smoke() {
       });
       const spotifyContents = spotifyView.webContents;
       assert.equal(await yandexGuest(`navigator.mediaSession.playbackState`), 'playing', 'browsing Spotify leaves Yandex playing');
-      await run(`window.lastYandexFixtureState = undefined; window.luma.webSite.onState((id, state) => {
+      await run(`window.lastYandexFixtureState = undefined; void window.luma.webSite.onState((id, state) => {
         if (state.host === 'music.yandex.ru') window.lastYandexFixtureState = state;
       })`);
       await yandexGuest(`document.querySelector('section a[href*="/track/"]').remove()`);
