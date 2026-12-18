@@ -206,6 +206,23 @@ async function smoke() {
   await click('.lyrics-scroll p:nth-child(2) .lyric-line-seek');
   await waitFor('clicking a timed line seeks on the audio deck', () => run(`Math.abs(document.querySelector('audio').currentTime - 1.25) < .05`));
   await waitFor('seek updates the highlighted line', () => run(`document.querySelector('.lyrics-scroll [aria-current="true"]')?.textContent === 'Следующая строка'`));
+  const key = (code, modifiers = {}) => run(`void window.dispatchEvent(new KeyboardEvent('keydown', {
+    code: ${JSON.stringify(code)}, ...${JSON.stringify(modifiers)}, cancelable: true,
+  }))`);
+  const queueVisible = () => run(`!!document.querySelector('#play-queue')`);
+  const queueInitiallyVisible = await queueVisible();
+  await key('KeyQ');
+  await waitFor('Q toggles the local queue', async () => await queueVisible() !== queueInitiallyVisible);
+  await key('KeyQ');
+  await waitFor('Q restores the local queue', async () => await queueVisible() === queueInitiallyVisible);
+  await key('Comma', { ctrlKey: true });
+  await waitFor('Ctrl+, opens settings from the player', () => run(`!!document.querySelector('.settings-reset')`));
+  await key('Comma', { ctrlKey: true });
+  await waitFor('Ctrl+, restores the player', () => run(`!!document.querySelector('.hero-action')`));
+  await key('Space');
+  await waitFor('Space starts local audio', () => run(`!document.querySelector('audio').paused`));
+  await key('Space');
+  await waitFor('Space pauses local audio', () => run(`document.querySelector('audio').paused`));
   await click('.hero-action');
   await waitFor('audio is playing before the sleep timer', () => run(`!document.querySelector('audio').paused`));
   await click('.sleep-timer-open');
@@ -217,6 +234,32 @@ async function smoke() {
     powerMonitor.emit('resume');
     await waitFor('an expired timer pauses playback and clears itself on system resume', () => run(`document.querySelector('audio').paused && document.querySelector('.sleep-timer button')?.textContent === '5 мин'`));
   } finally { await run(`void (Date.now = window.originalClock, delete window.originalClock)`); }
+
+  // Verify the ordinary deadline callback without waiting five minutes or emitting resume.
+  await closeSettings();
+  await click('.hero-action');
+  await waitFor('audio starts before the ordinary timer deadline', () => run(`!document.querySelector('audio').paused`));
+  await click('.sleep-timer-open');
+  await waitFor('ordinary sleep timer settings are visible', () => run(`document.querySelector('.sleep-timer button')?.textContent === '5 мин'`));
+  await run(`(() => {
+    const clock = Date.now;
+    const schedule = window.setTimeout;
+    window.restoreSleepFixture = () => { Date.now = clock; window.setTimeout = schedule; };
+    window.sleepFixtureFired = false;
+    window.setTimeout = function (callback, ms, ...args) {
+      if (ms < 299_000 || ms > 300_000) return schedule.call(window, callback, ms, ...args);
+      return schedule.call(window, () => {
+        Date.now = () => clock() + ms;
+        window.sleepFixtureFired = true;
+        callback(...args);
+      }, 500);
+    };
+  })()`);
+  try {
+    await click('.sleep-timer button:first-child');
+    await waitFor('the normal timer callback pauses local audio and clears its deadline', () => run(`window.sleepFixtureFired
+      && document.querySelector('audio').paused && document.querySelector('.sleep-timer button')?.textContent === '5 мин'`));
+  } finally { await run(`void (window.restoreSleepFixture(), delete window.restoreSleepFixture, delete window.sleepFixtureFired)`); }
   await closeSettings();
   await run(`(() => { document.querySelector('audio').currentTime = 1.5; })()`);
   await run(`(() => {
@@ -479,6 +522,35 @@ async function smoke() {
       && ![...document.querySelectorAll('.settings-page .update-status button')].some(button => button.matches('[data-update-download]') || button.textContent.includes('Скачать и установить'))`));
     assert.equal(updateLookups, 1, 'settings and an explicit check reuse the same release request');
   } finally { session.defaultSession.protocol.unhandle('https'); }
+  await go('Медиатека');
+  const libraryLayout = await preferences();
+  await click('.layout-toggle [aria-label="Плиткой"]');
+  await waitFor('tile view contains the two editable local tracks', () => run(`[...document.querySelectorAll('.library-grid .track-card')]
+    .filter(card => card.querySelector('.delete-button') && card.querySelector('[aria-haspopup="dialog"]')).length === 2`));
+  const tileBounds = window.getBounds();
+  const tileZoom = window.webContents.getZoomFactor();
+  try {
+    for (const [width, zoom] of [[1440, 1], [940, 1], [740, 1.25], [880, 1.5]]) {
+      window.setSize(width, tileBounds.height);
+      window.webContents.setZoomFactor(zoom);
+      await waitFor(`library grid resizes to ${width}px / ${zoom}×`, () => run(`Math.abs(innerWidth - ${width / zoom}) < 12`));
+      const tiles = await run(`(() => [...document.querySelectorAll('.library-grid .track-card')].map(card => {
+        const cover = card.querySelector('.card-image').getBoundingClientRect();
+        const actions = [...card.querySelectorAll('.card-details > button')];
+        return { count: actions.length, fits: actions.every(button => {
+          const box = button.getBoundingClientRect();
+          return button.tabIndex === 0 && box.width > 0 && box.height > 0
+            && box.left >= cover.left - 1 && box.right <= cover.right + 1;
+        }) };
+      }))()`);
+      assert.equal(tiles.filter(({ count }) => count === 6).length, 2, 'both local tiles have all six actions');
+      assert.ok(tiles.every(({ fits }) => fits), `tile actions fit at ${width}px / ${zoom}×`);
+    }
+  } finally {
+    window.webContents.setZoomFactor(tileZoom);
+    window.setBounds(tileBounds);
+  }
+  await click(`.layout-toggle [aria-label="${libraryLayout.appearance.libraryLayout === 'grid' ? 'Плиткой' : 'Списком'}"]`);
   await go('Меню');
   const radioSidebar = '.sidebar-shortcuts [aria-label="Эквалайзер из боковой панели"] + button.radio-sidebar';
   const radioTitle = '.title-bar button.radio-title';
@@ -2263,6 +2335,19 @@ async function smoke() {
       await waitFor(`${theme} is active, not overridden by schedule`, async () => !(await preferences()).appearance.autoTheme
         && await run(`document.querySelector('.app-shell').dataset.theme === ${JSON.stringify(theme)}`));
       palettes.add(await run(`getComputedStyle(document.querySelector('.setting-card')).background`));
+      const contrast = await run(`(() => {
+        const caption = document.querySelector('.settings-preview-caption');
+        const channels = color => color.match(/[\\d.]+/g).map(Number);
+        const luminance = rgb => rgb.slice(0, 3).map(value => value / 255)
+          .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+          .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+        const [r, g, b, alpha = 1] = channels(getComputedStyle(caption).backgroundColor);
+        // Composite over pure white, the brightest possible underlying artwork or scene.
+        const bg = luminance([r, g, b].map(channel => channel * alpha + 255 * (1 - alpha)));
+        return [...caption.children].map(element => (luminance(channels(getComputedStyle(element).color)) + .05) / (bg + .05));
+      })()`);
+      assert.equal(contrast.length, 3);
+      assert.ok(contrast.every(ratio => ratio >= 4.5), `${theme} preview text contrast: ${contrast.join(', ')}`);
     }
     assert.equal(palettes.size, 5);
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
