@@ -2436,6 +2436,16 @@ async function smoke() {
       return isAppropriateMaterial && parseFloat(getComputedStyle(rail).borderTopRightRadius) >= 16
         && parseFloat(material.borderTopLeftRadius) >= 16 && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
     })()`), true, 'MacOS materials use rounded edges and respect the system transparency preference');
+    assert.equal(await run(`(() => {
+      if (matchMedia('(forced-colors: active)').matches) return true;
+      return ['.title-bar', '.sidebar', '.player-bar', '.main-pane', '.setting-card'].every(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every(corner => parseFloat(style['border' + corner + 'Radius']) >= 14)
+          && ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+            parseFloat(style['border' + side + 'Width']) === 0 || style['border' + side + 'Color'] === 'rgba(0, 0, 0, 0)')
+          && style.boxShadow !== 'none';
+      });
+    })()`), true, 'MacOS chrome and cards use soft shadows instead of hard outlines on every edge');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);

@@ -534,8 +534,9 @@
   --liquid-reading: #f7f9fd;
   --liquid-filter: none;
   --liquid-sheet-filter: none;
-  --liquid-rim: inset 0 1px 0 #fff, inset 0 -1px 0 #637eac27;
-  --liquid-depth: var(--liquid-rim), 0 5px 16px #2c426216;
+  --liquid-sheen: inset 0 2px 6px -2px #ffffffad;
+  --liquid-depth: var(--liquid-sheen), 0 2px 8px -2px #2c426222, 0 9px 24px -11px #2c426233;
+  --liquid-card-shadow: 0 2px 7px -2px #2c426220, 0 9px 23px -12px #2c42622e;
   --liquid-control-radius: 10px;
   --liquid-card-radius: 16px;
   --liquid-rail-radius: 20px;
@@ -557,29 +558,32 @@
 }
 
 [data-layout='glass'] > :is(.title-bar, .sidebar, .player-bar, .queue-panel) {
-  border-color: #728cb333;
+  border-color: transparent;
+  border-radius: var(--liquid-rail-radius);
   backdrop-filter: var(--liquid-filter);
   box-shadow: var(--liquid-depth);
 }
 [data-layout='glass'] > .title-bar {
   background: var(--liquid-toolbar);
-  border-radius: 0 0 var(--liquid-rail-radius) var(--liquid-rail-radius);
 }
 [data-layout='glass'] > .sidebar {
   background: var(--liquid-sidebar);
-  border-radius: 0 var(--liquid-rail-radius) var(--liquid-rail-radius) 0;
 }
 [data-layout='glass'] > .player-bar {
   background: var(--liquid-dock);
-  border-radius: var(--liquid-rail-radius) var(--liquid-rail-radius) 0 0;
-  box-shadow: var(--liquid-rim), 0 -4px 16px #2c426213;
+  box-shadow: var(--liquid-sheen), 0 -5px 18px -6px #2c42622b, 0 4px 12px -5px #2c426224;
 }
 [data-layout='glass'] > .queue-panel {
   background: var(--liquid-sheet);
-  border-radius: var(--liquid-sheet-radius) 0 0 var(--liquid-sheet-radius);
-  box-shadow: var(--liquid-rim), -8px 0 26px #2c426226;
+  border-radius: var(--liquid-sheet-radius);
+  box-shadow: var(--liquid-sheen), -7px 4px 23px -7px #2c426238;
 }
-[data-layout='glass'] > .main-pane:not(.vk-pane, .web-pane) { background: var(--liquid-reading); }
+[data-layout='glass'] > .main-pane { box-shadow: none; }
+[data-layout='glass'] > .main-pane:not(.vk-pane, .web-pane) {
+  background: var(--liquid-reading);
+  border-radius: var(--liquid-rail-radius);
+  box-shadow: var(--liquid-card-shadow);
+}
 
 [data-layout='glass'] :is(.title-actions > .icon-button, .nav-item, .menu-item, .queue-menu, .hub-tabs button, .hub-search, .setting-row select, .outline-button) {
   border-radius: var(--liquid-control-radius);
@@ -595,19 +599,19 @@
 [data-layout='glass'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .settings-preview-window, .menu-items, .menu-profile, .hub-tile, .home-now .hero, .hub-tabs) {
   border-radius: var(--liquid-card-radius);
 }
-[data-layout='glass'] .hub-tabs {
-  background: var(--liquid-sheet);
-  border-color: #728cb333;
-  box-shadow: var(--liquid-rim);
+[data-layout='glass'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .settings-preview-window, .menu-items, .menu-profile, .hub-tabs, .home-now .hero) {
+  border-color: transparent;
+  box-shadow: var(--liquid-card-shadow);
 }
+[data-layout='glass'] .hub-tabs { background: var(--liquid-sheet); }
 [data-layout='glass'] .hub-hero { border-radius: var(--liquid-rail-radius); }
 [data-layout='glass'] .player-bar .playing-mini .artwork { border-radius: var(--liquid-control-radius); }
 [data-layout='glass'] > :is(.cover-dialog, .equalizer-dialog, .track-details-dialog, .music-link-dialog) {
   color: var(--text);
   background: var(--liquid-sheet);
-  border-color: #7893bd51;
+  border-color: transparent;
   border-radius: var(--liquid-sheet-radius);
-  box-shadow: var(--liquid-rim), 0 22px 70px #263e6542;
+  box-shadow: var(--liquid-sheen), 0 22px 64px -10px #263e654d;
   backdrop-filter: var(--liquid-sheet-filter);
 }
 [data-layout='glass'] > :is(.cover-dialog, .equalizer-dialog, .track-details-dialog, .music-link-dialog)::backdrop {
@@ -616,16 +620,13 @@
 }
 [data-layout='glass'] :is(.toast, .queue-menu) {
   background: var(--liquid-sheet);
-  border-color: #728cb344;
+  border-color: transparent;
   box-shadow: var(--liquid-depth);
   backdrop-filter: var(--liquid-sheet-filter);
 }
 [data-layout='glass'] .toast { border-radius: var(--liquid-card-radius); }
 
 @media (max-width: 700px) {
-  [data-layout='glass'] > .sidebar {
-    border-radius: 0 0 var(--liquid-rail-radius) var(--liquid-rail-radius);
-  }
   [data-layout='glass'] .nav-item[aria-current='page'] {
     background: transparent;
     border-color: transparent;
@@ -655,5 +656,9 @@
   }
   .app-shell[data-layout='glass']:not(.widget-mode) { background: Canvas; }
   [data-layout='glass'] :is(.hub-tile-play, .desktop-widget[data-widget-background='liquid']) { backdrop-filter: none; }
+  [data-layout='glass'] > :is(.title-bar, .sidebar, .player-bar, .queue-panel, .cover-dialog, .equalizer-dialog, .track-details-dialog, .music-link-dialog),
+  [data-layout='glass'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .settings-preview-window, .menu-items, .menu-profile, .hub-tabs, .home-now .hero, .toast, .queue-menu) {
+    border-color: CanvasText;
+  }
   [data-layout='glass'] .nav-item[aria-current='page'] { outline: 1px solid Highlight; outline-offset: -2px; }
 }
