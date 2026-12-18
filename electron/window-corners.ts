@@ -1,6 +1,7 @@
 import type { BrowserWindow, Rectangle, Screen } from 'electron';
 
 const CORNER_RADIUS = 12;
+const RESIZE_SETTLE_MS = 140;
 
 type ShapeWindow = Pick<BrowserWindow, 'getBounds' | 'isDestroyed' | 'isFullScreen' | 'isMaximized' | 'isMinimized' | 'setShape' | 'on' | 'once'>;
 type ShapeScreen = Pick<Screen, 'getDisplayMatching' | 'on' | 'removeListener'>;
@@ -28,9 +29,10 @@ export function bindWindowCorners(owner: ShapeWindow, screen: ShapeScreen, platf
   if (!needsWindowCornerMask(platform, release) || typeof owner.setShape !== 'function') return;
   let applied = '';
   let failed = false;
+  let settle: ReturnType<typeof setTimeout> | undefined;
   function refresh(): void {
     if (failed || owner.isDestroyed() || owner.isMinimized()) return;
-    const rectangular = owner.isMaximized() || owner.isFullScreen();
+    const rectangular = settle !== undefined || owner.isMaximized() || owner.isFullScreen();
     const bounds = owner.getBounds();
     // Chromium scales the DIP region for the current monitor when setShape is called.
     // Reapply even at the same DIP size when Windows switches DPI.
@@ -48,7 +50,27 @@ export function bindWindowCorners(owner: ShapeWindow, screen: ShapeScreen, platf
     }
   }
 
-  owner.on('resize', refresh);
+  function settleAfterResize(): void {
+    if (settle) clearTimeout(settle);
+    settle = setTimeout(() => {
+      settle = undefined;
+      refresh();
+    }, RESIZE_SETTLE_MS);
+  }
+
+  owner.on('will-resize', () => {
+    // Drop the size-specific region before Windows changes either dimension. Leaving the
+    // old region active can chop a new surface; resetting it on every tick also repaints
+    // the native chrome repeatedly. The rectangular region follows the OS during sizing.
+    if (failed || owner.isDestroyed()) return;
+    settleAfterResize();
+    refresh();
+  });
+  owner.on('resize', () => {
+    if (failed) return;
+    if (settle) settleAfterResize();
+    else refresh();
+  });
   owner.on('move', refresh);
   owner.on('show', refresh);
   owner.on('restore', refresh);
@@ -57,6 +79,9 @@ export function bindWindowCorners(owner: ShapeWindow, screen: ShapeScreen, platf
   owner.on('enter-full-screen', refresh);
   owner.on('leave-full-screen', refresh);
   screen.on('display-metrics-changed', refresh);
-  owner.once('closed', () => screen.removeListener('display-metrics-changed', refresh));
+  owner.once('closed', () => {
+    if (settle) clearTimeout(settle);
+    screen.removeListener('display-metrics-changed', refresh);
+  });
   refresh();
 }

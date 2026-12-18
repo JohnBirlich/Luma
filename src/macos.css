@@ -31,7 +31,7 @@
   color-scheme: light;
   color: var(--text);
   font-family: var(--display);
-  background: #dfe6f2 url('./assets/liquid-wallpaper.webp') center / cover no-repeat fixed;
+  background: #dfe6f2 url('./assets/liquid-wallpaper.webp') center / cover no-repeat;
   grid-template: var(--frame-height) minmax(0, 1fr) var(--player-height) / var(--side-width) minmax(0, 1fr) 0;
 }
 .app-shell[data-layout='glass'].queue-visible { grid-template-columns: var(--side-width) minmax(0, 1fr) var(--queue-width); }
@@ -584,32 +584,38 @@
   }
 }
 
+/* The native window owns the outside silhouette. Adjoining grid cells fill that
+   silhouette completely; rounding them separately exposed the wallpaper at each join. */
 [data-layout='glass'] > :is(.title-bar, .sidebar, .player-bar, .queue-panel) {
   border-color: transparent;
-  border-radius: var(--liquid-rail-radius);
+  border-radius: 0;
   backdrop-filter: var(--liquid-filter);
-  box-shadow: var(--liquid-depth);
 }
 [data-layout='glass'] > .title-bar {
   background: var(--liquid-toolbar);
+  box-shadow: var(--liquid-sheen), 0 6px 16px -10px #243a5a52;
 }
 [data-layout='glass'] > .sidebar {
   background: var(--liquid-sidebar);
+  box-shadow: 6px 0 16px -10px #243a5a42;
 }
 [data-layout='glass'] > .player-bar {
   background: var(--liquid-dock);
-  box-shadow: var(--liquid-sheen), 0 -5px 18px -6px #2c42622b, 0 4px 12px -5px #2c426224;
+  box-shadow: 0 -7px 18px -11px #243a5a57;
 }
 [data-layout='glass'] > .queue-panel {
   background: var(--liquid-sheet);
-  border-radius: var(--liquid-sheet-radius);
-  box-shadow: var(--liquid-sheen), -7px 4px 23px -7px #2c426238;
+  box-shadow: -9px 0 22px -12px #243a5a58;
 }
-[data-layout='glass'] > .main-pane { box-shadow: none; }
-[data-layout='glass'] > .main-pane:not(.vk-pane, .web-pane) {
-  background: var(--liquid-reading);
-  border-radius: var(--liquid-rail-radius);
-  box-shadow: var(--liquid-card-shadow);
+[data-layout='glass'] > .main-pane { border-radius: 0; box-shadow: none; }
+[data-layout='glass'] > .main-pane:not(.vk-pane, .web-pane) { background: var(--liquid-reading); }
+
+@media (max-width: 1079px) {
+  /* The overlay is not a grid cell. Only its free edge floats over the content. */
+  [data-layout='glass'] > .queue-panel {
+    border-radius: var(--liquid-sheet-radius) 0 0 var(--liquid-sheet-radius);
+    box-shadow: -13px 0 30px -8px #243a5a65;
+  }
 }
 
 [data-layout='glass'] :is(.title-actions > .icon-button, .nav-item, .menu-item, .queue-menu, .hub-tabs button, .hub-search, .setting-row select, .outline-button) {

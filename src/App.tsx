@@ -161,6 +161,7 @@ export default function App() {
   });
   const { owner, sync: syncPlayback, prepare: prepareSource, prepareLocal, stopAll: stopPlayback } = music;
   const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk } = vkSite;
+  const [menuVisit, setMenuVisit] = useState(0);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
   const settingsFrom = useRef<{ page: Exclude<Page, 'settings'>; top: number }>({ page: 'player', top: 0 });
   const returningTop = useRef(0);
@@ -1024,6 +1025,10 @@ export default function App() {
   const navigate = useCallback((target: Page, scope: 'all' | 'offline' = 'all') => {
     if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
     if (target === 'library') setLibraryScope(scope);
+    if (target === 'menu') {
+      setMenuVisit((visit) => visit + 1);
+      scrollArea.current?.scrollTo({ top: 0 });
+    }
     if (target === 'player') { setHomeTab('home'); setHomeQuery(''); }
     setPage(target);
   }, []);
@@ -1221,7 +1226,7 @@ export default function App() {
     ...data, disliked: data.disliked.includes(id) ? data.disliked.filter((item) => item !== id) : [...data.disliked, id],
     favorites: data.favorites.filter((item) => item !== id),
   })), []);
-  const backToMenu = useCallback(() => setPage('menu'), []);
+  const backToMenu = useCallback(() => navigate('menu'), [navigate]);
   const changeAutoCatalogSearch = useCallback((autoCatalogSearch: boolean) => setPreferences((data) => ({ ...data, autoCatalogSearch })), []);
   const changeLibraryLayout = (libraryLayout: LibraryLayout) => setPreferences((data) => ({ ...data, appearance: { ...data.appearance, libraryLayout } }));
   const closeQueue = () => setQueueOpen(false);
@@ -1329,7 +1334,7 @@ export default function App() {
               ? <LyricsPanel key={current.id} state={lyrics} elapsed={player.elapsed} seek={seek} clock={player.playing ? position : undefined} demo={current.demo} /> : undefined} />
           </Suspense> :
           basePage === 'diagnostics' ? <DiagnosticsPage back={backToMenu} locale={locale} /> :
-          basePage === 'menu' ? <MenuPage localCount={localTracks.length} demoCount={preferences.showDemos ? demoTracks.length : 0} openRadio={openRadio} fullNumbers={appearance.fullNumbers}
+          basePage === 'menu' ? <MenuPage key={menuVisit} localCount={localTracks.length} demoCount={preferences.showDemos ? demoTracks.length : 0} openRadio={openRadio} fullNumbers={appearance.fullNumbers}
             openSettings={openSettings} openLibrary={goToLibrary} openFavorites={() => navigate('favorites')} openRecent={() => navigate('recent')} openMixes={openMixes} openDiagnostics={() => navigate('diagnostics')} openEqualizer={openEqualizer}
             statistics={{ stats: preferences.stats, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
               favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length,
