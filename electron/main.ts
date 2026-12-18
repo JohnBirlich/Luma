@@ -1,7 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { release } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, APP_PROFILE_DIR, APP_USER_MODEL_ID, RELEASES_URL } from '../src/shared/app-info.js';
@@ -31,7 +30,7 @@ import { DesktopLabs } from './labs.js';
 import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
 import { MAIN_MINIMUM, widgetController } from './desktop-widget.js';
-import { bindWindowCorners } from './window-corners.js';
+import { bindWindowMinimum } from './window-size.js';
 import { createMetadataService, validAcoustidClient } from '../src/shared/metadata-service.js';
 import { createMusicBrainzLookup } from '../src/shared/musicbrainz.js';
 import { createAudioDbLookup } from '../src/shared/theaudiodb.js';
@@ -386,14 +385,14 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
 async function createWindow() {
   const owner = new BrowserWindow({
     title: APP_NAME, width: 1440, height: 900, minWidth: MAIN_MINIMUM[0], minHeight: MAIN_MINIMUM[1],
-    frame: false, show: false, backgroundColor: '#101116',
+    frame: false, hasShadow: true, show: false, backgroundColor: '#101116',
     webPreferences: {
       preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
       nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true,
       autoplayPolicy: 'no-user-gesture-required', // App-controlled local autoplay, off by default.
     },
   });
-  bindWindowCorners(owner, screen, process.platform, release());
+  if (process.platform === 'win32') bindWindowMinimum(owner);
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
   });

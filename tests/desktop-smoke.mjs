@@ -622,6 +622,26 @@ async function smoke() {
   await waitFor('menu opens statistics', () => run(`document.querySelector('.menu-page h1')?.textContent === 'Статистика'`));
   await go('Меню');
   await waitFor('sidebar Menu resets the nested statistics page', () => run(`document.querySelector('.menu-page h1')?.textContent === 'Меню'`));
+  const menuBounds = window.getBounds();
+  try {
+    for (const [width, height] of [[1440, 900], [450, 310]]) {
+      window.setSize(width, height);
+      const expectedWidth = Math.max(width, 620);
+      const expectedHeight = Math.max(height, 520);
+      await waitFor('the native main window enforces both minimum dimensions', () => run(
+        `innerWidth === ${expectedWidth} && innerHeight === ${expectedHeight}`));
+      assert.ok(await run(`(() => {
+        const page = document.querySelector('.menu-page');
+        const rect = page.getBoundingClientRect();
+        const header = page.querySelector('.page-header').getBoundingClientRect();
+        const list = page.querySelector('.menu-body').getBoundingClientRect();
+        return Math.abs(header.left - list.left) < 1
+          && Math.abs(header.right - list.right) < 1
+          && Math.abs((list.left - rect.left) - (rect.right - list.right)) < 1
+          && [...page.querySelectorAll('.menu-item')].every(row => row.scrollWidth <= row.clientWidth + 1);
+      })()`), 'the menu stays centered and its rows fit');
+    }
+  } finally { window.setBounds(menuBounds); }
   await run(`document.querySelector('[aria-label="О приложении"]').click()`);
   await waitFor('About has package version', () => run(`document.querySelector('.about-build strong')?.textContent === ${JSON.stringify(`Версия ${version}`)}`));
 

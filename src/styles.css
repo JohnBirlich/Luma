@@ -685,7 +685,8 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .track-list-item .card-details > .icon-button { width: 29px; height: 32px; }
 .track-row-album { color: var(--quiet); }
 
-.menu-body { display: grid; gap: 19px; max-width: min(100%, 1180px); }
+.menu-page > :is(.page-header, .menu-body) { max-width: 1180px; margin-inline: auto; }
+.menu-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 19px; }
 .menu-profile { display: flex; align-items: center; min-width: 0; gap: 12px; padding: 15px; border-radius: 13px; border: 1px solid var(--accent-border); background: linear-gradient(120deg, var(--accent-fill), var(--panel-bg) 85%); }
 .menu-profile-logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--accent-border); border-radius: 12px; background: var(--chrome-bg); color: var(--accent); }
 .menu-profile h2, .menu-about h2 { font: 780 18px/1.15 var(--display); letter-spacing: -.03em; }
@@ -702,9 +703,9 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .menu-item:hover:not(:disabled) { background: var(--hover-bg); }
 .menu-item-icon { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 9px; color: var(--accent-light); background: var(--accent-fill); }
 .menu-item-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
-.menu-item-copy strong { font-size: 13px; font-weight: 680; }
-.menu-item-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.menu-chevron { color: var(--quiet); margin-left: auto; }
+.menu-item-copy strong { font-size: 13px; font-weight: 680; overflow-wrap: anywhere; }
+.menu-item-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.menu-chevron { flex: none; color: var(--quiet); margin-left: auto; }
 .settings-header { align-items: center; justify-content: flex-start; gap: 10px; }
 .settings-header > div { min-width: 0; }
 .settings-back { border-color: #ffffff17; background: var(--raised-bg); margin-right: 1px; }
