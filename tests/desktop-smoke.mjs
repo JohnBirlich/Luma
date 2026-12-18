@@ -2489,6 +2489,14 @@ async function smoke() {
           })()`);
           assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
           if (opened) {
+            assert.equal(await run(`(() => {
+              const queue = document.querySelector('#play-queue');
+              const panel = queue.getBoundingClientRect();
+              const main = document.querySelector('.main-pane').getBoundingClientRect();
+              const tip = queue.querySelector('.queue-tip').getBoundingClientRect();
+              return Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - main.bottom) < 2
+                && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
+            })()`), true, 'the MacOS overlay fills the content height and contains its footer');
             assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') === 'true'
               && document.activeElement.matches('#play-queue .queue-close')
               && document.querySelectorAll('.app-shell > :is(.title-bar,.sidebar,.main-pane,.player-bar)[inert]').length === 4`),

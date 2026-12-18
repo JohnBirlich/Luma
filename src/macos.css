@@ -485,7 +485,8 @@
 }
 @media (max-width: 1079px) {
   .app-shell[data-layout='glass'].queue-visible { grid-template-columns: var(--side-width) minmax(0, 1fr) 0; }
-  [data-layout='glass'] > .queue-panel { margin: 0; border-radius: 12px 0 0 12px; box-shadow: -8px 0 30px #1b2b4b26; }
+  /* Anchor the overlay to the shell, not to the desktop queue grid cell. */
+  [data-layout='glass'] > .queue-panel { grid-area: auto; }
 }
 @media (max-width: 700px) {
   .app-shell[data-layout='glass'],
