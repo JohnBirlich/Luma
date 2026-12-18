@@ -28,10 +28,10 @@ export interface TransportProps {
 
 export interface TimelineProps { live?: boolean; elapsed: number; duration: number; seekable?: boolean; seek(seconds: number): void }
 export interface VolumeProps { source?: 'vk' | 'web'; volume: number; muted?: boolean; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
-export interface SiteFavoriteProps { selected: boolean; toggle(): void }
+export interface SiteFavoriteProps { selected: boolean; providerName?: string; toggle(): void }
 /** A service's own feedback pair, mirrored so Luma offers the same controls as its library player. */
-export interface SiteLikeProps { liked?: boolean; toggle(): void }
-export interface SiteDislikeProps { disliked?: boolean; toggle(): void }
+export interface SiteLikeProps { liked?: boolean; providerName?: string; toggle(): void }
+export interface SiteDislikeProps { disliked?: boolean; providerName?: string; toggle(): void }
 export type PlaybackProps = TransportProps & TimelineProps & VolumeProps & {
   siteFavorite?: SiteFavoriteProps; siteLike?: SiteLikeProps; siteDislike?: SiteDislikeProps;
 };
@@ -84,9 +84,10 @@ export function VolumeControl({ source, volume, muted, canVolume, canMute, setVo
   </div>;
 }
 
-export function VkLikeControl({ liked, toggle }: SiteLikeProps) {
+export function VkLikeControl({ liked, providerName, toggle }: SiteLikeProps) {
   const t = useText();
-  const label = t(liked ? 'Убрать лайк в VK' : 'Нравится в VK');
+  const label = providerName ? t(liked ? '{0}: убрать лайк' : '{0}: нравится', t(providerName))
+    : t(liked ? 'Убрать лайк в VK' : 'Нравится в VK');
   return <button type="button" className="icon-button like-button immersive-favorite vk-like" aria-pressed={liked === true} aria-label={label} title={label}
     onClick={({ currentTarget }) => { toggle(); popFeedback(currentTarget, liked === true); }}>
     <Heart size={23} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -94,17 +95,19 @@ export function VkLikeControl({ liked, toggle }: SiteLikeProps) {
   </button>;
 }
 
-export function VkDislikeControl({ disliked, toggle }: SiteDislikeProps) {
+export function VkDislikeControl({ disliked, providerName, toggle }: SiteDislikeProps) {
   const t = useText();
-  const label = t(disliked ? 'Убрать дизлайк в VK' : 'Не нравится в VK');
+  const label = providerName ? t(disliked ? '{0}: убрать дизлайк' : '{0}: не нравится', t(providerName))
+    : t(disliked ? 'Убрать дизлайк в VK' : 'Не нравится в VK');
   return <button type="button" className="icon-button dislike-toggle immersive-favorite vk-dislike" aria-pressed={disliked === true} aria-label={label} title={label} onClick={toggle}>
     <ThumbsDown size={21} fill={disliked ? 'currentColor' : 'none'} aria-hidden="true" />
   </button>;
 }
 
-export function VkFavoriteControl({ selected, toggle }: SiteFavoriteProps) {
+export function VkFavoriteControl({ selected, providerName, toggle }: SiteFavoriteProps) {
   const t = useText();
-  const label = t(selected ? 'Удалить из Моей музыки VK' : 'Добавить в Мою музыку VK');
+  const label = providerName ? t(selected ? '{0}: убрать из медиатеки' : '{0}: добавить в медиатеку', t(providerName))
+    : t(selected ? 'Удалить из Моей музыки VK' : 'Добавить в Мою музыку VK');
   return <button type="button" className="icon-button favorite-toggle" aria-pressed={selected} aria-label={label} title={label} onClick={toggle}>
     {selected ? <Check size={17} /> : <Plus size={17} />}
   </button>;

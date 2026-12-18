@@ -74,7 +74,8 @@ export function vkDesktopPage(content, { player = '', signedOut = false, legacy 
 }
 
 export const vkPublicPage = vkDesktopPage('<h1>Публичный каталог до входа</h1>', { signedOut: true });
-export const vkQrPage = `<!doctype html><meta charset="utf-8"><h1 id="fixture-qr">Вход ВКонтакте по QR-коду</h1>
+export const vkQrPage = `<!doctype html><meta charset="utf-8"><div id="box_layer_wrap" style="display:none"><div id="box_layer"><div>Hidden provider dialog shell</div></div></div>
+  <h1 id="fixture-qr">Вход ВКонтакте по QR-коду</h1>
   <a id="fixture-auth" href="${vkFixtureAuth}">Войти другим способом</a>`;
 export const vkFixtureReturn = 'https://vk.ru/feed?fixture=signed-in';
 export const vkSignInPage = `<!doctype html><meta charset="utf-8"><label>Тестовая форма входа <input id="fixture-password" type="password" value="${vkFixturePrivate}"></label>

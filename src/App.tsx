@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent } from 'react';
 import { UiText } from './i18n/context';
-import { VK_ARTWORK_URL } from './data/artwork';
+import { DEFAULT_ARTWORK_URL, VK_ARTWORK_URL } from './data/artwork';
 import type { Text } from './i18n/text';
 import { textFor } from './i18n/text';
 import { CircleAlert, CircleCheck, FileAudio, X } from 'lucide-react';
@@ -326,9 +326,9 @@ export default function App() {
   const webLink = webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrack?.link) : undefined;
   const webDisplay = useMemo<PlayingTrack>(() => ({ source: 'web', sourceName: webSiteName, id: 'web-now-playing',
     title: webTrack?.title || webSiteName, artist: webTrack?.artist ?? '', album: '',
-    artworkUrl: webCover ?? VK_ARTWORK_URL, fallbackArtworkUrl: VK_ARTWORK_URL,
-    ...(webCover ? {} : { color: '#8cbfff' }), ...(webLink ? { link: webLink } : {}) }),
-    [webTrack?.title, webTrack?.artist, webCover, webLink, webSiteName]);
+    artworkUrl: webCover ?? DEFAULT_ARTWORK_URL, fallbackArtworkUrl: DEFAULT_ARTWORK_URL,
+    ...(webCover ? {} : { color: webGuestSite === 'yandex' ? '#f5cb3d' : '#1ed760' }), ...(webLink ? { link: webLink } : {}) }),
+    [webTrack?.title, webTrack?.artist, webCover, webLink, webSiteName, webGuestSite]);
   const remoteEngaged = vkEngaged || webEngaged;
   const remoteBusy = vkEngaged ? !!vkSite.view?.resetting : !!webPlaybackView?.resetting;
   const remoteControllable = remoteEngaged && !remoteBusy;
@@ -1244,6 +1244,7 @@ export default function App() {
   // those, so «Мне нравится» in Luma is the same button as on the site.
   const webControls: PlaybackProps = servicePlaybackProps({
     source: 'web',
+    providerName: webSiteName,
     capabilities: music.capabilitiesOf(webGuestSite ?? 'spotify'),
     state: music.stateOf(webGuestSite ?? 'spotify'),
     playing: displayPlaying,
