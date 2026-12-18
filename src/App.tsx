@@ -58,7 +58,7 @@ import type { ProviderCommandRequest } from './shared/provider-command';
 import { musicCommandFor, servicePlaybackProps } from './player/musicControls';
 import { rememberWebListen, WEB_SITE_CONFIG, webTrackLink } from './shared/web-site';
 import type { WebSiteId } from './shared/web-site';
-import { initialWebPlaybackClock, observeWebPlayback } from './shared/web-playback-stats';
+import { initialWebPlaybackClock, observeWebSiteSession } from './shared/web-playback-stats';
 import type { WebPlaybackClock } from './shared/web-playback-stats';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
@@ -89,8 +89,11 @@ const freshPlayerState = <T extends { phase: string; playbackReadAt?: number; tr
   view?: { resetting: boolean; state: T },
 ): T | undefined => {
   const state = view?.state;
-  if (!state?.track || state.phase !== 'ready' || view?.resetting) return;
-  if (state.track.playing && (!state.playbackReadAt || Date.now() - state.playbackReadAt > 8_000)) return;
+  if (!state || state.phase !== 'ready' || view?.resetting) return;
+  if ('signIn' in state && state.signIn === true) return;
+  if (!state.track && !('playbackPlaying' in state)) return;
+  if ((state.track?.playing || ('playbackPlaying' in state && state.playbackPlaying === true))
+    && (!state.playbackReadAt || Date.now() - state.playbackReadAt > 8_000)) return;
   return state;
 };
 const demoIds = demoTracks.map((track) => track.id);
@@ -259,14 +262,7 @@ export default function App() {
   });
   useEffect(() => {
     for (const site of ['spotify', 'yandex'] as const) {
-      const state = freshPlayerState(webSite.sessions[site]);
-      const sample = state?.phase === 'ready' && !state.signIn ? state.sample : undefined;
-      if (!sample) {
-        const clock = webStats.current[site];
-        if (clock.previous) webStats.current[site] = { ...clock, previous: undefined };
-        continue;
-      }
-      const { clock, starts, milliseconds } = observeWebPlayback(webStats.current[site], sample, state?.track);
+      const { clock, starts, milliseconds } = observeWebSiteSession(webStats.current[site], webSite.sessions[site]);
       webStats.current[site] = clock;
       if (!starts && !milliseconds) continue;
       const listens = site === 'yandex' ? 'yandexListens' : 'spotifyListens';
@@ -1099,10 +1095,15 @@ export default function App() {
   const playVkRecent = useCallback((entry: VkHistoryEntry) => {
     const url = vkHistoryDestination(entry);
     if (!window.luma?.vkSite || !connected || !url) return;
+    if (!vkHistoryTrackId(entry.link)) { openVk(url); return; }
     const deadline = Date.now() + 25_000;
     void (async () => {
       if (!hasVkSession()) openVkSite(url);
-      if (!await waitVkMusic(deadline)) { if (vkViewRef.current?.state.signIn) showVkTab(); return; }
+      if (!await waitVkMusic(deadline)) {
+        if (vkViewRef.current?.state.signIn) showVkTab();
+        else setNotice({ message: 'VK Музыка не успела открыть трек. Попробуйте открыть его на вкладке VK.', error: true });
+        return;
+      }
       if (!await prepareSource('vk')) {
         setNotice({ message: 'Другой источник не подтвердил паузу.', error: true });
         return;
@@ -1110,7 +1111,7 @@ export default function App() {
       const ok = await vkSite.playTrack(url);
       if (!ok) setNotice({ message: 'Не удалось подтвердить запуск трека в VK Музыке.', error: true });
     })();
-  }, [connected, hasVkSession, openVkSite, prepareSource, setNotice, showVkTab, vkSite, waitVkMusic]);
+  }, [connected, hasVkSession, openVk, openVkSite, prepareSource, setNotice, showVkTab, vkSite, waitVkMusic]);
   const vkHistoryRequest = useRef(0);
   const vkRecentAction = useCallback((entry: VkHistoryEntry, action: VkHistoryFeedback) => {
     const id = vkHistoryTrackId(entry.link);
@@ -1307,7 +1308,8 @@ export default function App() {
             statistics={{ stats: preferences.stats, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
               favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length,
               webRecentCount: preferences.webRecent.length, fullNumbers: appearance.fullNumbers,
-              accounts: { vk: vkSignedIn, vkName: vkSite.view?.state.user || preferences.vkAccount } }} /> :
+              accounts: { vk: vkSignedIn, vkName: vkSite.view?.state.user || preferences.vkAccount,
+                web: webSite.sessions } }} /> :
           basePage === 'mixes' ? <MixesPage tracks={collection} currentId={queue.currentId} playing={player.playing} favorites={favoriteIds} favoriteTracks={favorites} disliked={dislikedIds} recent={recent} fullNumbers={appearance.fullNumbers}
             playAll={playAll} addMix={queueMix} goToLibrary={goToLibrary} /> :
           <LibraryPage key={`${basePage}:${libraryScope}`} initialScope={basePage === 'library' ? libraryScope : 'all'} fullNumbers={appearance.fullNumbers} tracks={basePage === 'favorites' ? favorites : basePage === 'recent' ? recent : collection} currentId={queue.currentId} playing={player.playing} showDemos={preferences.showDemos} busy={working || !ready}
@@ -1371,7 +1373,13 @@ export default function App() {
         </div>}
       </div>
       {musicDialog && !widget && !presentationOpen && <MusicLinkDialog key={musicDialog.url ?? 'paste'} initial={musicDialog.url} close={() => setMusicDialog(undefined)}
-        connected={connected} disabled={working || !ready} choose={chooseOnline} openVk={window.luma?.vkSite ? openVk : undefined} />}
+        connected={connected} disabled={working || !ready} choose={chooseOnline} openVk={window.luma?.vkSite ? openVk : undefined}
+        openWeb={window.luma?.webSite ? (site, url) => {
+          if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
+          navigate('player');
+          selectHomeTab(site);
+          openWebGuest(site, url);
+        } : undefined} />}
       {importPlaylist && <Suspense fallback={null}><PlaylistImport collection={collection} close={() => setImportPlaylist(false)} save={(title, items) => {
         if (!savePlaylist(title, items)) return false;
         setImportPlaylist(false);

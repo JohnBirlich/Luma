@@ -630,3 +630,32 @@ test('subscribers see state changes and stop seeing them after unsubscribing', (
   assert.deepEqual(seen, ['Песня']);
   control.dispose();
 });
+
+test('a live web transport without track metadata is still paused when VK starts', async () => {
+  const calls: string[] = [];
+  let yandex: WebSiteState = {
+    host: 'music.yandex.ru', phase: 'ready', back: false, signIn: false, playbackPlaying: true,
+  };
+  let vk = vkState({ playing: false });
+  const control = new MusicControl({
+    vk: { state: () => vk, command: async () => true, controllable: () => true },
+    web: {
+      yandex: { site: 'yandex', state: () => yandex, controllable: () => false, command: async (action) => {
+        calls.push(action);
+        yandex = { ...yandex, playbackPlaying: false };
+        return true;
+      } },
+    },
+  });
+  control.sync(100);
+  assert.equal(control.playbackOwner(), 'yandex');
+  assert.equal(control.supports('yandex', 'seek'), false);
+  vk = vkState({ playing: true });
+  control.sync(200);
+  assert.equal(control.playbackOwner(), 'vk');
+  assert.deepEqual(calls, ['pause']);
+  control.sync(300);
+  assert.equal(control.playbackOwner(), 'vk');
+  assert.deepEqual(calls, ['pause']);
+  control.dispose();
+});

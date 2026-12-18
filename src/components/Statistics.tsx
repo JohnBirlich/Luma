@@ -3,6 +3,19 @@ import { Headphones, History, Library, Music2, Sparkles, UserRound } from 'lucid
 import { useText } from '../i18n/context';
 import { formatCount } from '../shared/customization';
 import type { ListeningStats } from '../player/preferences';
+import { webSessionStatus } from '../shared/web-playback-stats';
+import type { WebStatisticsSession } from '../shared/web-playback-stats';
+import type { WebSiteId } from '../shared/web-site';
+
+const WEB_STATUS_LABEL = {
+  closed: 'Сессия не открыта',
+  loading: 'Сайт загружается',
+  resetting: 'Сессия сбрасывается',
+  failed: 'Сайт не загрузился',
+  'sign-in': 'Открыта страница входа',
+  'player-missing': 'Сайт открыт, плеер не найден',
+  open: 'Сайт открыт, вход не подтверждён',
+} as const;
 
 export interface StatisticsData {
   stats: ListeningStats;
@@ -15,8 +28,8 @@ export interface StatisticsData {
   /** Listen records of the Яндекс Музыка and Spotify guests. */
   webRecentCount: number;
   fullNumbers: boolean;
-  /** Which accounts are signed in right now; the rest are placeholders for later. */
-  accounts: { vk: boolean; vkName?: string };
+  /** VK reports a profile; the web guests report only their observable session state. */
+  accounts: { vk: boolean; vkName?: string; web: Partial<Record<WebSiteId, WebStatisticsSession>> };
 }
 
 /** H:MM:SS for short totals, hours with one decimal once the count is large. */
@@ -87,8 +100,14 @@ export function Statistics({ data }: { data: StatisticsData }) {
       <dl>
         <div><dt>{t('Аккаунт VK')}</dt><dd><span className={`account-state ${data.accounts.vk ? 'is-on' : 'is-off'}`}><i aria-hidden="true" />
           {data.accounts.vk ? data.accounts.vkName ?? t('Подключено') : t('Не подключено')}</span></dd></div>
-        <div><dt>{t('Аккаунт Spotify')}</dt><dd><span className="account-state is-later"><i aria-hidden="true" />{t('Временно недоступно')}</span></dd></div>
-        <div><dt>{t('Аккаунт Яндекс Музыки')}</dt><dd><span className="account-state is-later"><i aria-hidden="true" />{t('Временно недоступно')}</span></dd></div>
+        {(['spotify', 'yandex'] as const).map((site) => {
+          const status = webSessionStatus(data.accounts.web[site]);
+          return <div key={site}>
+            <dt>{t(site === 'spotify' ? 'Веб-сессия Spotify' : 'Веб-сессия Яндекс Музыки')}</dt>
+            <dd><span className={`account-state ${status === 'failed' ? 'is-off' : 'is-later'}`}><i aria-hidden="true" />
+              {t(WEB_STATUS_LABEL[status])}</span></dd>
+          </div>;
+        })}
       </dl>
     </section>
     <p className="statistics-note"><Music2 size={14} aria-hidden="true" />{t('Считается на этом устройстве: Luma не отправляет статистику на сервер.')}</p>

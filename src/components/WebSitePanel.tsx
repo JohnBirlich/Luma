@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Globe2, LoaderCircle, LockKeyhole, RotateCcw, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Globe2, LoaderCircle, LockKeyhole, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { WebSiteController } from '../player/useWebSite';
 import { WEB_SITE_CONFIG } from '../shared/web-site';
@@ -73,7 +73,8 @@ export function WebSitePanel({ controller, connected, close }: {
   const send = (action: WebSiteAction, fraction?: number) => {
     setNotice('');
     void controller.command(action, fraction).then((ok) => {
-      if (!ok) setNotice(action === 'seek' ? 'Перемотка сейчас недоступна на сайте.' : 'Эта команда сейчас недоступна на сайте.');
+      if (!ok) setNotice(action === 'browser' ? 'Не удалось открыть ссылку.'
+        : action === 'seek' ? 'Перемотка сейчас недоступна на сайте.' : 'Эта команда сейчас недоступна на сайте.');
     });
   };
   return <section className="web-site" ref={panel} aria-label={t('Веб-плеер {0}', config.label)} onKeyDown={(event) => {
@@ -97,9 +98,12 @@ export function WebSitePanel({ controller, connected, close }: {
       <div><strong>{t('Войдите в {0}', config.label)}</strong><p>{t('Вход проходит на официальном сайте внутри Luma. Luma не читает и не отправляет данные входа — их обрабатывает сам сервис, а сессия хранится отдельно от обычного браузера.')}</p></div>
     </div>}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
-    {state.warn === 'player-missing' && <div className="vk-site-warning" role="status">
-      <p>{t('Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.')}</p>
+    {(state.warn === 'player-missing' || state.appHandoff) && !state.signIn && <div className="vk-site-warning" role="status">
+      <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
+        : state.appHandoff ? 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
+          : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
       <button className="text-button" type="button" onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>
+      {site === 'spotify' && <button className="text-button" type="button" onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
     </div>}
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
       {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}

@@ -1,3 +1,5 @@
+import { readMusicLink } from './music-links.js';
+
 /**
  * A guest web player for the services Luma cannot stream on its own: Яндекс Музыка and
  * the Spotify web player. Luma mirrors what the page itself reports (Media Session and
@@ -93,6 +95,8 @@ export interface WebSiteState {
   track?: WebNowPlaying;
   /** When the player was actually observed, not when the host re-sent page chrome. */
   playbackReadAt?: number;
+  /** Transport can be observed before the service publishes a track title. */
+  playbackPlaying?: boolean;
   sample?: WebPlaybackSample;
   /** Ephemeral image address from Luma's own protocol; no site URL reaches the renderer. */
   cover?: string;
@@ -101,6 +105,8 @@ export interface WebSiteState {
   /** The page loaded, but no player bar answers: a changed layout or a signed-out session. */
   warn?: WebSiteWarning;
   resetFailed?: boolean;
+  /** Spotify explicitly selected its App/Install page instead of the web player. */
+  appHandoff?: boolean;
 }
 
 export type WebSiteWarning = 'player-missing';
@@ -144,8 +150,8 @@ export type WebTransport = typeof WEB_TRANSPORT[number];
 /** The switches a service may render; each site reports only the ones it has. */
 export const WEB_SWITCHES = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'] as const;
 export type WebSwitch = typeof WEB_SWITCHES[number];
-const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'play', 'pause', 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login'];
-export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login';
+const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'play', 'pause', 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login', 'browser'];
+export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login' | 'browser';
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
   typeof value === 'string' && WEB_ACTIONS.includes(value) ? value as WebSiteAction : undefined;
 
@@ -255,10 +261,28 @@ export function webGuestUrl(site: WebSiteId, value: unknown): URL | undefined {
   return url;
 }
 
+/** An explicit link opener accepts only recognized items, never arbitrary guest URLs. */
+export function webItemUrl(site: WebSiteId, value: unknown): string | undefined {
+  const item = readMusicLink(value);
+  return item?.provider === site ? item.url : undefined;
+}
+
+/** Spotify's own explicit app fallback signal, not a finding about DRM or account state. */
+export function spotifyAppHandoff(value: unknown): boolean {
+  const url = webGuestUrl('spotify', value);
+  return !!url && url.hostname === 'open.spotify.com' && url.searchParams.get('fallback') === 'getapp'
+    && url.searchParams.get('app_open_trigger') === 'user_action' && !!webItemUrl('spotify', url.href);
+}
+
+/** Browser fallback includes only a public item or home, never auth or session parameters. */
+export function spotifyBrowserUrl(value: unknown): string {
+  return webItemUrl('spotify', value) ?? WEB_SITE_CONFIG.spotify.home;
+}
+
 /** Never instrument identity, OAuth, or a general provider home page. */
 export function webPlayerUrl(site: WebSiteId, value: unknown): URL | undefined {
   const url = webGuestUrl(site, value);
-  if (!url || !WEB_SITE_CONFIG[site].player.includes(url.hostname)) return;
+  if (!url || !WEB_SITE_CONFIG[site].player.includes(url.hostname) || (site === 'spotify' && spotifyAppHandoff(url.href))) return;
   let path: string;
   try { path = decodeURIComponent(url.pathname); } catch { return; }
   if (/^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:login|log-in|signin|sign-in|signup|authorize|oauth|auth|callback|challenge|captcha)(?:\/|$)/iu.test(path)) return;

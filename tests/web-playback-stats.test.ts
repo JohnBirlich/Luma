@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readListeningStats } from '../src/player/preferences';
-import { initialWebPlaybackClock, observeWebPlayback } from '../src/shared/web-playback-stats';
-import type { WebPlaybackClock } from '../src/shared/web-playback-stats';
+import { initialWebPlaybackClock, observeWebPlayback, observeWebSiteSession, webSessionStatus } from '../src/shared/web-playback-stats';
+import type { WebPlaybackClock, WebStatisticsSession } from '../src/shared/web-playback-stats';
 import { webTrackLink } from '../src/shared/web-site';
 import type { WebNowPlaying } from '../src/shared/web-site';
 
@@ -60,6 +60,55 @@ test('separate provider clocks never share starts or seconds', () => {
   assert.equal(snap(yandex.clock, 2_900, first, true, 2).milliseconds, 900);
   const stored = readListeningStats({ yandexSeconds: 1.22222, spotifySeconds: 1.91111, seconds: 3.13333 });
   assert.deepEqual([stored.yandexSeconds, stored.spotifySeconds, stored.seconds], [1.222, 1.911, 3.133]);
+});
+
+test('a guest with audible playback but missing metadata accrues seconds, not track starts', () => {
+  const unknown = (clock: WebPlaybackClock, at: number) => observeWebPlayback(clock, { at, audible: true, guest: 1 });
+  let reading = unknown(initialWebPlaybackClock, 1_000);
+  assert.equal(reading.milliseconds, 0);
+  reading = unknown(reading.clock, 2_250);
+  assert.equal(reading.milliseconds, 1_250);
+  assert.equal(reading.starts, 0);
+
+  reading = snap(reading.clock, 3_400);
+  assert.equal(reading.milliseconds, 1_150, 'a late title does not start a new time bracket');
+  assert.equal(reading.starts, 1);
+  reading = unknown(reading.clock, 4_600);
+  reading = snap(reading.clock, 5_800);
+  assert.equal(reading.starts, 0, 'temporarily missing metadata does not duplicate this track start');
+  assert.equal(reading.milliseconds, 1_200);
+
+  assert.equal(unknown(reading.clock, 10_000).milliseconds, 0, 'do not charge for a suspended guest');
+  assert.equal(unknown(reading.clock, 5_000).milliseconds, 0, 'late sample is ignored');
+  assert.equal(unknown(reading.clock, 5_800).milliseconds, 0, 'duplicate sample is ignored');
+});
+
+test('session statistics do not depend on history, and sign-in/reset closes the bracket', () => {
+  const session = (at: number, patch?: Partial<WebStatisticsSession['state']>, resetting = false): WebStatisticsSession => ({
+    resetting, state: { phase: 'ready', signIn: false, sample: { at, audible: true, guest: 1 }, ...patch },
+  });
+  let reading = observeWebSiteSession(initialWebPlaybackClock, session(1_000));
+  reading = observeWebSiteSession(reading.clock, session(2_200));
+  assert.equal(reading.milliseconds, 1_200);
+  assert.equal(reading.starts, 0);
+  reading = observeWebSiteSession(reading.clock, session(3_400, { signIn: true }));
+  assert.equal(reading.milliseconds, 0);
+  reading = observeWebSiteSession(reading.clock, session(4_600));
+  assert.equal(reading.milliseconds, 0);
+  reading = observeWebSiteSession(reading.clock, session(5_800, undefined, true));
+  assert.equal(reading.milliseconds, 0);
+  assert.equal(observeWebSiteSession(reading.clock, session(6_900)).milliseconds, 0);
+});
+
+test('web account display reports observed session state without asserting authentication', () => {
+  const session: WebStatisticsSession = { resetting: false, state: { phase: 'ready', signIn: false, track: first } };
+  assert.equal(webSessionStatus(), 'closed');
+  assert.equal(webSessionStatus(session), 'open', 'a playing track can be a guest preview');
+  assert.equal(webSessionStatus({ ...session, state: { ...session.state, warn: 'player-missing' } }), 'player-missing');
+  assert.equal(webSessionStatus({ ...session, state: { ...session.state, signIn: true } }), 'sign-in');
+  assert.equal(webSessionStatus({ ...session, state: { ...session.state, phase: 'failed' } }), 'failed');
+  assert.equal(webSessionStatus({ ...session, state: { ...session.state, phase: 'loading' } }), 'loading');
+  assert.equal(webSessionStatus({ ...session, resetting: true }), 'resetting');
 });
 
 test('share addresses are canonical track links, with no tracking or unrelated content', () => {

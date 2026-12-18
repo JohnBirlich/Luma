@@ -668,54 +668,75 @@ export class VkSite {
     const active = this.active, contents = active?.view.webContents;
     if (!active || active.owner !== owner || active.id !== id || this.resetting || !contents || contents.isDestroyed()) return false;
     if (!active.windowVisible || active.minimized || !vkSiteEntry(url)) return false;
+    const expected = vkHistoryLink(url);
+    if (!expected) return false;
+    const matches = (track?: VkNowPlaying) => track?.playing === true && vkHistoryLink(track.link) === expected;
     active.historyOperation?.abort();
-    const onPage = contents.getURL() === url;
-    if (onPage && active.state.track?.playing) return true;
+    const operation = new AbortController();
+    active.historyOperation = operation;
+    const live = () => this.active === active && active.historyOperation === operation
+      && !operation.signal.aborted && !contents.isDestroyed() && !this.resetting
+      && active.windowVisible && !active.minimized;
+    const onPage = vkHistoryLink(contents.getURL()) === expected;
+    const wasForeground = active.foreground;
+    let started = false;
     if (!active.shown) {
       const [w, h] = active.owner.getContentSize();
       active.view.setBounds({ x: 0, y: 0, width: Math.max(1024, w), height: Math.max(720, h) });
       active.view.setVisible(false);
     }
-    const revision = active.revision, wasForeground = active.foreground;
-    // A silent navigation is only kept while the view counts as foreground; the press
-    // needs the same state, and the read-back is what keeps it alive afterwards.
     active.foreground = true;
-    const finish = (started: boolean) => {
-      if (!started) active.foreground = wasForeground;
-      if (this.active === active) this.visibility(active);
-      return started;
-    };
-    if (!onPage || !this.musicPageReady(active)) {
-      this.navigate(active, url);
-      const deadline = Date.now() + 15_000;
-      while (this.active === active && !contents.isDestroyed() && !this.musicPageReady(active) && active.state.phase !== 'failed' && Date.now() < deadline) {
-        await new Promise((resolve) => { setTimeout(resolve, 250); });
+    try {
+      const needsNavigation = !onPage || !this.musicPageReady(active);
+      const beforeNavigation = active.revision;
+      if (needsNavigation) this.navigate(active, url);
+      const targetReady = () => (!needsNavigation || active.revision !== beforeNavigation) && this.musicPageReady(active);
+      const navigationDeadline = Date.now() + 15_000;
+      while (live() && !targetReady() && active.state.phase !== 'failed' && Date.now() < navigationDeadline) {
+        await delay(250, undefined, { signal: operation.signal });
       }
-      if (this.active !== active || contents.isDestroyed() || !this.musicPageReady(active)) {
-        return finish(false);
+      if (!live() || !targetReady()) return false;
+      const revision = active.revision, page = contents.getURL();
+      const samePage = () => live() && revision === active.revision && page === contents.getURL();
+      const observe = () => this.readTrack(active);
+      const deadline = Date.now() + 7_000;
+      let sent = false;
+      while (samePage() && Date.now() < deadline) {
+        await observe();
+        if (!samePage()) return false;
+        if (matches(active.state.track)) { started = true; return true; }
+        if (!sent) {
+          const invoke = (gesture: 'trusted' | 'click') => contents.executeJavaScriptInIsolatedWorld(world, [
+            { code: inspectVkPlayer('toggle', undefined, gesture, expected) },
+          ], true).catch(() => undefined);
+          const result: unknown = await invoke('trusted');
+          if (!samePage()) return false;
+          // Geometry first, then a scripted click only when no native press can
+          // reach the exact target in this document.
+          if (result === false) sent = await invoke('click') === true;
+          if (!samePage()) return false;
+          if (!sent && result && typeof result === 'object' && 'point' in result) {
+            const point = result.point as { x?: number; y?: number } | undefined;
+            const x = point?.x, y = point?.y;
+            if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0) {
+              contents.sendInputEvent({ type: 'mouseMove', x, y });
+              contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+              contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+              sent = true;
+            }
+          }
+        }
+        await delay(300, undefined, { signal: operation.signal });
+      }
+      return false;
+    } catch { return false; }
+    finally {
+      if (this.active === active && active.historyOperation === operation) {
+        active.historyOperation = undefined;
+        if (!started) active.foreground = wasForeground;
+        this.visibility(active);
       }
     }
-    // The press is replayed like a catalogue card's: VK only reacts to a real input event.
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (active.revision !== revision && active.state.track?.playing) break;
-      const result: unknown = await contents.executeJavaScriptInIsolatedWorld(world,
-        [{ code: inspectVkPlayer('toggle', undefined, 'trusted') }], true).catch(() => undefined);
-      const point = result && typeof result === 'object' ? (result as { point?: { x?: unknown; y?: unknown } }).point : undefined;
-      const x = Math.round(Number(point?.x)), y = Math.round(Number(point?.y));
-      if (Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0 && this.active === active) {
-        contents.sendInputEvent({ type: 'mouseMove', x, y });
-        contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
-        contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
-      }
-      for (let wait = 0; wait < 6; wait++) {
-        await new Promise((resolve) => { setTimeout(resolve, 500); });
-        if (this.active !== active || contents.isDestroyed()) return false;
-        if (active.state.track?.playing === true) return finish(true);
-        active.foreground = true;
-        await this.readTrack(active);
-      }
-    }
-    return finish(active.state.track?.playing === true);
   }
 
   /** Opens the album of the track that is open in the guest, with a real press. */
@@ -837,9 +858,10 @@ export class VkSite {
         sent = await fromMedia(action);
         if (sent === false) sent = await fromDom(action);
       } else if (isMode) {
-        // Background guests cannot receive coordinate input reliably. A guarded
-        // DOM gesture still targets the actual control in that guest.
-        sent = await fromDom(action as VkPlaybackAction, queueMode ? 'pointer' : 'trusted');
+        // A retained guest still has a viewport and may need a native click.
+        // Fall back only if no hit can be delivered, not on a read-back timeout.
+        sent = await fromDom(action as VkPlaybackAction, 'trusted');
+        if (queueMode && sent === false) sent = await fromDom(action as VkPlaybackAction, 'pointer');
       } else if (action === 'pause' || VK_TRANSPORT.some((value) => value === action)) {
         const control = action as VkPlaybackAction;
         sent = await fromMedia(control);

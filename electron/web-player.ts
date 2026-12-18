@@ -33,11 +33,16 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
   };
   const usable = (el: any) => !!el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('[inert]');
-  const roots = all(logic.roots);
+  const matchesInPlayer = (selectors: string[], allowUniqueUnscoped = true) => {
+    const matches = [...new Set(all(selectors))].filter(laidOut);
+    const roots = all(logic.roots).filter(laidOut);
+    const visibleRoots = roots.filter(onScreen);
+    const scoped = matches.filter((el) => (visibleRoots.length ? visibleRoots : roots).some((root) => root.contains(el)));
+    if (roots.length) return scoped;
+    return allowUniqueUnscoped && matches.length === 1 ? matches : [];
+  };
   const find = (selectors: string[]) => {
-    const matches = [...new Set(all(selectors))].filter((el: any) => laidOut(el) && usable(el));
-    if (roots.length) return matches.find((el: any) => roots.some((root) => root.contains(el))) || null;
-    return matches.length === 1 ? matches[0] : null;
+    return matchesInPlayer(selectors).find(usable) || null;
   };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
   const pressedOf = (el: any): boolean | undefined => {
@@ -162,6 +167,14 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     }
     return false;
   }
+  if (action === 'pause') {
+    const button = find(logic.toggle);
+    if (button && /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(labelOf(button))) return click(button);
+    if (button?.getAttribute('data-test-id') === 'PAUSE_BUTTON') return click(button);
+    const active = media.filter((el) => !el.paused && !el.ended);
+    for (const el of active) el.pause();
+    return active.length > 0;
+  }
   if (action) {
     const el = action === 'progress' ? progress : (['like', 'dislike', 'favorite', 'shuffle', 'repeat'].includes(action) ? bars[action] : find(logic[action] || []));
     if (!el) return false;
@@ -187,11 +200,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     if (artwork.length >= 6) break;
   }
   const text = (selectors: string[]) => {
-    const el = all(selectors).find((node) => (node.textContent || '').trim());
+    const el = matchesInPlayer(selectors, false).find((node) => (node.textContent || '').trim());
     return el ? `${el.textContent}`.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   };
   const firstTime = (selectors: string[]) => {
-    for (const el of all(selectors)) {
+    for (const el of matchesInPlayer(selectors, false)) {
       const value = seconds(el.textContent);
       if (value !== undefined) return value;
     }
@@ -232,9 +245,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // Only a link belonging to the now-playing title is evidence; the open album, playlist
   // or unrelated track page can stay on screen while the queue changes songs.
   const key = (value: string) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
-  const links = all(logic.title).filter((node) =>
-    laidOut(node) && logic.roots.some((selector: string) => node.closest(selector)))
-    .flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
+  const links = matchesInPlayer(logic.title, false).flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
     .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
     .map((anchor) => anchor.href as string);
   const titleLink = [...new Set(links)].length === 1 ? links[0] : undefined;

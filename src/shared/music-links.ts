@@ -7,8 +7,9 @@ const trackVK = /^\/(?:music\/track\/|audio)(-?[1-9]\d{0,14}_[1-9]\d{0,14})\/?$/
 const overlayVK = /^audio(-?[1-9]\d{0,14}_[1-9]\d{0,14})$/;
 const trackYandex = /^\/album\/[1-9]\d{0,14}\/track\/[1-9]\d{0,14}\/?$/;
 const playlistYandex = /^\/(?:users\/[a-zA-Z0-9_.-]{1,64}\/playlists\/[1-9]\d{0,14}|playlists\/(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[a-zA-Z0-9_-]{1,64}))\/?$/;
+const spotifyItem = /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(track|playlist)\/([A-Za-z0-9]{22})\/?$/;
 const trackOpenverse = /^\/audio\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/?$/i;
-export interface MusicLink { provider: 'vk' | 'yandex' | 'openverse'; kind: 'track' | 'playlist'; url: string }
+export interface MusicLink { provider: 'vk' | 'yandex' | 'spotify' | 'openverse'; kind: 'track' | 'playlist'; url: string }
 
 function parse(value: unknown): URL | undefined {
   if (typeof value !== 'string' || value.length > maxLength || /[\\\p{Cc}]/u.test(value) || !/^[a-z-]+:\/\//i.test(value.trim())) return;
@@ -39,6 +40,9 @@ export function readMusicLink(value: unknown): MusicLink | undefined {
     if (trackYandex.test(url.pathname) || playlistYandex.test(url.pathname)) return {
       provider: 'yandex', kind: trackYandex.test(url.pathname) ? 'track' : 'playlist', url: url.origin + url.pathname.replace(/\/$/, ''),
     };
+  } else if (url.hostname === 'open.spotify.com') {
+    const item = spotifyItem.exec(url.pathname);
+    if (item) return { provider: 'spotify', kind: item[1] === 'track' ? 'track' : 'playlist', url: `https://open.spotify.com/${item[1]}/${item[2]}` };
   } else if (url.hostname === 'openverse.org' && trackOpenverse.test(url.pathname)) {
     return { provider: 'openverse', kind: 'track', url: url.origin + url.pathname.toLowerCase().replace(/\/?$/, '/') };
   }

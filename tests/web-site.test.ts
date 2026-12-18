@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { nextPlayerWarning } from '../src/shared/web-site.js';
+import { nextPlayerWarning, spotifyAppHandoff, spotifyBrowserUrl, webItemUrl, webPlayerUrl } from '../src/shared/web-site.js';
 import test from 'node:test';
 import { readWebAction, readWebBounds, readWebFailure, readWebListens, readWebNowPlaying, readWebSite, rememberWebListen, WEB_COVER_ROUTE, webCoverUrl, webSiteUrl } from '../src/shared/web-site';
 
@@ -17,6 +17,25 @@ test('a guest address must be one of the service hosts, over https, without tric
     'https://user:pass@music.yandex.ru/', 'https://music.yandex.ru/#frag', 'javascript:alert(1)', 'https://open.spotify.com.evil.example/']) {
     assert.equal(webSiteUrl('yandex', bad), undefined, bad);
   }
+});
+
+test('explicit web items stay in their provider; Spotify app handoff is never a playable document', () => {
+  const spotify = 'https://open.spotify.com/playlist/37i9dQZF1DZ06evO21tBya';
+  const handoff = spotify + '?go=1&sp_cid=private&fallback=getapp&app_open_trigger=user_action';
+  const yandex = 'https://music.yandex.ru/album/42/track/51';
+  assert.equal(webItemUrl('spotify', handoff), spotify);
+  assert.equal(webItemUrl('yandex', yandex + '?utm_source=test'), yandex);
+  assert.equal(webItemUrl('spotify', yandex), undefined);
+  assert.equal(webItemUrl('yandex', spotify), undefined);
+  assert.equal(webItemUrl('spotify', 'https://accounts.spotify.com/login'), undefined);
+  assert.equal(spotifyAppHandoff(handoff), true);
+  assert.equal(spotifyAppHandoff(spotify), false);
+  assert.equal(spotifyAppHandoff(spotify + '?fallback=getapp'), false);
+  assert.equal(spotifyAppHandoff(handoff.replace('open.spotify.com', 'open.spotify.com.evil.invalid')), false);
+  assert.equal(webPlayerUrl('spotify', handoff), undefined);
+  assert.equal(webPlayerUrl('spotify', spotify)?.href, spotify);
+  assert.equal(spotifyBrowserUrl(handoff), spotify);
+  assert.equal(spotifyBrowserUrl('https://accounts.spotify.com/login?token=private'), 'https://open.spotify.com/');
 });
 
 test('bounds are rounded, clamped and refused when unusable', () => {
