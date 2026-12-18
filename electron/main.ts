@@ -1,6 +1,7 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { release } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, APP_PROFILE_DIR, APP_USER_MODEL_ID, RELEASES_URL } from '../src/shared/app-info.js';
@@ -30,6 +31,7 @@ import { DesktopLabs } from './labs.js';
 import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
 import { MAIN_MINIMUM, widgetController } from './desktop-widget.js';
+import { bindWindowCorners } from './window-corners.js';
 import { createMetadataService, validAcoustidClient } from '../src/shared/metadata-service.js';
 import { createMusicBrainzLookup } from '../src/shared/musicbrainz.js';
 import { createAudioDbLookup } from '../src/shared/theaudiodb.js';
@@ -391,6 +393,7 @@ async function createWindow() {
       autoplayPolicy: 'no-user-gesture-required', // App-controlled local autoplay, off by default.
     },
   });
+  bindWindowCorners(owner, screen, process.platform, release());
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
   });

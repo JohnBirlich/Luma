@@ -41,10 +41,10 @@ export function createVkAdapter(port: VkAdapterPort): MusicAdapter {
       if (track.timeline?.seek && (track.timeline.duration ?? 0) > 0) capabilities.push('seek');
       if (track.volume !== undefined) capabilities.push('volume');
       if (track.canMute) capabilities.push('mute');
-      // VK redraws its switches between builds, so a switch Luma cannot read this poll
-      // is still offered while the page is controllable — closing it would take away a
-      // working button for a whole track. Only the library plus needs a real reading.
-      capabilities.push('repeat', 'shuffle', 'like', 'dislike');
+      // Queue modes require a readable baseline so a click can be confirmed.
+      if (track.repeat !== undefined) capabilities.push('repeat');
+      if (track.shuffle !== undefined) capabilities.push('shuffle');
+      capabilities.push('like', 'dislike');
       if (track.favorite !== undefined) capabilities.push('favorite');
     }
     return {

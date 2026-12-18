@@ -91,6 +91,7 @@ export function musicCommandFor(
     case 'previous': return { kind: 'previous' };
     case 'next': return { kind: 'next' };
     case 'toggle': return { kind: 'toggle' };
+    case 'play': return { kind: 'play' };
     case 'pause': return { kind: 'pause' };
     case 'mute': return { kind: 'mute' };
     case 'like': return { kind: 'toggleLike' };

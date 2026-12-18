@@ -494,17 +494,18 @@ export class WebSites {
         || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
       const press = command === 'seek' ? webSeekScript(guest.site, ratio!)
         : command === 'volume' || command === 'mute' ? webLevelScript(guest.site, command, ratio)
-          : webActionScript(guest.site, command === 'play' ? 'toggle' : command);
+          : webActionScript(guest.site, command);
       // The page can change tracks or pause between IPC round trips. Re-check synchronously in
       // the same document immediately before the single gesture, rather than replay old coordinates.
       const rawTrack = first.probe;
-      const checkTrack = !!mark || command === 'seek';
-      const checkPlaying = command === 'play' || command === 'pause';
+      const checkTrack = !!mark || command === 'seek' || command === 'play' || command === 'toggle';
+      const checkPlaying = command === 'play' || command === 'pause' || command === 'toggle';
       const script = `(() => { const live = (${snapshotScript}); if (!live) return false;
         if (${checkTrack} && (live.title !== ${JSON.stringify(rawTrack.title)} || live.artist !== ${JSON.stringify(rawTrack.artist)})) return false;
         if (${mode} && live[${JSON.stringify(mark)}] !== ${JSON.stringify(mark ? before[mark] : undefined)}) return false;
         if (${checkPlaying} && !live.playbackKnown) return false;
-        if (${checkPlaying} && live.playing === ${command === 'play'}) return true;
+        if (${command === 'toggle'} && live.playing !== ${before.playing}) return false;
+        if (${command === 'play' || command === 'pause'} && live.playing === ${command === 'play'}) return true;
         return (${press}); })()`;
       const guarded = commandScript(script, url, first.originTime, request.expiresAt);
       if (!lease.live()) return 'cancelled';

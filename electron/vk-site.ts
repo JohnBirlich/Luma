@@ -482,13 +482,10 @@ export class VkSite {
         volume: media?.muted === true ? 0 : visible?.volume ?? media?.volume,
         canMute: snapshot.canMute === true || media?.canMute === true,
       });
-      // A guest that is hidden behind Luma can still be read for its transport but
-      // not always for every switch, so a known mode or feedback state stays
-      // published for the same track instead of flickering away between polls.
+      // Preserve feedback display for the same track between polls. Queue modes
+      // are actionable only while the guest can currently read their state.
       const previous = active.state.track;
       if (track && previous && previous.title === track.title && previous.artist === track.artist) {
-        track.shuffle ??= previous.shuffle;
-        track.repeat ??= previous.repeat;
         track.favorite ??= previous.favorite;
         track.liked ??= previous.liked;
         track.disliked ??= previous.disliked;
@@ -831,7 +828,7 @@ export class VkSite {
       if ((action === 'seek' && (ratio === undefined || !before.timeline?.seek)) ||
         (action === 'volume' && (ratio === undefined || before.volume === undefined)) ||
         (action === 'mute' && before.muted === undefined) ||
-        (isMode && !queueMode && before[field] === undefined)) return 'unconfirmed';
+        (isMode && before[field] === undefined)) return 'unconfirmed';
       const sameTrack = (after: VkNowPlaying) => before.link && after.link
         ? before.link === after.link : before.title === after.title && before.artist === after.artist;
       const fromDom = async (control: VkPlaybackAction | 'seek', gesture: 'pointer' | 'trusted' = 'pointer') => {
@@ -839,7 +836,7 @@ export class VkSite {
         const code = inspectVkPlayer(control, ratio, gesture);
         const guardTrack = isMode || action === 'seek';
         const script = guardTrack
-          ? `(() => { const track = ${inspectVkPlayer()}; if (!track || (track.link && ${JSON.stringify(before.link ?? '')} ? track.link !== ${JSON.stringify(before.link ?? '')} : track.title !== ${JSON.stringify(before.title)} || track.artist !== ${JSON.stringify(before.artist)})) return false; return ${code}; })()`
+          ? `(() => { const track = ${inspectVkPlayer()}; if (!track || (track.link && ${JSON.stringify(before.link ?? '')} ? track.link !== ${JSON.stringify(before.link ?? '')} : track.title !== ${JSON.stringify(before.title)} || track.artist !== ${JSON.stringify(before.artist)})) return false; if (${queueMode} && track[${JSON.stringify(field)}] !== ${JSON.stringify(queueMode ? before[action] : undefined)}) return false; return ${code}; })()`
           : code;
         const result = await bounded(dom(script));
         if (!lease.live()) return undefined;

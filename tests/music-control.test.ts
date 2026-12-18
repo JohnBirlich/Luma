@@ -436,9 +436,8 @@ test('the VK adapter offers exactly what the player reports', () => {
     state: () => vkState({ toggle: false, next: false, previous: false, timeline: { position: 0, duration: 0, seek: false }, volume: undefined, canMute: false, shuffle: undefined, repeat: undefined, favorite: undefined, liked: undefined, disliked: undefined }),
     command: async () => true, controllable: () => true,
   });
-  // VK redraws its switches between builds: a switch Luma cannot read this poll is still
-  // offered while the page is controllable, and only the library plus needs a reading.
-  assert.deepEqual([...(limited.snapshot()?.capabilities ?? [])].sort(), ['dislike', 'like', 'repeat', 'shuffle']);
+  // A mode that could not be read cannot be offered as a confirmable action.
+  assert.deepEqual([...(limited.snapshot()?.capabilities ?? [])].sort(), ['dislike', 'like']);
 });
 
 test('the VK adapter keeps VK out of reach when the pane is not controllable', () => {

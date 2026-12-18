@@ -32,10 +32,13 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const box = el.getBoundingClientRect();
     return box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
   };
-  const usable = (el: any) => !!el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('[inert]');
+  const usable = (el: any) => !!el && !el.matches(':disabled')
+    && !el.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]')
+    && !['hidden', 'collapse'].includes(getComputedStyle(el).visibility)
+    && getComputedStyle(el).display !== 'none';
   const matchesInPlayer = (selectors: string[], allowUniqueUnscoped = true) => {
     const matches = [...new Set(all(selectors))].filter(laidOut);
-    const roots = all(logic.roots).filter(laidOut);
+    const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root));
     const visibleRoots = roots.filter(onScreen);
     const scoped = matches.filter((el) => (visibleRoots.length ? visibleRoots : roots).some((root) => root.contains(el)));
     if (roots.length) return scoped;
@@ -46,17 +49,35 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
   const plays = (el: any): boolean | undefined => {
-    const label = labelOf(el);
-    const id = el?.getAttribute('data-test-id');
-    if (id === 'PAUSE_BUTTON' || /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(label)) return true;
-    if (id === 'PLAY_BUTTON' || /^(?:воспроизвести|продолжить|играть|слушать|play|resume)/iu.test(label)) return false;
-    return undefined;
+    if (!el) return undefined;
+    const id = el.getAttribute('data-test-id');
+    const referenced = (el.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/u)
+      .map((id: string) => doc.getElementById(id)?.textContent ?? '').join(' ');
+    const labels = [referenced, ...['aria-label', 'title', 'data-tooltip', 'data-tooltip-content'].map((name) => el.getAttribute(name) ?? '')]
+      .map((value) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim());
+    const pause = /^(?:пауза|приостановить(?: воспроизведение)?|остановить воспроизведение|pause(?: playback| track)?)$/u;
+    const play = /^(?:воспроизвести(?: трек)?|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track)?|resume(?: playback)?|continue (?:playback|listening))$/u;
+    const canPause = labels.some((label) => pause.test(label));
+    const canPlay = labels.some((label) => play.test(label));
+    if (canPause && canPlay) return undefined;
+    if (id === 'PAUSE_BUTTON') return canPlay ? undefined : true;
+    if (id === 'PLAY_BUTTON') return canPause ? undefined : false;
+    return canPause === canPlay ? undefined : canPause;
   };
   const findToggle = () => {
-    const candidates = matchesInPlayer(logic.toggle).filter(usable);
-    return candidates.find((el) => plays(el) !== undefined)
-      || matchesInPlayer(logic.scopedToggle ?? [], false).find((el) => usable(el) && plays(el) !== undefined)
-      || candidates[0] || null;
+    const recognised = (el: any) => usable(el) && plays(el) !== undefined;
+    // Catalogue, promo and subscription buttons never qualify by label alone.
+    const scoped = [...new Set([
+      ...matchesInPlayer(logic.toggle, false),
+      ...matchesInPlayer(logic.scopedToggle ?? [], false),
+    ])].filter(recognised);
+    const visible = scoped.filter(onScreen);
+    const eligible = visible.length ? visible : scoped;
+    if (eligible.length) return eligible.length === 1 ? eligible[0] : null;
+    // No recognized player root: non-rooted legacy layouts may still expose a
+    // service-specific transport marker, never a generic "Play" label.
+    const legacy = matchesInPlayer(logic.unscopedToggle ?? []).filter(recognised);
+    return legacy.length === 1 ? legacy[0] : null;
   };
   const pressedOf = (el: any): boolean | undefined => {
     if (!el) return undefined;
@@ -222,6 +243,10 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       return true;
     }
     return false;
+  }
+  if (action === 'play') {
+    const button = findToggle();
+    return button && plays(button) === false ? click(button) : false;
   }
   if (action === 'pause') {
     const button = findToggle();

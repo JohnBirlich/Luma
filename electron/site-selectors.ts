@@ -31,6 +31,8 @@ export interface SiteLogic {
   toggle: string[];
   /** Generic labels that are safe only inside a recognized player bar. */
   scopedToggle?: string[];
+  /** Stable service-specific transport markers for layouts without a recognized root. */
+  unscopedToggle?: string[];
   previous: string[];
   next: string[];
   /** The seekable bar of the player. */
@@ -63,10 +65,10 @@ const YANDEX: SiteLogic = {
     '[class*="PlayerBar"] [class*="playControl"] button', '[class*="PlayerBar"] button[class*="play"]',
     '[class*="player-controls"] button[class*="play"]', '.player-controls__btn_play', '.de-player__play',
   ],
-  scopedToggle: [
-    ...['Слушать', 'Продолжить', 'Продолжить воспроизведение', 'Воспроизвести трек', 'Приостановить',
-      'Приостановить воспроизведение', 'Остановить воспроизведение', 'Слушать трек', 'Продолжить слушать', 'Play track', 'Resume', 'Resume playback'].map(LABEL),
-  ],
+  scopedToggle: ['button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]',
+    'button[aria-labelledby], [role="button"][aria-labelledby], button[data-tooltip], [role="button"][data-tooltip]',
+    'button[data-tooltip-content], [role="button"][data-tooltip-content]'],
+  unscopedToggle: ['[data-testid="player-play"], [data-testid="player-pause"], .player-controls__btn_play, .de-player__play'],
   previous: [
     '[data-testid="player-prev"]', '[data-test-id="PREVIOUS_TRACK_BUTTON"]', `${LABEL('Предыдущий трек')}, ${LABEL('Предыдущая песня')}, ${LABEL('Предыдущая')}, ${LABEL('Previous track')}, ${LABEL('Previous')}`,
     '[class*="PlayerBar"] button[class*="prev"]', '[class*="player-controls"] button[class*="prev"]', '.player-controls__btn_prev',
@@ -119,6 +121,7 @@ const SPOTIFY: SiteLogic = {
   roots: ['[data-testid="now-playing-widget"]', '[data-testid="now-playing-bar"]', 'footer'],
   toggle: ['[data-testid="control-button-playpause"]', '[data-testid="control-button-play"]', '[data-testid="control-button-pause"]',
     `${LABEL('Pause')}, ${LABEL('Play')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-playpause"]'],
+  unscopedToggle: ['[data-testid="control-button-playpause"], [data-testid="control-button-play"], [data-testid="control-button-pause"]'],
   previous: ['[data-testid="control-button-skip-back"]', `${LABEL('Previous')}, ${LABEL('Previous track')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-skip-back"]'],
   next: ['[data-testid="control-button-skip-forward"]', `${LABEL('Next')}, ${LABEL('Next track')}`, '[data-testid="now-playing-widget"] [data-testid="control-button-skip-forward"]'],
   progress: ['[data-testid="progress-bar"]', '[data-testid="playback-progressbar"]', '[data-testid="now-playing-widget"] [data-testid="progress-bar"]', '[role="slider"][aria-label*="eek"]'],

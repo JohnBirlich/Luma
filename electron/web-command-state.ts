@@ -13,9 +13,9 @@ export function sameWebTrack(before: Snapshot, after: Snapshot) {
 
 export function webCommandConfirmed(action: WebSiteAction, before: Snapshot, after: Snapshot, ratio?: number) {
   switch (action) {
-    case 'play': return !!after.title && after.playing === true;
+    case 'play': return sameWebTrack(before, after) && after.playing === true;
     case 'pause': return after.playing === false;
-    case 'toggle': return !!after.title && before.playing !== after.playing;
+    case 'toggle': return sameWebTrack(before, after) && before.playing !== after.playing;
     case 'next':
     case 'previous': return !!after.title && !sameWebTrack(before, after);
     case 'seek': return ratio !== undefined && sameWebTrack(before, after) && before.duration !== undefined &&

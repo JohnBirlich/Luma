@@ -208,8 +208,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     if (local) return local;
     // A compact duplicate is useful when it is the only control, but do not
     // prefer it to a visible toolbar alongside the full transport.
-    const fallback = findControl(label, /$^/);
-    return fallback && visible(fallback) ? fallback : pick(roots, selector, label, icon) ?? fallback;
+    return pick(roots, selector, label, icon);
   };
   const controls = {
     ...transport,
@@ -381,6 +380,8 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
       if (playing && controls.toggle) { press(controls.toggle); return true; }
       return media?.playbackState === 'paused' || playLabel.test(label(controls.toggle));
     }
+    if (action === 'repeat' && repeatMode() === undefined) return false;
+    if (action === 'shuffle' && (!controls.shuffle || queueSwitch(controls.shuffle, 'shuffle') === undefined)) return false;
     let control = controls[action];
     if (expectedLink) {
       if (action !== 'toggle' || (link === expectedLink && playing)) return false;

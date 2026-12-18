@@ -73,3 +73,20 @@ test('VK history never resumes a different song and may address a unique exact r
   const ambiguous = fixture(player('', otherLink) + row + row);
   assert.equal(ambiguous.probe('toggle', 'click', currentLink), false);
 });
+
+test('VK does not click a catalogue repeat button or an unreadable player repeat mode', () => {
+  const outside = '<main><button id="outside" aria-label="Повторять"></button></main>';
+  const unrelated = fixture(outside + player(''));
+  assert.equal(unrelated.read().repeat, undefined);
+  assert.equal(unrelated.probe('repeat'), false);
+  assert.deepEqual(unrelated.counts, []);
+
+  const unknown = fixture(outside + player('<button id="inside" aria-label="Повтор"><svg class="vkuiIcon--repeat_24"></svg></button>'));
+  assert.equal(unknown.read().repeat, undefined);
+  assert.equal(unknown.probe('repeat'), false);
+  assert.deepEqual(unknown.counts, []);
+  unknown.doc.querySelector('#inside')?.setAttribute('data-repeat', 'all');
+  assert.equal(unknown.read().repeat, 'all');
+  assert.equal(unknown.probe('repeat'), true);
+  assert.deepEqual(unknown.counts, ['inside']);
+});

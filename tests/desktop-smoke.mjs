@@ -846,7 +846,8 @@ async function smoke() {
   const playerHeaders = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
   const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
   yandexSession.protocol.handle('https', (request) => new URL(request.url).origin === 'https://music.yandex.ru'
-    ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a></main>
+    ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a>
+      <button id="outside-resume" aria-label="Продолжить воспроизведение" onclick="this.dataset.clicked = 'true'">Unrelated catalogue resume</button></main>
       <section aria-labelledby="player-region">
       <h3 id="player-region">Плеер</h3>
       <audio id="yandex-fixture-level"></audio>
@@ -861,7 +862,16 @@ async function smoke() {
       function fixturePlay() {
         const playing = navigator.mediaSession.playbackState !== 'playing';
         navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
-        document.querySelector('#transport').dataset.testId = playing ? 'PAUSE_BUTTON' : 'PLAY_BUTTON';
+        const button = document.querySelector('#transport');
+        if (playing) {
+          button.dataset.testId = 'PAUSE_BUTTON';
+          button.removeAttribute('aria-labelledby');
+          button.textContent = 'Pause';
+        } else {
+          button.removeAttribute('data-test-id');
+          button.setAttribute('aria-labelledby', 'resume-name');
+          button.innerHTML = '<span hidden id="resume-name">Продолжить воспроизведение</span>▶';
+        }
       }
     </script>`, { headers: playerHeaders })
     : new Response(null, { status: 404 }));
@@ -1319,6 +1329,17 @@ async function smoke() {
       await yandexGuest('fixturePlay()');
       const webDock = '.player-bar[data-playback-source="web"]';
       await waitFor('Yandex claims the common player after the site starts playing', () => run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
+      await click(`${webDock} .play-button`);
+      await waitFor('Yandex pauses and Luma keeps resume enabled for the scoped accessible name', async () =>
+        await yandexGuest(`navigator.mediaSession.playbackState === 'paused'
+          && document.querySelector('#transport').getAttribute('aria-labelledby') === 'resume-name'`)
+        && await run(`!!document.querySelector('${webDock} .play-button[aria-label="Воспроизвести"]:not(:disabled)')`));
+      await click(`${webDock} .play-button`);
+      await waitFor('the Luma dock resumes the same Yandex track without clicking catalogue controls', async () =>
+        await yandexGuest(`navigator.mediaSession.playbackState === 'playing'
+          && !document.querySelector('#outside-resume').dataset.clicked
+          && document.querySelector('[aria-label="Управление таймкодом"]').getAttribute('aria-valuenow') === '27'`)
+        && await run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
       if (process.platform === 'win32') {
         // Send native keys to the Luma chrome, not to the separate provider web contents.
         const localVolume = (await preferences()).volume;
@@ -1705,12 +1726,11 @@ async function smoke() {
       await click('.home-now button[aria-label="Развернуть текущий трек"]');
       // Separate waits so a failure names the clause that broke.
       await waitFor('fullscreen opens on the VK track', async () => await mirrored(`${vkStage} h1`, 0));
-      // Shuffle and repeat belong to the VK card now; only Luma's own surfaces stay out.
+      // Media Session provides transport, but doesn't expose VK queue-mode state.
       await waitFor('fullscreen keeps the local-only controls out', () => run(`
         !document.querySelector('${vkStage} :is(.immersive-upcoming,.immersive-karaoke-toggle,.favorite-toggle)')`));
-      await waitFor('fullscreen offers VK shuffle and repeat like local playback', () => run(`
-        document.querySelector('${vkStage} .mode-button')?.getAttribute('aria-label') === 'Перемешать треки VK'
-        && document.querySelectorAll('${vkStage} .mode-button').length === 2`));
+      await waitFor('fullscreen omits VK queue modes without a readable provider state', () => run(`
+        !document.querySelector('${vkStage} .mode-button')`));
       await waitFor('fullscreen offers the VK feedback pair', () => run(`
         !!document.querySelector('${vkStage} .immersive-feedback .vk-like')
         && !!document.querySelector('${vkStage} .immersive-feedback .vk-dislike')`));
@@ -2521,6 +2541,15 @@ async function smoke() {
     await click('.settings-page [aria-label="Интеграции"]');
     await waitFor('MacOS widget preview shows the same chrome and transport', () => run(`!!document.querySelector('.widget-sample[data-widget-layout="macos"] .transport-controls')
       && document.querySelectorAll('.widget-sample [data-widget-window]').length === 3`));
+    assert.equal(await run(`(() => {
+      if (matchMedia('(forced-colors: active)').matches) return true;
+      const preview = document.querySelector('.widget-sample[data-widget-layout="macos"][data-widget-background="blur"][data-effect="liquid"]');
+      const title = preview?.querySelector('.widget-copy strong');
+      if (!title) return false;
+      const channels = getComputedStyle(title).color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
+      return channels?.every(channel => channel > 210)
+        && getComputedStyle(preview, '::after').backgroundImage.includes('linear-gradient');
+    })()`), true, 'the MacOS Liquid Glass widget preview keeps light text over a dark scrim');
     const macWidgetBounds = window.getBounds();
     // Keep the element in the renderer: Electron cannot clone a DOM node into the test process.
     await run(`void (window.macWidgetAudio = document.querySelector('audio'))`);
