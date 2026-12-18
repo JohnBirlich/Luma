@@ -67,6 +67,10 @@ export interface WebNowPlaying {
   /** Saved to the service's own library (Spotify's heart, Я.Музыка's «+»). */
   favorite?: boolean;
   shuffle?: boolean;
+  canShuffle?: boolean;
+  canRepeat?: boolean;
+  /** Which transport controls were actually found on this player document. */
+  transport?: { toggle: boolean; previous: boolean; next: boolean; seek: boolean };
   repeat?: 'off' | 'one' | 'all';
   /** The service's own loudness and mute flag, when the page exposes one. */
   volume?: number;

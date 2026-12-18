@@ -805,11 +805,12 @@ export class VkSite {
       const ratio = vkSeekRatio(fraction);
       const field = action === 'like' ? 'liked' : action === 'dislike' ? 'disliked' : action;
       const isMode = field === 'liked' || field === 'disliked' || field === 'favorite' || field === 'shuffle' || field === 'repeat';
+      const queueMode = action === 'shuffle' || action === 'repeat';
       if (action === 'pause' && !before.playing) return 'applied';
       if ((action === 'seek' && (ratio === undefined || !before.timeline?.seek)) ||
         (action === 'volume' && (ratio === undefined || before.volume === undefined)) ||
         (action === 'mute' && before.muted === undefined) ||
-        (isMode && before[field] === undefined)) return 'unconfirmed';
+        (isMode && !queueMode && before[field] === undefined)) return 'unconfirmed';
       const sameTrack = (after: VkNowPlaying) => before.link && after.link
         ? before.link === after.link : before.title === after.title && before.artist === after.artist;
       const fromDom = async (control: VkPlaybackAction | 'seek', gesture: 'pointer' | 'trusted' = 'pointer') => {
@@ -836,7 +837,9 @@ export class VkSite {
         sent = await fromMedia(action);
         if (sent === false) sent = await fromDom(action);
       } else if (isMode) {
-        sent = await fromDom(action as VkPlaybackAction, 'trusted');
+        // Background guests cannot receive coordinate input reliably. A guarded
+        // DOM gesture still targets the actual control in that guest.
+        sent = await fromDom(action as VkPlaybackAction, queueMode ? 'pointer' : 'trusted');
       } else if (action === 'pause' || VK_TRANSPORT.some((value) => value === action)) {
         const control = action as VkPlaybackAction;
         sent = await fromMedia(control);
@@ -862,7 +865,7 @@ export class VkSite {
           && Math.abs(after.timeline.position - ratio * before.timeline.duration) <= 2) return 'applied';
         if (action === 'volume' && ratio !== undefined && after.volume !== undefined && Math.abs(after.volume - ratio) <= .02) return 'applied';
         if (action === 'mute' && after.muted !== undefined && after.muted !== before.muted) return 'applied';
-        if (isMode && sameTrack(after) && after[field] !== undefined && after[field] !== before[field]) return 'applied';
+        if (isMode && sameTrack(after) && before[field] !== undefined && after[field] !== undefined && after[field] !== before[field]) return 'applied';
       }
       return 'unconfirmed';
     } catch { return lease.live() ? 'unconfirmed' : 'cancelled'; }
