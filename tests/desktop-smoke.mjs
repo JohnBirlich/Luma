@@ -2362,6 +2362,54 @@ async function smoke() {
       const player = document.querySelector('.player-bar').getBoundingClientRect();
       return bar.right <= main.left + 1 && main.width > bar.width * 2 && Math.abs(player.width - shell.clientWidth) < 2;
     })()`), true, 'the source list sits beside the content and the transport spans the window');
+    assert.equal(await run(`(() => {
+      const title = document.querySelector('.settings-preview-caption > strong');
+      const style = getComputedStyle(title);
+      return style.webkitLineClamp === '2' && style.whiteSpace === 'normal'
+        && title.title === title.textContent && !title.closest('[aria-hidden="true"]');
+    })()`), true, 'the settings preview wraps and exposes the complete title');
+    const beforeCompactMac = window.getBounds();
+    try {
+      for (const width of [620, 699, 700, 701]) {
+        window.setSize(width, 520);
+        await waitFor(`MacOS viewport resizes to ${width}×520`, () => run(`innerWidth === ${width} && innerHeight === 520`));
+        for (const opened of [false, true]) {
+          if (opened) await click('.player-bar .queue-toggle');
+          await waitFor(`MacOS queue visibility matches ${opened}`, () => run(`!!document.querySelector('#play-queue') === ${opened}`));
+          const widthGeometry = await run(`(() => {
+            const shell = document.querySelector('.app-shell').getBoundingClientRect();
+            const main = document.querySelector('.main-pane').getBoundingClientRect();
+            const sidebar = document.querySelector('.sidebar').getBoundingClientRect();
+            const header = document.querySelector('.title-bar').getBoundingClientRect();
+            const player = document.querySelector('.player-bar').getBoundingClientRect();
+            const shortcut = document.querySelector('.title-bar .radio-title');
+            const nearly = (a, b) => Math.abs(a - b) < 2;
+            const dockFits = nearly(player.left, shell.left) && nearly(player.right, shell.right);
+            const contentFits = nearly(main.right, shell.right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
+            return innerWidth <= 700
+              ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top, player.bottom)
+                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
+              : dockFits && contentFits && nearly(main.left, sidebar.right) && shortcut.getBoundingClientRect().width === 0;
+          })()`);
+          assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
+          if (opened) {
+            assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') === 'true'
+              && document.activeElement.matches('#play-queue .queue-close')
+              && document.querySelectorAll('.app-shell > :is(.title-bar,.sidebar,.main-pane,.player-bar)[inert]').length === 4`),
+              true, 'the overlay focuses its close button and makes the background inert');
+            await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Tab', shiftKey: true, cancelable: true, bubbles: true,
+            }))`);
+            assert.equal(await run(`document.querySelector('#play-queue').contains(document.activeElement)`), true, 'Shift+Tab stays in the queue');
+            await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Escape', cancelable: true, bubbles: true,
+            }))`);
+            await waitFor('Escape closes the queue and restores the trigger', () => run(`!document.querySelector('#play-queue')
+              && document.activeElement.matches('.player-bar .queue-toggle') && !document.querySelector('.main-pane').inert`));
+          }
+        }
+      }
+    } finally { window.setBounds(beforeCompactMac); }
     await click('.sidebar [aria-label="Эквалайзер из боковой панели"]');
     await waitFor('the MacOS source list opens the same EQ', () => run(`!!document.querySelector('.equalizer-dialog[open] .eq-response-path')`));
     await click('.equalizer-content .dialog-footer .primary-button');
@@ -2402,6 +2450,21 @@ async function smoke() {
     await waitFor('MacOS Radio opens the native station list in English', () => run(`!!document.querySelector('.radio-shelves')
       && document.querySelector('.sidebar .radio-shortcut')?.getAttribute('aria-current') === 'page'
       && document.querySelector('${onlineAudio}').paused`));
+    const beforeCompactRadio = window.getBounds();
+    try {
+      window.setSize(620, 520);
+      await waitFor('compact MacOS title Radio is visible', () => run(`innerWidth === 620 && !!document.querySelector('.title-bar .radio-title').getClientRects().length`));
+      await go('Menu');
+      await waitFor('Menu separates device files from demo tracks', () => run(`[...document.querySelectorAll('.menu-profile-counts span')]
+        .map(row => row.textContent.split(':')[0]).join(',') === 'Files on this device,Demo tracks'`));
+      await click('.menu-page button[aria-label="Radio"]');
+      await waitFor('MacOS compact Menu Radio opens the stations', () => run(`!!document.querySelector('.radio-shelves')`));
+      await go('Menu');
+      await click('.title-bar .radio-title[aria-label="Radio"]');
+      await waitFor('MacOS compact title Radio opens the stations without playback', () => run(`!!document.querySelector('.radio-shelves')
+        && document.querySelector('.title-bar .radio-title')?.getAttribute('aria-current') === 'page'
+        && document.querySelector('${onlineAudio}').paused`));
+    } finally { window.setBounds(beforeCompactRadio); }
     const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
     window.webContents.reload();
     await reloaded;

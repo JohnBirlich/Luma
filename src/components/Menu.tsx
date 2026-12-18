@@ -2,9 +2,9 @@ import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, AudioLines, BarChart3, Bug, ChevronRight, Heart, History, Info, Music2, Settings2, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowLeft, AudioLines, BarChart3, Bug, ChevronRight, Heart, History, Info, Music2, Radio, Settings2, SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { trackCount } from '../shared/media';
+import { formatCount } from '../shared/customization';
 import { About } from './About';
 import { Statistics } from './Statistics';
 import type { StatisticsData } from './Statistics';
@@ -38,6 +38,7 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
 
 interface MenuPageProps {
   localCount: number;
+  demoCount: number;
   fullNumbers: boolean;
   openSettings(): void;
   openLibrary(): void;
@@ -46,6 +47,7 @@ interface MenuPageProps {
   openMixes(): void;
   openDiagnostics(): void;
   openEqualizer(): void;
+  openRadio(): void;
   statistics: StatisticsData;
 }
 
@@ -64,7 +66,13 @@ export function MenuPage(props: MenuPageProps) {
         {about ? <About /> : statistics ? <Statistics data={props.statistics} /> : <>
           <section className="menu-profile" aria-label={t("Профиль Luma")}>
             <div className="menu-profile-logo"><AudioLines size={27} strokeWidth={1.85} /></div>
-            <div><h2>{APP_NAME}</h2><p>{trackCount(props.localCount, props.fullNumbers, t.language)}{" "}{t("с устройства")}</p></div>
+            <div>
+              <h2>{APP_NAME}</h2>
+              <p className="menu-profile-counts">
+                <span>{t("Файлы на устройстве")}: {formatCount(props.localCount, props.fullNumbers, t.language)}</span>
+                <span>{t("Демотреки")}: {formatCount(props.demoCount, props.fullNumbers, t.language)}</span>
+              </p>
+            </div>
             <span className="menu-profile-status"><i />{" "}{t("Локальный профиль")}</span>
           </section>
           <MenuGroup label={t("Коллекция")}>
@@ -74,6 +82,7 @@ export function MenuPage(props: MenuPageProps) {
             <MenuItem icon={History} title={t("Недавно слушали")} detail={t("История воспроизведения на этом устройстве")} select={props.openRecent} />
           </MenuGroup>
           <MenuGroup label={t("Плеер")}>
+            <MenuItem icon={Radio} title={t("Радио")} detail={t("Радиостанции")} select={props.openRadio} />
             <MenuItem icon={Settings2} title={t("Настройки")} detail={t("Внешний вид, медиатека и воспроизведение")} select={props.openSettings} />
             <MenuItem icon={Bug} title={t("Диагностика")} detail={t("Журнал событий, подключение и сведения о системе")} select={props.openDiagnostics} />
             <MenuItem icon={SlidersHorizontal} title={t('Эквалайзер')} detail={t('Настройте частоты и предусиление')} select={props.openEqualizer} dialog />

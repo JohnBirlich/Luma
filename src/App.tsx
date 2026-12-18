@@ -24,6 +24,7 @@ import { MenuPage } from './components/Menu';
 import { NowPlayingDialog } from './components/NowPlayingOptions';
 import { PlayerBar } from './components/PlayerBar';
 import { QueuePanel } from './components/QueuePanel';
+import { containQueueFocus } from './player/queueFocus';
 import { SettingsPage } from './components/Settings';
 import type { SettingsSectionId } from './components/Settings';
 import { TrackDetailsEditor } from './components/TrackDetailsEditor';
@@ -96,6 +97,13 @@ const freshPlayerState = <T extends { phase: string; playbackReadAt?: number; tr
     && (!state.playbackReadAt || Date.now() - state.playbackReadAt > 8_000)) return;
   return state;
 };
+const queueOverlayQuery = '(max-width: 1079px)';
+const queueOverlayViewport = () => window.matchMedia(queueOverlayQuery).matches;
+function subscribeQueueViewport(listener: () => void) {
+  const query = window.matchMedia(queueOverlayQuery);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
 const demoIds = demoTracks.map((track) => track.id);
 const noop = () => undefined;
 const noMediaActions = {};
@@ -170,6 +178,8 @@ export default function App() {
   const { urls: covers, update: updateCover } = useCoverArt();
   const [detailsId, setDetailsId] = useState<string>();
   const { details, update: updateDetails } = useTrackDetails();
+  const shellRef = useRef<HTMLDivElement>(null);
+  const queueNarrow = useSyncExternalStore(subscribeQueueViewport, queueOverlayViewport);
   const [queueOpen, setQueueOpen] = useState(() => window.matchMedia('(min-width: 1080px)').matches);
   const [dropActive, setDropActive] = useState(false);
   const [notice, setNotice] = useState<Notice>();
@@ -233,12 +243,20 @@ export default function App() {
   const modalOpen = Boolean(coverTarget || detailsTrack || showEqualizer || showAppearance || importPlaylist || (!widget && musicDialog));
   const { kind: presentationKind, show: showStage, close: closePresentation, stage: presentationStage } = usePresentation(appearance.nativeFullscreen);
   const presentationOpen = presentationKind !== null;
+  const queueModal = queueOpen && queueNarrow && !widget && !modalOpen && !presentationOpen;
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const panel = shell?.querySelector<HTMLElement>('#play-queue');
+    if (!queueModal || !shell || !panel) return;
+    const background = [...shell.querySelectorAll<HTMLElement>(':scope > :is(.title-bar, .sidebar, .main-pane, .player-bar)')];
+    return containQueueFocus(panel, background, () => setQueueOpen(false), shell.querySelector('.player-bar .queue-toggle'));
+  }, [queueModal]);
   const homeVisible = page === 'player' && !widget && !modalOpen && !presentationOpen;
   const closeWebSite = webSite.close;
   const vkVisible = !!vkSite.view && homeTab === 'vk' && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
-    && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
+    && !(queueOpen && queueNarrow);
   const webVisible = !!webSite.view && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
-    && !(queueOpen && window.matchMedia('(max-width: 1079px)').matches);
+    && !(queueOpen && queueNarrow);
   const openWebGuest = webSite.open;
   const webView = webSite.view;
   useEffect(() => {
@@ -246,7 +264,8 @@ export default function App() {
   }, [webTab, webView, connected, openWebGuest]);
   const webGuestSite = owner === 'spotify' || owner === 'yandex' ? owner : undefined;
   const webPlaybackView = webGuestSite ? webSite.sessions[webGuestSite] : undefined;
-  const webTrackRaw = freshPlayerState(webPlaybackView)?.track;
+  const webPlaybackState = freshPlayerState(webPlaybackView);
+  const webTrackRaw = webPlaybackState?.track;
   const webListening = webTrackRaw?.playing === true;
   const webTrackTitle = webTrackRaw?.title, webTrackArtist = webTrackRaw?.artist, webListenCover = webPlaybackView?.state.cover;
   useEffect(() => {
@@ -292,7 +311,7 @@ export default function App() {
   // Only the owner's guest is shown: a parked service contributes nothing to the stage.
   const vkEngaged = owner === 'vk' && vkPresent;
   const vkTrack = vkEngaged ? vkTrackRaw : undefined;
-  const webEngaged = !!webGuestSite && !!webTrackRaw?.title;
+  const webEngaged = !!webGuestSite && (!!webTrackRaw?.title || webPlaybackState?.playbackPlaying === true);
   const webTrack = webEngaged ? webTrackRaw : undefined;
   const vkTitle = vkTrack?.title || t('VK Музыка'), vkArtist = vkTrack?.artist ?? '';
   const vkCover = vkEngaged ? vkSite.view?.state.cover : undefined;
@@ -313,7 +332,7 @@ export default function App() {
   const remoteEngaged = vkEngaged || webEngaged;
   const remoteBusy = vkEngaged ? !!vkSite.view?.resetting : !!webPlaybackView?.resetting;
   const remoteControllable = remoteEngaged && !remoteBusy;
-  const remotePlaying = vkEngaged ? vkTrack?.playing === true : webEngaged ? webTrack?.playing === true : undefined;
+  const remotePlaying = vkEngaged ? vkTrack?.playing === true : webEngaged ? (webPlaybackState?.playbackPlaying ?? webTrack?.playing) === true : undefined;
   const remotePosition = vkEngaged ? vkTrack?.timeline?.position : webTrack?.position;
   const remoteDuration = vkEngaged ? vkTrack?.timeline?.duration : webTrack?.duration;
   const displayTrack = remoteEngaged ? (vkEngaged ? vkDisplay : webDisplay) : current;
@@ -596,8 +615,8 @@ export default function App() {
   }, [remoteControllable, vkEngaged, vkTrack?.timeline, vkAction, webTrack?.duration, webTrack?.position, webAction]);
   const togglePlayback = useCallback(() => {
     if (!vkEngaged && !webEngaged) toggle();
-    else if (remoteControllable) void (vkEngaged ? vkAction('toggle') : webAction('toggle'));
-  }, [toggle, vkEngaged, webEngaged, remoteControllable, vkAction, webAction]);
+    else if (remoteControllable) void (vkEngaged ? vkAction('toggle') : webAction(remotePlaying ? 'pause' : 'play'));
+  }, [toggle, vkEngaged, webEngaged, remoteControllable, remotePlaying, vkAction, webAction]);
 
   const setVolume = useCallback((value: number) => {
     const volume = clamp(value, 0, 1);
@@ -672,7 +691,7 @@ export default function App() {
   const guestOwnsKeys = (vkVisible || webVisible) && !remoteEngaged;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || modalOpen) return;
+      if (event.defaultPrevented || modalOpen || queueModal) return;
       if (widget && event.key === 'Escape') { event.preventDefault(); if (!event.repeat) void changeWidget(false); return; }
       if (widget && !event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'KeyF') return;
       if (widget && (event.ctrlKey || event.metaKey)) return;
@@ -697,8 +716,9 @@ export default function App() {
         if (!event.repeat) (presentationOpen ? closePresentation : showPresentation)();
         return;
       }
-      if (!presentationOpen && event.key === 'Escape' && queueOpen && window.matchMedia('(max-width: 1079px)').matches) { setQueueOpen(false); return; }
-      if (event.altKey || event.metaKey || event.ctrlKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button, a'))) return;
+      if (event.altKey || event.metaKey || event.ctrlKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+      if (['Space', 'ArrowRight', 'ArrowLeft'].includes(event.code)
+        && event.target instanceof HTMLElement && event.target.closest('button, a')) return;
       if (event.code === 'KeyL' && canUseLyrics && !widget) {
         event.preventDefault();
         if (!event.repeat) (presentationKind === 'karaoke' ? closePresentation : showKaraoke)();
@@ -715,16 +735,21 @@ export default function App() {
           if (!event.repeat) (forward ? next : previous)();
         } else seek(forward ? playback.seekStep : -playback.seekStep, true);
       } else if (event.code === 'KeyM' && !event.repeat) {
-        if (!remoteEngaged && !vkVisible) mute();
-        else if (vkEngaged && vkTrack?.canMute) vkAction('mute');
+        if (guestOwnsKeys) return;
+        event.preventDefault();
+        if (webEngaged && webGuestSite) {
+          void webAction('mute');
+        } else if (vkEngaged) {
+          void vkAction('mute');
+        } else mute();
       }
       else if (!presentationOpen && event.code === 'KeyQ' && !event.repeat) setQueueOpen((open) => !open);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [choose, mute, seek, seekRemote, togglePlayback, next, previous, live, modalOpen, presentationOpen, presentationKind, showPresentation, showKaraoke,
-    closePresentation, canUseLyrics, displayTrack, queueOpen, widget, changeWidget, openSettings, playback.seekStep, vkVisible, guestOwnsKeys, remoteEngaged,
-    vkEngaged, vkTrack?.canMute, vkAction]);
+    closePresentation, canUseLyrics, displayTrack, queueModal, widget, changeWidget, openSettings, playback.seekStep, guestOwnsKeys, remoteEngaged,
+    vkEngaged, webEngaged, webGuestSite, vkAction, webAction]);
 
   function addToQueue(id: string) {
     const state = queueRef.current;
@@ -1250,7 +1275,7 @@ export default function App() {
   }) : webEngaged ? webControls : localControls;
 
   return (
-    <UiText.Provider value={t}><div data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
+    <UiText.Provider value={t}><div ref={shellRef} data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
       onDragEnter={(event) => {
         if (modalOpen || presentationOpen || widget || !filesDragged(event)) return;
         event.preventDefault();
@@ -1303,7 +1328,7 @@ export default function App() {
               ? <LyricsPanel key={current.id} state={lyrics} elapsed={player.elapsed} seek={seek} clock={player.playing ? position : undefined} demo={current.demo} /> : undefined} />
           </Suspense> :
           basePage === 'diagnostics' ? <DiagnosticsPage back={backToMenu} locale={locale} /> :
-          basePage === 'menu' ? <MenuPage localCount={localTracks.length} fullNumbers={appearance.fullNumbers}
+          basePage === 'menu' ? <MenuPage localCount={localTracks.length} demoCount={preferences.showDemos ? demoTracks.length : 0} openRadio={openRadio} fullNumbers={appearance.fullNumbers}
             openSettings={openSettings} openLibrary={goToLibrary} openFavorites={() => navigate('favorites')} openRecent={() => navigate('recent')} openMixes={openMixes} openDiagnostics={() => navigate('diagnostics')} openEqualizer={openEqualizer}
             statistics={{ stats: preferences.stats, localCount: localTracks.length, onlineCount: onlineTracks.length, playlistCount: preferences.playlists.length,
               favoriteCount: preferences.favorites.length, recentCount: preferences.recent.length, vkRecentCount: preferences.vkRecent.length,
@@ -1342,8 +1367,8 @@ export default function App() {
         </div>}
       </main>
       {!widget && queueOpen && <>
-        <button type="button" className="queue-scrim" onClick={closeQueue} aria-label={t("Закрыть панель очереди")} />
-        <QueuePanel active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
+        <button type="button" className="queue-scrim" onClick={closeQueue} tabIndex={-1} aria-hidden="true" />
+        <QueuePanel modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
       {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />

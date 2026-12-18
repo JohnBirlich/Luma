@@ -23,3 +23,9 @@
    site itself and a way to sign in. */
 .web-site-login-open { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 10px; font-size: 12px; }
 @container (max-width: 460px) { .web-site-login-open span { display: none; } }
+
+/* The guest is a sibling native view; keep this help in normal layout above it. */
+.web-compact-help { display: none; }
+@media (max-width: 760px) {
+  .web-site .web-compact-help { display: flex; }
+}

@@ -79,19 +79,21 @@ function ThemeSelect({ value, change }: { value: ThemeName; change(theme: ThemeN
 function ThemePreview({ appearance, track, tint }: { appearance: Appearance; track: Track | null; tint: string }) {
   const t = useText();
   const picture = track?.backdropUrl ?? track?.artworkUrl ?? DEFAULT_ARTWORK_URL;
+  const title = track?.title ?? t("Ваша музыка");
+  const artist = track?.artist ?? APP_NAME;
   return (
     <aside className="settings-preview" aria-label={t("Предпросмотр оформления")}>
       <div className="settings-preview-heading"><p className="overline">{t("Предпросмотр")}</p><span>{t(THEMES[appearance.theme].name)}</span></div>
-      <div className="settings-preview-window" aria-hidden="true">
-        <div className="settings-preview-chrome"><AudioLines size={13} /><span>{APP_NAME}</span><i /><i /><i /></div>
+      <div className="settings-preview-window">
+        <div className="settings-preview-chrome" aria-hidden="true"><AudioLines size={13} /><span>{APP_NAME}</span><i /><i /><i /></div>
         <div data-effect={appearance.effect} className={`settings-preview-hero settings-preview-${appearance.hero}`} style={{ '--sample-tone': tint, '--scene-tone': tint } as CSSProperties}>
           <SceneBackground effect={appearance.effect} tone={track ? tint : undefined} strength={appearance.effectStrength} tempo={appearance.effectTempo} animate={appearance.motion} visible={appearance.motion} />
           {appearance.effect === 'off' && picture && appearance.hero !== 'vinyl' && appearance.hero !== 'center' && <img src={picture} alt="" />}
           {appearance.hero === 'center' && <Artwork track={track} className="settings-preview-center-art" />}
           {appearance.hero === 'vinyl' && <VinylRecord className="settings-preview-record" track={track} animate={appearance.motion} />}
-          <div className="settings-preview-caption"><small>{t("СЕЙЧАС ИГРАЕТ")}</small><strong>{track?.title ?? t("Ваша музыка")}</strong><span>{track?.artist ?? APP_NAME}</span></div>
+          <div className="settings-preview-caption"><small>{t("СЕЙЧАС ИГРАЕТ")}</small><strong title={title}>{title}</strong><span title={artist}>{artist}</span></div>
         </div>
-        <div className="settings-preview-controls"><i /><i /><b><Play size={12} fill="currentColor" /></b><i /><i /></div>
+        <div className="settings-preview-controls" aria-hidden="true"><i /><i /><b><Play size={12} fill="currentColor" /></b><i /><i /></div>
       </div>
       <p>{t("Изменения применяются сразу. Настройки и обложки сохраняются в профиле Luma.")}</p>
     </aside>

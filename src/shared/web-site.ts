@@ -97,6 +97,8 @@ export interface WebSiteState {
   playbackReadAt?: number;
   /** Transport can be observed before the service publishes a track title. */
   playbackPlaying?: boolean;
+  /** Whether the observed guest can actually be paused without guessing. */
+  playbackCanPause?: boolean;
   sample?: WebPlaybackSample;
   /** Ephemeral image address from Luma's own protocol; no site URL reaches the renderer. */
   cover?: string;
@@ -150,8 +152,8 @@ export type WebTransport = typeof WEB_TRANSPORT[number];
 /** The switches a service may render; each site reports only the ones it has. */
 export const WEB_SWITCHES = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'] as const;
 export type WebSwitch = typeof WEB_SWITCHES[number];
-const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'play', 'pause', 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login', 'browser'];
-export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login' | 'browser';
+const WEB_ACTIONS: readonly string[] = [...WEB_TRANSPORT, ...WEB_SWITCHES, 'play', 'pause', 'seek', 'volume', 'mute', 'back', 'reload', 'home', 'login', 'browser', 'retry-web'];
+export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek' | 'volume' | 'mute' | 'back' | 'reload' | 'home' | 'login' | 'browser' | 'retry-web';
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
   typeof value === 'string' && WEB_ACTIONS.includes(value) ? value as WebSiteAction : undefined;
 
@@ -272,6 +274,11 @@ export function spotifyAppHandoff(value: unknown): boolean {
   const url = webGuestUrl('spotify', value);
   return !!url && url.hostname === 'open.spotify.com' && url.searchParams.get('fallback') === 'getapp'
     && url.searchParams.get('app_open_trigger') === 'user_action' && !!webItemUrl('spotify', url.href);
+}
+
+/** Try the same public Spotify item in the guest without replaying the app handoff. */
+export function spotifyWebRetryUrl(value: unknown): string | undefined {
+  return spotifyAppHandoff(value) ? webItemUrl('spotify', value) : undefined;
 }
 
 /** Browser fallback includes only a public item or home, never auth or session parameters. */

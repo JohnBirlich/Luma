@@ -27,7 +27,7 @@ export interface TransportProps {
 }
 
 export interface TimelineProps { live?: boolean; elapsed: number; duration: number; seekable?: boolean; seek(seconds: number): void }
-export interface VolumeProps { source?: 'vk' | 'web'; volume: number; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
+export interface VolumeProps { source?: 'vk' | 'web'; volume: number; muted?: boolean; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
 export interface SiteFavoriteProps { selected: boolean; toggle(): void }
 /** A service's own feedback pair, mirrored so Luma offers the same controls as its library player. */
 export interface SiteLikeProps { liked?: boolean; toggle(): void }
@@ -70,16 +70,17 @@ export function SeekTimeline({ elapsed, duration, seek, live, seekable }: Timeli
   </div>;
 }
 
-export function VolumeControl({ source, volume, canVolume, canMute, setVolume, toggleMute }: VolumeProps) {
+export function VolumeControl({ source, volume, muted, canVolume, canMute, setVolume, toggleMute }: VolumeProps) {
   const t = useText();
-  if (source && !canVolume) return null;
+  if (source && !canVolume && !canMute) return null;
   const percent = Math.round(volume * 100);
-  const label = volume ? t("Выключить звук") : t("Включить звук");
-  const Volume = volume === 0 ? VolumeX : volume <= 0.45 ? Volume1 : Volume2;
+  const quiet = muted ?? volume === 0;
+  const label = quiet ? t("Включить звук") : t("Выключить звук");
+  const Volume = quiet ? VolumeX : volume <= 0.45 ? Volume1 : Volume2;
   return <div className="volume">
     {(!source || canMute) && <button type="button" className="icon-button" onClick={toggleMute} title={`${label} (M)`} aria-label={label}><Volume size={19} /></button>}
-    <input type="range" className="range" min={0} max={100} value={percent} aria-label={t("Громкость")} aria-valuetext={`${percent}%`}
-      onChange={(event) => setVolume(event.currentTarget.valueAsNumber / 100)} style={{ '--filled': `${percent}%` } as CSSProperties} />
+    {(!source || canVolume) && <input type="range" className="range" min={0} max={100} value={percent} aria-label={t("Громкость")} aria-valuetext={`${percent}%`}
+      onChange={(event) => setVolume(event.currentTarget.valueAsNumber / 100)} style={{ '--filled': `${percent}%` } as CSSProperties} />}
   </div>;
 }
 

@@ -108,6 +108,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const session = (navigator as any).mediaSession;
   const meta = session && session.metadata;
   const media = [...doc.querySelectorAll('audio,video')] as any[];
+  // A music app may create Audio() without ever inserting it in the document.
+  const detached = typeof (window as any).__lumaWebAudio === 'function' ? (window as any).__lumaWebAudio() : undefined;
+  if (typeof HTMLAudioElement === 'function' && detached instanceof HTMLAudioElement && !media.includes(detached)) media.push(detached);
   // The element that is really sounding wins: a page can keep a paused element from an
   // earlier track next to the current one, and reading that one made Luma deaf.
   const playingMedia = media.find((el) => !el.paused) || media.find((el) => el.currentTime > 0) || media[0];
@@ -115,12 +118,12 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // Luma's volume is applied to the page's own <audio> elements, so the dock drives the
   // service without touching its media stream; the site's slider stays in sync visually.
   const applyLevel = () => {
-    const value = state.__lumaVolume, muted = state.__lumaMuted === true;
+    const value = state.__lumaVolume, muted = state.__lumaMuted;
     for (const el of media) {
       if (typeof value === 'number' && Number.isFinite(value) && Math.abs(el.volume - value) > 0.01) {
         try { el.volume = Math.max(0, Math.min(1, value)); } catch { /* element closed */ }
       }
-      if (el.muted !== muted) { try { el.muted = muted; } catch { /* element closed */ } }
+      if (typeof muted === 'boolean' && el.muted !== muted) { try { el.muted = muted; } catch { /* element closed */ } }
     }
   };
   const progress = find(logic.progress);
@@ -142,7 +145,8 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return true;
   }
   if (action === 'mute') {
-    state.__lumaMuted = state.__lumaMuted !== true;
+    if (!playingMedia) return false;
+    state.__lumaMuted = !playingMedia.muted;
     applyLevel();
     return true;
   }
@@ -175,13 +179,17 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     for (const el of active) el.pause();
     return active.length > 0;
   }
+  if (action === 'toggle' && !find(logic.toggle) && playingMedia && !playingMedia.paused && !playingMedia.ended) {
+    playingMedia.pause();
+    return true;
+  }
   if (action) {
     const el = action === 'progress' ? progress : (['like', 'dislike', 'favorite', 'shuffle', 'repeat'].includes(action) ? bars[action] : find(logic[action] || []));
     if (!el) return false;
     return click(el);
   }
 
-  if (typeof state.__lumaVolume === 'number' || state.__lumaMuted === true) applyLevel();
+  if (typeof state.__lumaVolume === 'number' || typeof state.__lumaMuted === 'boolean') applyLevel();
   const artwork = (meta && Array.isArray(meta.artwork) ? meta.artwork.slice(0, 4).map((item: any) => (item && item.src) || '') : []) as string[];
   const add = (src: string) => {
     if (!src || artwork.includes(src) || artwork.length >= 6) return;
@@ -257,13 +265,14 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     artwork: artwork.slice(0, 6),
     playing: sounding,
     mediaSeekable: !!fromMedia,
+    mediaTransport: activeMedia,
     playbackKnown: activeMedia || knownMedia || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
     // The page's own loudness, so Luma's slider starts where the service already is.
     volume: playingMedia && Number.isFinite(playingMedia.volume) ? playingMedia.volume
       : typeof state.__lumaVolume === 'number' ? state.__lumaVolume : undefined,
-    muted: playingMedia ? playingMedia.muted === true : state.__lumaMuted === true,
+    muted: playingMedia ? playingMedia.muted === true : undefined,
     controls: {
       toggle: spot(toggle),
       previous: spot(find(logic.previous)),
@@ -324,6 +333,7 @@ export interface WebProbeResult {
   playing: boolean;
   playbackKnown?: boolean;
   mediaSeekable?: boolean;
+  mediaTransport?: boolean;
   position?: number;
   duration?: number;
   liked?: boolean;
@@ -380,6 +390,7 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
     playing: data.playing === true,
     ...(data.playbackKnown === true ? { playbackKnown: true } : {}),
     ...(data.mediaSeekable === true ? { mediaSeekable: true } : {}),
+    ...(data.mediaTransport === true ? { mediaTransport: true } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration === undefined ? {} : { duration }),
     ...(flag(data.liked) === undefined ? {} : { liked: flag(data.liked) }),

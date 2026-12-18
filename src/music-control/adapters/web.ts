@@ -34,7 +34,10 @@ export function createWebAdapter(id: MusicProviderId, port: WebAdapterPort, decl
     snapshot(): MusicSnapshot | undefined {
       const state = own();
       const now = state?.track;
-      if (!now) return undefined;
+      if (!now) {
+        if (state?.phase !== 'ready' || state.signIn || state.playbackPlaying !== true) return undefined;
+        return { playing: true, capabilities: port.controllable() && state.playbackCanPause ? ['pause'] : [] };
+      }
       const capabilities: MusicFeature[] = [];
       if (port.controllable() && state?.phase === 'ready') {
         const transport = now.transport;

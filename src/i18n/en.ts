@@ -496,6 +496,8 @@ export const english: Record<string, string> = {
   "Настройки независимы и не меняют текущую очередь.": "These options are independent and do not change the current queue.",
   "Сохранять порядок и выбранный трек. Позиция в треке не сохраняется.": "Remember the queue and selected track. Playback position is not saved.",
   "Режим повтора": "Repeat mode",
+  "Попробовать веб-плеер в Luma": "Try web player in Luma",
+  "Если в мини-плеере нет нужных кнопок, раскройте его на сайте или увеличьте окно Luma.": "If a control is missing from the mini-player, expand it on the site or make the Luma window wider.",
   "Сохранять повтор трека или всей очереди.": "Remember whether the track or queue repeats.",
   "Режим перемешивания": "Shuffle mode",
   "Помнить перемешивание даже при отключённом сохранении очереди.": "Remember shuffle even if the queue is not saved.",
