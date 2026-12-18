@@ -4,6 +4,7 @@ import type { Repeat } from '../shared/queue';
 
 export interface ServiceControlsInput {
   readonly source: 'vk' | 'web';
+  readonly providerName?: string;
   readonly capabilities: MusicCapabilities;
   readonly state?: MusicState;
   readonly playing: boolean;
@@ -41,6 +42,7 @@ export function servicePlaybackProps(input: ServiceControlsInput): PlaybackProps
   const like = offers(caps, 'like') && input.toggleLike;
   const dislike = offers(caps, 'dislike') && input.toggleDislike;
   const favorite = offers(caps, 'favorite') && input.toggleFavorite;
+  const providerName = input.source === 'web' ? { providerName: input.providerName || 'Сервис' } : {};
   return {
     source: input.source,
     hasTrack: true,
@@ -61,9 +63,9 @@ export function servicePlaybackProps(input: ServiceControlsInput): PlaybackProps
     canMute: offers(caps, 'mute'),
     hasPrevious: offers(caps, 'previous'),
     hasNext: offers(caps, 'next'),
-    ...(like ? { siteLike: { liked: state?.liked === true, toggle: like } } : {}),
-    ...(dislike ? { siteDislike: { disliked: state?.disliked === true, toggle: dislike } } : {}),
-    ...(favorite ? { siteFavorite: { selected: state?.favorite === true, toggle: favorite } } : {}),
+    ...(like ? { siteLike: { liked: state?.liked === true, toggle: like, ...providerName } } : {}),
+    ...(dislike ? { siteDislike: { disliked: state?.disliked === true, toggle: dislike, ...providerName } } : {}),
+    ...(favorite ? { siteFavorite: { selected: state?.favorite === true, toggle: favorite, ...providerName } } : {}),
     togglePlay: input.togglePlay,
     previous: input.previous,
     next: input.next,

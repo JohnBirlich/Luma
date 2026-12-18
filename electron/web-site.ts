@@ -3,7 +3,7 @@ import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { clearWebSession, WebSessionResetMarkers } from './web-session.js';
-import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, spotifyAppHandoff, spotifyBrowserUrl, spotifyWebRetryUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, rememberSpotifyWebRetry, spotifyAppHandoff, spotifyBrowserUrl, spotifyWebRetryUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
 import type { PlayerWatch } from '../src/shared/web-site.js';
 import type { WebBounds, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
@@ -41,6 +41,7 @@ interface Guest {
   /** The document that really finished loading; an attempted address is never enough. */
   loaded: string;
   documentGeneration: number;
+  spotifyWebRetries: Set<string>;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -152,7 +153,7 @@ export class WebSites {
     });
     const guest: Guest = {
       id, site, owner, view, shown: false, reading: false, attached: false, parked: false, retried: false, loaded: '', documentGeneration: 0,
-      watch: { silent: 0 },
+      watch: { silent: 0 }, spotifyWebRetries: new Set(),
       state: { host: '', phase: 'loading', back: false, signIn: false },
     };
     this.guests.set(id, guest);
@@ -290,11 +291,12 @@ export class WebSites {
     if (guest.view.webContents.isDestroyed()) return;
     const url = webGuestUrl(guest.site, guest.view.webContents.getURL());
     const host = url?.hostname ?? '';
+    const handoffItem = guest.site === 'spotify' ? spotifyWebRetryUrl(url?.href) : undefined;
     this.publish(guest, {
       host,
       back: !!this.backEntry(guest),
       signIn: WEB_SITE_CONFIG[guest.site].auth.includes(host),
-      ...(guest.site === 'spotify' ? { appHandoff: spotifyAppHandoff(url?.href) } : {}),
+      ...(guest.site === 'spotify' ? { appHandoff: !!handoffItem, appHandoffRetryUsed: !!handoffItem && guest.spotifyWebRetries.has(handoffItem) } : {}),
     });
   }
 
@@ -439,13 +441,22 @@ export class WebSites {
       contents.navigationHistory.goBack();
       return true;
     }
-    if (command === 'reload') return this.load(guest, contents.getURL() || webSiteHome(guest.site));
+    if (command === 'reload') {
+      const current = contents.getURL();
+      // Reloading the handoff page just repeats its instruction to open the app.
+      if (guest.site === 'spotify' && spotifyAppHandoff(current)) return false;
+      return this.load(guest, current || webSiteHome(guest.site));
+    }
     if (command === 'home') return this.load(guest, webSiteHome(guest.site));
     if (command === 'login') return this.load(guest, WEB_SITE_CONFIG[guest.site].login);
     if (command === 'retry-web') {
       const current = contents.getURL();
-      const target = guest.site === 'spotify' && guest.loaded === current ? spotifyWebRetryUrl(current) : undefined;
-      return !!target && this.load(guest, target);
+      const target = guest.site === 'spotify' && guest.loaded === current && guest.state.phase === 'ready'
+        ? spotifyWebRetryUrl(current, guest.spotifyWebRetries) : undefined;
+      if (!target || !this.load(guest, target)) return false;
+      rememberSpotifyWebRetry(guest.spotifyWebRetries, target);
+      this.publish(guest, { appHandoffRetryUsed: true });
+      return true;
     }
     if (command === 'browser') {
       const current = contents.getURL();
@@ -479,7 +490,7 @@ export class WebSites {
       if (command === 'play' && before.playing) return 'applied';
       const mark = WEB_MARK[command];
       const mode = command === 'repeat' || command === 'shuffle';
-      if ((mode && !before.controls[command]) || (!mode && mark && before[mark] === undefined)
+      if ((mode && !before.controls[command]) || (mark && before[mark] === undefined)
         || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
       const press = command === 'seek' ? webSeekScript(guest.site, ratio!)
         : command === 'volume' || command === 'mute' ? webLevelScript(guest.site, command, ratio)
@@ -491,6 +502,7 @@ export class WebSites {
       const checkPlaying = command === 'play' || command === 'pause';
       const script = `(() => { const live = (${snapshotScript}); if (!live) return false;
         if (${checkTrack} && (live.title !== ${JSON.stringify(rawTrack.title)} || live.artist !== ${JSON.stringify(rawTrack.artist)})) return false;
+        if (${mode} && live[${JSON.stringify(mark)}] !== ${JSON.stringify(mark ? before[mark] : undefined)}) return false;
         if (${checkPlaying} && !live.playbackKnown) return false;
         if (${checkPlaying} && live.playing === ${command === 'play'}) return true;
         return (${press}); })()`;
@@ -653,8 +665,8 @@ export class WebSites {
         ...(result.favorite === undefined ? {} : { favorite: result.favorite }),
         ...(result.shuffle === undefined ? {} : { shuffle: result.shuffle }),
         ...(result.repeat === undefined ? {} : { repeat: result.repeat }),
-        ...(result.controls.repeat ? { canRepeat: true } : {}),
-        ...(result.controls.shuffle ? { canShuffle: true } : {}),
+        ...(result.controls.repeat && result.repeat !== undefined ? { canRepeat: true } : {}),
+        ...(result.controls.shuffle && result.shuffle !== undefined ? { canShuffle: true } : {}),
         transport: {
           toggle: canPause,
           previous: !!result.controls.previous,

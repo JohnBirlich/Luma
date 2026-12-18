@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from '../electron/web-player.js';
 import { siteSelectors } from '../electron/site-selectors.js';
+import { webCommandConfirmed } from '../electron/web-command-state.js';
 import { WEB_SITES } from '../src/shared/web-site.js';
 import type { WebSiteId } from '../src/shared/web-site.js';
 
@@ -49,7 +50,7 @@ const yandexBody = `
     <button data-testid="player-next" aria-label="Следующий трек"></button>
     <button data-testid="player-like" aria-label="Нравится" aria-pressed="true"></button>
     <button data-testid="player-shuffle" aria-label="Перемешать" aria-pressed="false"></button>
-    <button data-testid="player-repeat" aria-label="Повтор" aria-pressed="true"></button>
+    <button data-testid="player-repeat" aria-label="Повтор списка воспроизведения" aria-pressed="true"></button>
     <div data-testid="player-progress" role="slider" aria-valuenow="42" aria-valuemax="172"></div>
   </div>`;
 
@@ -398,4 +399,99 @@ test('Yandex explicit pause can stop a playing region before metadata arrives, n
   assert.equal(js(webActionScript('yandex', 'pause')), false);
   assert.equal(presses, 1);
   window.close();
+});
+
+test('Yandex repeat follows the live desktop label cycle and confirms only an observed change', () => {
+  const { window } = probe('yandex', `
+    <main><button aria-label="Повтор трека"></button></main>
+    <section aria-labelledby="player-region">
+      <h3 id="player-region">Плеер</h3>
+      <a data-test-id="TRACK_TITLE" href="/album/42/track/51">Desktop track</a>
+      <button id="native-repeat" aria-label="Повтор"></button>
+    </section>`, 'https://music.yandex.ru/home');
+  try {
+    const labels = ['Повтор', 'Повтор списка воспроизведения', 'Повтор трека'];
+    const modes = ['off', 'all', 'one', 'off'];
+    const control = window.document.querySelector('#native-repeat')!;
+    let step = 0;
+    control.addEventListener('click', () => control.setAttribute('aria-label', labels[++step % labels.length]));
+    const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+    const read = () => readWebProbe(js(webInspectScript('yandex')))!;
+    for (let index = 0; index < 3; index++) {
+      const before = read();
+      assert.equal(before.repeat, modes[index]);
+      assert.equal(webCommandConfirmed('repeat', before, before), false, 'a click alone is not confirmation');
+      assert.equal(js(webActionScript('yandex', 'repeat')), true);
+      const after = read();
+      assert.equal(after.repeat, modes[index + 1]);
+      assert.equal(webCommandConfirmed('repeat', before, after), true);
+    }
+    control.setAttribute('aria-label', 'Повтор');
+    control.setAttribute('title', 'Повтор трека');
+    assert.equal(read().repeat, 'one', 'a generic label does not hide a specific title');
+  } finally { window.close(); }
+});
+
+test('Yandex compact shuffle must expose a readable state before it can be pressed', () => {
+  const { window } = probe('yandex', `<section data-test-id="MOBILE_FULLSCREEN_PLAYER_MODAL">
+    <span data-test-id="TRACK_TITLE">Compact track</span>
+    <button id="native-shuffle" aria-label="В случайном порядке"></button>
+  </section>`, 'https://music.yandex.ru/home');
+  try {
+    const button = window.document.querySelector('#native-shuffle')!;
+    const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+    const read = () => readWebProbe(js(webInspectScript('yandex')))!;
+    let clicks = 0;
+    button.addEventListener('click', () => {
+      clicks++;
+      button.setAttribute('aria-pressed', button.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+    });
+    assert.equal(read().shuffle, undefined, 'this label alone never promises an off state');
+    assert.equal(js(webActionScript('yandex', 'shuffle')), false);
+    assert.equal(clicks, 0);
+    button.setAttribute('aria-pressed', 'false');
+    const before = read();
+    assert.equal(before.shuffle, false);
+    assert.equal(js(webActionScript('yandex', 'shuffle')), true);
+    assert.equal(webCommandConfirmed('shuffle', before, read()), true);
+    assert.equal(read().shuffle, true);
+  } finally { window.close(); }
+});
+
+test('Yandex scoped paused Play resumes only the player and never a catalogue match', () => {
+  const { window } = probe('yandex', `
+    <main><button id="catalogue" aria-label="Слушать"></button></main>
+    <section aria-labelledby="player-region">
+      <span data-test-id="TRACK_TITLE">Paused track</span>
+      <button id="transport" aria-label="Слушать"></button>
+    </section>`, 'https://music.yandex.ru/home');
+  try {
+    let catalogueClicks = 0;
+    const transport = window.document.querySelector('#transport')!;
+    transport.addEventListener('click', () => transport.setAttribute('aria-label', 'Приостановить воспроизведение'));
+    window.document.querySelector('#catalogue')!.addEventListener('click', () => catalogueClicks++);
+    const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+    const read = () => readWebProbe(js(webInspectScript('yandex')))!;
+    const before = read();
+    assert.equal(before.playing, false);
+    assert.equal(before.playbackKnown, true);
+    assert.ok(before.controls.toggle);
+    assert.equal(js(webActionScript('yandex', 'toggle')), true);
+    assert.equal(webCommandConfirmed('play', before, read()), true);
+    assert.equal(catalogueClicks, 0);
+    window.document.querySelector('section')!.remove();
+    assert.equal(js(webActionScript('yandex', 'toggle')), false);
+    assert.equal(catalogueClicks, 0);
+  } finally { window.close(); }
+});
+
+test('Spotify does not guess the repeat mode from a generic pressed state', () => {
+  const { window, result } = probe('spotify',
+    spotifyBody.replace('</footer>', '<button data-testid="control-button-repeat" aria-label="Repeat" aria-pressed="true"></button></footer>'),
+    'https://open.spotify.com/');
+  try {
+    assert.equal(result?.repeat, undefined);
+    const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+    assert.equal(js(webActionScript('spotify', 'repeat')), false);
+  } finally { window.close(); }
 });

@@ -82,7 +82,7 @@ export function WebSitePanel({ controller, connected, close }: {
   }}>
     <header className="vk-site-bar">
       <button className="icon-button" type="button" disabled={!state.back || resetting} aria-label={t('Назад по сайту')} title={t('Назад по сайту')} onClick={() => send('back')}><ArrowLeft size={17} /></button>
-      <button className="icon-button" type="button" disabled={resetting || state.resetFailed} aria-label={t('Обновить страницу сайта')} title={t('Обновить страницу сайта')} onClick={() => send('reload')}><RotateCw size={16} /></button>
+      <button className="icon-button" type="button" disabled={resetting || state.resetFailed || state.appHandoff} aria-label={t('Обновить страницу сайта')} title={t('Обновить страницу сайта')} onClick={() => send('reload')}><RotateCw size={16} /></button>
       <span className="vk-site-origin" role="status"><LockKeyhole size={13} /><strong>{state.host || config.label}</strong>
         <small>{t(state.phase === 'loading' ? 'Загружаем…' : state.phase === 'failed' ? 'Недоступно' : 'Официальный сайт')}</small></span>
       <button className="icon-button" type="button" disabled={state.phase !== 'ready' || resetting} aria-label={t('На главную сайта')} title={t('На главную сайта')} onClick={() => send('home')}><Globe2 size={17} /></button>
@@ -100,12 +100,16 @@ export function WebSitePanel({ controller, connected, close }: {
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
     {(state.warn === 'player-missing' || state.appHandoff) && !state.signIn && <div className="vk-site-warning" role="status">
       <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
-        : state.appHandoff ? 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
+        : state.appHandoff ? state.appHandoffRetryUsed
+          ? 'Spotify не запустил веб-плеер внутри Luma. Откройте эту запись в обычном браузере.'
+          : 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
           : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
+      {site === 'spotify' && <button className={state.appHandoff ? 'button primary-button' : 'text-button'} type="button"
+        disabled={resetting || state.phase !== 'ready'} onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
       {state.appHandoff
-        ? <button className="text-button" type="button" onClick={() => send('retry-web')}>{t('Попробовать веб-плеер в Luma')}</button>
-        : <button className="text-button" type="button" onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
-      {site === 'spotify' && <button className="text-button" type="button" onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
+        ? (!state.appHandoffRetryUsed && <button className="text-button" type="button" disabled={resetting || state.phase !== 'ready'}
+          onClick={() => send('retry-web')}>{t('Попробовать веб-плеер в Luma')}</button>)
+        : <button className="text-button" type="button" disabled={resetting} onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
     </div>}
     {site === 'yandex' && state.track?.playing && (!state.track.canRepeat || !state.track.canShuffle)
       && !state.signIn && !state.warn && <div className="vk-site-warning web-compact-help">

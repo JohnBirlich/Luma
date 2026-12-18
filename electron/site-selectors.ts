@@ -29,6 +29,8 @@ export interface SiteLogic {
   /** The player bar of the service: everything below is searched here first. */
   roots: string[];
   toggle: string[];
+  /** Generic labels that are safe only inside a recognized player bar. */
+  scopedToggle?: string[];
   previous: string[];
   next: string[];
   /** The seekable bar of the player. */
@@ -60,6 +62,10 @@ const YANDEX: SiteLogic = {
     `${LABEL('Пауза')}, ${LABEL('Воспроизвести')}, ${LABEL('Играть')}, ${LABEL('Pause')}, ${LABEL('Play')}`,
     '[class*="PlayerBar"] [class*="playControl"] button', '[class*="PlayerBar"] button[class*="play"]',
     '[class*="player-controls"] button[class*="play"]', '.player-controls__btn_play', '.de-player__play',
+  ],
+  scopedToggle: [
+    ...['Слушать', 'Продолжить', 'Продолжить воспроизведение', 'Воспроизвести трек', 'Приостановить',
+      'Приостановить воспроизведение', 'Остановить воспроизведение', 'Слушать трек', 'Продолжить слушать', 'Play track', 'Resume', 'Resume playback'].map(LABEL),
   ],
   previous: [
     '[data-testid="player-prev"]', '[data-test-id="PREVIOUS_TRACK_BUTTON"]', `${LABEL('Предыдущий трек')}, ${LABEL('Предыдущая песня')}, ${LABEL('Предыдущая')}, ${LABEL('Previous track')}, ${LABEL('Previous')}`,
@@ -93,12 +99,12 @@ const YANDEX: SiteLogic = {
     '[class*="PlayerBar"] [class*="favorite"] button', '[class*="PlayerBar"] button[class*="favorite"]', '[class*="PlayerBar"] [class*="add"] button',
   ],
   shuffle: [
-    '[data-testid="player-shuffle"]', '[data-test-id="SHUFFLE_BUTTON"]', '[data-test-id="SHUFFLE_BUTTON_ON"]', `${LABEL('Перемешать')}, ${LABEL('Перемешивание')}, ${LABEL('В случайном порядке')}, ${LABEL('Shuffle')}`,
+    '[data-testid="player-shuffle"]', '[data-test-id="SHUFFLE_BUTTON"]', '[data-test-id="SHUFFLE_BUTTON_ON"]', '[data-test-id="SHUFFLE_BUTTON_OFF"]', `${LABEL('Перемешать')}, ${LABEL('Перемешивание')}, ${LABEL('В случайном порядке')}, ${LABEL('Shuffle')}, ${LABEL('Включить перемешивание')}, ${LABEL('Выключить перемешивание')}, ${LABEL('Играть по порядку')}`,
     '[class*="PlayerBar"] button[class*="shuffle"]', '[class*="PlayerBar"] [class*="shuffle"] button', '[class*="PlayerBar"] [class*="Shuffle"]',
   ],
   repeat: [
     '[data-testid="player-repeat"]', '[data-test-id="REPEAT_BUTTON_NO_REPEAT"]',
-    '[data-test-id="REPEAT_BUTTON_REPEAT_CONTEXT"]', '[data-test-id="REPEAT_BUTTON_REPEAT_ONE"]', `${LABEL('Повтор')}, ${LABEL('Повторить')}, ${LABEL('Repeat')}`,
+    '[data-test-id="REPEAT_BUTTON_REPEAT_CONTEXT"]', '[data-test-id="REPEAT_BUTTON_REPEAT_ONE"]', `${LABEL('Повтор')}, ${LABEL('Повторить')}, ${LABEL('Repeat')}, ${LABEL('Повтор списка воспроизведения')}, ${LABEL('Повтор трека')}`,
     '[class*="PlayerBar"] button[class*="repeat"]', '[class*="PlayerBar"] [class*="repeat"] button', '[class*="PlayerBar"] [class*="Repeat"]',
   ],
   title: ['[data-test-id="TRACK_TITLE"]', 'a[href^="/album/"][href*="/track/"][aria-label^="Трек "]', '[class*="PlayerBarTrack"] [class*="title"]', '[class*="PlayerBar"] [class*="title"]', '[class*="track__title"]', '[class*="Meta"] [class*="title"]'],

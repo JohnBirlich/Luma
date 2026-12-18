@@ -63,6 +63,16 @@ test('a service that lacks a switch never gets one, even if a handler is passed'
   assert.equal(props.siteFavorite, undefined);
 });
 
+test('web feedback keeps its provider name rather than inheriting the VK label', () => {
+  for (const [providerName, label] of [['Яндекс Музыка', 'Яндекс Музыка'], ['Spotify', 'Spotify'], [undefined, 'Сервис']]) {
+    const props = servicePlaybackProps(input({ source: 'web', providerName }));
+    assert.equal(props.siteLike?.providerName, label);
+    assert.equal(props.siteDislike?.providerName, label);
+    assert.equal(props.siteFavorite?.providerName, label);
+  }
+  assert.equal(servicePlaybackProps(input()).siteLike?.providerName, undefined);
+});
+
 test('a track with no known length is not seekable, and a silent marks field hides its button', () => {
   const noDuration = servicePlaybackProps(input({ duration: 0, elapsed: 0 }));
   assert.equal(noDuration.seekable, false);

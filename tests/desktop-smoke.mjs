@@ -209,6 +209,35 @@ async function smoke() {
   const key = (code, modifiers = {}) => run(`void window.dispatchEvent(new KeyboardEvent('keydown', {
     code: ${JSON.stringify(code)}, ...${JSON.stringify(modifiers)}, cancelable: true,
   }))`);
+  const sendDesktopKey = async (keyCode) => {
+    window.focus();
+    await waitFor('native window focused for the shortcut', () => window.isFocused());
+    window.webContents.focus();
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  if (process.platform === 'win32') {
+    // Space belongs to a focused button; K remains available for transport.
+    await run(`(() => {
+      const probe = document.createElement('button');
+      probe.id = 'shortcut-focus-fixture';
+      probe.type = 'button';
+      probe.textContent = 'Shortcut focus fixture';
+      probe.style.cssText = 'position:fixed;left:8px;top:80px;z-index:9999';
+      probe.onclick = () => { probe.dataset.activated = 'true'; };
+      document.body.append(probe); probe.focus();
+    })()`);
+    try {
+      await waitFor('the native shortcut fixture owns focus', () => run(`document.activeElement?.id === 'shortcut-focus-fixture'`));
+      await sendDesktopKey('Space');
+      await waitFor('Space activates the focused button without starting the track', () => run(`
+        document.querySelector('#shortcut-focus-fixture')?.dataset.activated === 'true' && document.querySelector('audio').paused`));
+      await sendDesktopKey('K');
+      await waitFor('K starts playback with button focus', () => run(`!document.querySelector('audio').paused`));
+      await sendDesktopKey('K');
+      await waitFor('K pauses playback with button focus', () => run(`document.querySelector('audio').paused`));
+    } finally { await run(`document.querySelector('#shortcut-focus-fixture')?.remove()`); }
+  }
   const queueVisible = () => run(`!!document.querySelector('#play-queue')`);
   const queueInitiallyVisible = await queueVisible();
   await key('KeyQ');
@@ -820,6 +849,7 @@ async function smoke() {
     ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a></main>
       <section aria-labelledby="player-region">
       <h3 id="player-region">Плеер</h3>
+      <audio id="yandex-fixture-level"></audio>
       <a aria-label="Трек Yandex Fixture Track" href="/album/42/track/51">Yandex Fixture Track</a>
       <a aria-label="Артист Fixture Artist" href="/artist/51">Fixture Artist</a>
       <div role="slider" aria-label="Управление таймкодом" aria-valuenow="27" aria-valuemax="240"></div>
@@ -1289,12 +1319,29 @@ async function smoke() {
       await yandexGuest('fixturePlay()');
       const webDock = '.player-bar[data-playback-source="web"]';
       await waitFor('Yandex claims the common player after the site starts playing', () => run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
+      if (process.platform === 'win32') {
+        // Send native keys to the Luma chrome, not to the separate provider web contents.
+        const localVolume = (await preferences()).volume;
+        await run(`document.querySelector('.web-site .vk-site-bar button[aria-label="Закрыть веб-плеер"]').focus()`);
+        await waitFor('focus resides on a Luma button beside Yandex', () => run(`
+          document.activeElement?.matches('.web-site .vk-site-bar button[aria-label="Закрыть веб-плеер"]')`));
+        const yandexMuteState = (muted) => run(`!!document.querySelector('${webDock} [aria-label="${muted ? 'Включить' : 'Выключить'} звук"]')`);
+        await waitFor('Yandex mute becomes available in the Luma chrome', () => yandexMuteState(false));
+        await sendDesktopKey('M');
+        await waitFor('M mutes the Yandex guest and Luma reads its new state', async () =>
+          await yandexMuteState(true) && await yandexGuest(`document.querySelector('#yandex-fixture-level').muted`));
+        await sendDesktopKey('M');
+        await waitFor('M restores Yandex sound without changing local volume', async () => await yandexMuteState(false)
+          && (await preferences()).volume === localVolume && await yandexGuest(`!document.querySelector('#yandex-fixture-level').muted`));
+      }
       await click('[data-home-tab="home"]');
       await waitFor('the home feed comes back after the guest tab', () => run(`!!document.querySelector('.home-page .hub-hero') && !document.querySelector('.home-page .web-site')`));
       const webNow = '.home-now[data-playback-source="web"]';
       await waitFor('Now Playing mirrors the Yandex guest while its view is parked', () => run(`
         document.querySelector('${webNow} .hero h2')?.textContent === 'Yandex Fixture Track'
           && document.querySelector('${webNow} .hero-meta')?.textContent.includes('Fixture Artist')`));
+      await waitFor('a missing Yandex cover does not borrow the VK logo', () => run(`
+        document.querySelector('${webDock} .playing-mini img')?.src.endsWith('/headphones.webp')`));
       await waitFor('Parking Yandex keeps the desktop controls laid out', () => !yandexView.getVisible()
         && yandexGuest('innerWidth > 320 && innerHeight > 200'));
       await click(`${webNow} [aria-label="Перемешать треки сервиса"]`);
@@ -1893,13 +1940,27 @@ async function smoke() {
         await click('.vk-site-bar [data-vk-reset]');
         const newView = await waitQr(VK_MUSIC_URL);
         assert.notEqual(newView, resettingView);
-        // A fresh QR page keeps only VK's own code card: the sign-in sheet hides the
-        // header, search and footer, and none of the music styling reaches it.
-        // Constructable sheets expose rules rather than cssText, so serialize them.
-        const qrCss = await newView.webContents.executeJavaScript(`document.adoptedStyleSheets.flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText)).join('\\n')`);
-        assert.match(qrCss, /#box_layer_wrap/, 'the QR card is centred in the window');
-        assert.match(qrCss, /#page_header_cont/, 'the VK header is hidden on the QR page');
-        assert.doesNotMatch(qrCss, /data-luma-radio/, 'music styling is not applied to QR');
+        // VK keeps an inactive but populated dialog shell on its QR page. The old
+        // skin forced it on top of the QR and the alternate login link.
+        if (await run(`!!document.querySelector('#play-queue')`)) {
+          await click('#play-queue .queue-close');
+          await waitFor('queue is closed before resizing the QR guest', () => run(`!document.querySelector('#play-queue')`));
+        }
+        const qrBounds = window.getBounds();
+        try {
+          for (const width of [620, 1280]) {
+            window.setSize(width, 560);
+            await waitFor('VK login stays visible and clickable without layout overrides', async () => newView.getVisible()
+              && await newView.webContents.executeJavaScript(`(() => {
+                const alternate = document.querySelector('#fixture-auth');
+                const box = alternate?.getBoundingClientRect();
+                return ${width === 620 ? 'innerWidth < 650' : 'innerWidth > 650'} && document.adoptedStyleSheets.length === 0
+                  && getComputedStyle(document.querySelector('#box_layer_wrap')).display === 'none'
+                  && Number(getComputedStyle(document.documentElement).zoom) === 1 && box?.width > 0
+                  && alternate.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+              })()`));
+          }
+        } finally { window.setBounds(qrBounds); }
       } finally { dialog.showMessageBox = showMessage; }
       assert.equal((await legacyVk.cookies.get({ name: 'lumaFixture' })).length, 0);
       assert.equal((await isolatedVk.cookies.get({ name: 'lumaFixture' })).length, 0);

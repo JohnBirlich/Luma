@@ -86,12 +86,13 @@ test('Luma adopts the same cosmetic CSS without running the extension or styling
   assert.match(sheetCss, /#page_header_cont[\s\S]{0,400}opacity: 0 !important/u, 'Luma never paints the VK header');
   assert.match(sheetCss, /\[aria-label="Наверх"\]/u, 'the site scroll-to-top bubble is gone');
   assert.ok(sheetCss.endsWith('[data-luma-radio] { display: none !important; }'));
-  // A sign-in page keeps only VK's own QR card: no header, search or footer.
+  // The provider decides when a populated dialog is actually visible.
   apply(true);
-  assert.equal(document.adoptedStyleSheets.length, 2);
-  assert.match(document.adoptedStyleSheets[1].css, /#page_header_cont/u);
-  assert.match(document.adoptedStyleSheets[1].css, /#box_layer_wrap/u);
-  assert.doesNotMatch(document.adoptedStyleSheets[1].css, /data-luma-radio/u);
+  assert.deepEqual(document.adoptedStyleSheets, [original]);
+  location.href = 'https://vk.ru/?to=%2Faudio';
+  apply(true);
+  assert.deepEqual(document.adoptedStyleSheets, [original], 'a fresh QR route keeps only the provider styles');
+  location.href = 'https://vk.ru/audio';
   apply();
   location.pathname = '/id42';
   apply();

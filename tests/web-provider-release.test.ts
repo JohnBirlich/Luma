@@ -3,7 +3,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript } from '../electron/web-player.js';
 import { createWebAdapter } from '../src/music-control/adapters/web.js';
-import { spotifyAppHandoff, spotifyWebRetryUrl, webPlayerUrl } from '../src/shared/web-site.js';
+import { rememberSpotifyWebRetry, spotifyAppHandoff, spotifyWebRetryUrl, webPlayerUrl } from '../src/shared/web-site.js';
 import type { WebSiteState } from '../src/shared/web-site.js';
 
 test('Spotify retries the public item only from an explicit app handoff', () => {
@@ -58,4 +58,20 @@ test('a guest observed playing before a title is available is not reported as th
   assert.deepEqual(adapter.snapshot(), { playing: true, capabilities: [] });
   state.signIn = true;
   assert.equal(adapter.snapshot(), undefined);
+});
+
+test('Spotify shows only one retry for the same public item and keeps its attempt history bounded', () => {
+  const track = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
+  const query = '?fallback=getapp&app_open_trigger=user_action';
+  const tried = new Set<string>();
+  const target = spotifyWebRetryUrl(track + query, tried);
+  assert.equal(target, track);
+  rememberSpotifyWebRetry(tried, target);
+  assert.equal(spotifyWebRetryUrl(track + query + '&si=discard', tried), undefined);
+  const playlist = 'https://open.spotify.com/playlist/37i9dQZF1DZ06evO21tBya';
+  assert.equal(spotifyWebRetryUrl(playlist + query, tried), playlist);
+  for (let index = 0; index < 40; index++) {
+    rememberSpotifyWebRetry(tried, 'https://open.spotify.com/track/' + String(index).padStart(22, '0'));
+  }
+  assert.equal(tried.size, 16);
 });

@@ -109,6 +109,8 @@ export interface WebSiteState {
   resetFailed?: boolean;
   /** Spotify explicitly selected its App/Install page instead of the web player. */
   appHandoff?: boolean;
+  /** This guest has already tried the public web address for the same Spotify item. */
+  appHandoffRetryUsed?: boolean;
 }
 
 export type WebSiteWarning = 'player-missing';
@@ -277,8 +279,18 @@ export function spotifyAppHandoff(value: unknown): boolean {
 }
 
 /** Try the same public Spotify item in the guest without replaying the app handoff. */
-export function spotifyWebRetryUrl(value: unknown): string | undefined {
-  return spotifyAppHandoff(value) ? webItemUrl('spotify', value) : undefined;
+export function spotifyWebRetryUrl(value: unknown, tried?: ReadonlySet<string>): string | undefined {
+  const item = spotifyAppHandoff(value) ? webItemUrl('spotify', value) : undefined;
+  return item && !tried?.has(item) ? item : undefined;
+}
+
+/** Bound the guest-local memory; revisiting a different item does not spend its attempt. */
+export function rememberSpotifyWebRetry(tried: Set<string>, item: string) {
+  tried.add(item);
+  if (tried.size > 16) {
+    const oldest = tried.values().next().value;
+    if (oldest) tried.delete(oldest);
+  }
 }
 
 /** Browser fallback includes only a public item or home, never auth or session parameters. */

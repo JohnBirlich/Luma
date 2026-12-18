@@ -45,6 +45,19 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return matchesInPlayer(selectors).find(usable) || null;
   };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
+  const plays = (el: any): boolean | undefined => {
+    const label = labelOf(el);
+    const id = el?.getAttribute('data-test-id');
+    if (id === 'PAUSE_BUTTON' || /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(label)) return true;
+    if (id === 'PLAY_BUTTON' || /^(?:воспроизвести|продолжить|играть|слушать|play|resume)/iu.test(label)) return false;
+    return undefined;
+  };
+  const findToggle = () => {
+    const candidates = matchesInPlayer(logic.toggle).filter(usable);
+    return candidates.find((el) => plays(el) !== undefined)
+      || matchesInPlayer(logic.scopedToggle ?? [], false).find((el) => usable(el) && plays(el) !== undefined)
+      || candidates[0] || null;
+  };
   const pressedOf = (el: any): boolean | undefined => {
     if (!el) return undefined;
     const aria = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
@@ -59,21 +72,60 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     if (/(?:^|[-_ ])(?:outline|off|inactive)(?:$|[-_ ])/i.test(classes)) return false;
     return undefined;
   };
+  const modeLabels = (el: any): string[] => ['aria-label', 'title', 'data-tooltip']
+    .map((name) => String(el.getAttribute(name) ?? '').normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim())
+    .filter(Boolean);
+  const controlPressed = (el: any): boolean | undefined => {
+    const aria = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
+    if (aria === 'true' || aria === 'false') return aria === 'true';
+    const state = el.getAttribute('data-state');
+    if (state === 'checked' || state === 'on') return true;
+    if (state === 'unchecked' || state === 'off') return false;
+    return undefined;
+  };
   const repeatOf = (el: any): string | undefined => {
-    if (!el) return undefined;
     const id = el.getAttribute('data-test-id');
     if (id === 'REPEAT_BUTTON_NO_REPEAT') return 'off';
     if (id === 'REPEAT_BUTTON_REPEAT_CONTEXT') return 'all';
     if (id === 'REPEAT_BUTTON_REPEAT_ONE') return 'one';
     const explicit = el.getAttribute('data-repeat');
     if (explicit === 'off' || explicit === 'all' || explicit === 'one') return explicit;
-    const text = `${labelOf(el)} ${(el.getAttribute('data-tooltip') || '')} ${(el.textContent || '')}`.trim().toLowerCase();
-    // Spotify's "Enable repeat one" describes the next press; it is currently repeating all.
-    if (/^(?:enable|turn on|включить)\s+(?:repeat one|повтор одного)/iu.test(text)) return 'all';
-    if (/(?:один трек|один|\bone\b|\bsingle\b)/iu.test(text)) return 'one';
-    const state = pressedOf(el);
-    if (state === false) return 'off';
-    return state === true ? 'all' : undefined;
+
+    const modes = new Set<string>();
+    const labels = modeLabels(el);
+    for (const label of labels) {
+      if (logic.site === 'yandex') {
+        // Yandex's desktop button names the current mode, rather than the next action.
+        if (/^(?:повтор трека|повтор одного трека|repeat one track|repeat track)$/u.test(label)) modes.add('one');
+        if (/^(?:повтор списка воспроизведения|повтор контекста|повтор очереди|repeat playlist|repeat queue)$/u.test(label)) modes.add('all');
+        if (/^(?:повтор выключен|без повтора|repeat off)$/u.test(label)) modes.add('off');
+      } else {
+        // Spotify names the next action: "Enable repeat one" means repeat-all is active.
+        if (/^(?:disable repeat one|turn off repeat one|выключить повтор одного трека)$/u.test(label)) modes.add('one');
+        if (/^(?:enable repeat one|turn on repeat one|disable repeat|turn off repeat|включить повтор одного трека|выключить повтор)$/u.test(label)) modes.add('all');
+        if (/^(?:enable repeat|turn on repeat|включить повтор)$/u.test(label)) modes.add('off');
+      }
+    }
+    if (modes.size) return modes.size === 1 ? modes.values().next().value : undefined;
+    const pressed = controlPressed(el);
+    if (pressed === false) return 'off';
+    if (logic.site === 'yandex' && pressed === undefined && labels.includes('повтор')) return 'off';
+    // A generic pressed state alone cannot distinguish repeating the playlist and the track.
+    return undefined;
+  };
+  const shuffleOf = (el: any): boolean | undefined => {
+    const id = el.getAttribute('data-test-id');
+    if (id === 'SHUFFLE_BUTTON_ON') return true;
+    if (id === 'SHUFFLE_BUTTON_OFF') return false;
+    const pressed = controlPressed(el);
+    if (pressed !== undefined) return pressed;
+    const modes = new Set<boolean>();
+    for (const label of modeLabels(el)) {
+      if (/^(?:disable shuffle|turn off shuffle|выключить перемешивание|отключить перемешивание|играть по порядку|воспроизводить по порядку)$/u.test(label)) modes.add(true);
+      if (/^(?:enable shuffle|turn on shuffle|включить перемешивание|играть в случайном порядке|воспроизводить в случайном порядке)$/u.test(label)) modes.add(false);
+    }
+    if (modes.size) return modes.size === 1 ? modes.values().next().value : undefined;
+    return id === 'SHUFFLE_BUTTON' && logic.site === 'yandex' ? false : undefined;
   };
   const seconds = (value: any): number | undefined => {
     const text = `${value ?? ''}`.trim();
@@ -172,19 +224,20 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return false;
   }
   if (action === 'pause') {
-    const button = find(logic.toggle);
-    if (button && /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(labelOf(button))) return click(button);
-    if (button?.getAttribute('data-test-id') === 'PAUSE_BUTTON') return click(button);
+    const button = findToggle();
+    if (button && plays(button) === true) return click(button);
     const active = media.filter((el) => !el.paused && !el.ended);
     for (const el of active) el.pause();
     return active.length > 0;
   }
-  if (action === 'toggle' && !find(logic.toggle) && playingMedia && !playingMedia.paused && !playingMedia.ended) {
+  if (action === 'toggle' && !findToggle() && playingMedia && !playingMedia.paused && !playingMedia.ended) {
     playingMedia.pause();
     return true;
   }
   if (action) {
-    const el = action === 'progress' ? progress : (['like', 'dislike', 'favorite', 'shuffle', 'repeat'].includes(action) ? bars[action] : find(logic[action] || []));
+    const el = action === 'progress' ? progress : action === 'toggle' ? findToggle()
+      : (['like', 'dislike', 'favorite', 'shuffle', 'repeat'].includes(action) ? bars[action] : find(logic[action] || []));
+    if (el && (action === 'repeat' ? repeatOf(el) === undefined : action === 'shuffle' && shuffleOf(el) === undefined)) return false;
     if (!el) return false;
     return click(el);
   }
@@ -240,11 +293,8 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   // Three sources, strongest first: an element that is actually playing, the site's own
   // button (its label names the action, so «Пауза» means playing), then the Media Session.
-  const toggle = find(logic.toggle);
-  const toggleLabel = labelOf(toggle);
-  const toggleId = toggle?.getAttribute('data-test-id');
-  const labelPlaying = toggleId === 'PAUSE_BUTTON' || /^(?:пауза|приостановить|остановить воспроизведение|pause)/iu.test(toggleLabel) ? true
-    : toggleId === 'PLAY_BUTTON' || /^(?:воспроизвести|продолжить|играть|слушать|play|resume)/iu.test(toggleLabel) ? false : undefined;
+  const toggle = findToggle();
+  const labelPlaying = plays(toggle);
   const sessionState = session ? session.playbackState : undefined;
   const activeMedia = media.some((el) => !el.paused && !el.ended);
   const knownMedia = media.some((el) => el.currentTime > 0 && !el.ended);
@@ -288,9 +338,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // The switches exist only when the site renders them; their marks are read from the page.
   for (const name of ['like', 'dislike', 'favorite', 'shuffle']) {
     if (!bars[name]) continue;
-    const id = bars[name].getAttribute('data-test-id');
-    const state = name === 'shuffle' && id === 'SHUFFLE_BUTTON_ON' ? true
-      : name === 'shuffle' && id === 'SHUFFLE_BUTTON' ? false : pressedOf(bars[name]);
+    const state = name === 'shuffle' ? shuffleOf(bars[name]) : pressedOf(bars[name]);
     if (state !== undefined) snapshot[name === 'shuffle' ? 'shuffle' : name === 'favorite' ? 'favorite' : name === 'like' ? 'liked' : 'disliked'] = state;
   }
   if (bars.repeat) {
@@ -301,7 +349,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
 }
 
 /** The selector table as data, so the page half stays a plain function. */
-const logicData = (site: WebSiteId) => JSON.stringify(LOGIC[site]);
+const logicData = (site: WebSiteId) => JSON.stringify({ ...LOGIC[site], site });
 
 export function webInspectScript(site: WebSiteId) {
   return `(${guestPage.toString()})(null, null, ${logicData(site)})`;
