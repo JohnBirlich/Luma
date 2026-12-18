@@ -618,6 +618,10 @@ async function smoke() {
   assert.equal(await run(`!!document.querySelector('.menu-page [aria-label="Импортировать треки"]')`), false);
   assert.ok(await run(`!!document.querySelector('.title-bar [aria-label="Добавить музыку"]')`), 'file import remains in the main toolbar');
   assert.equal(await run(`document.querySelector('.title-caption') === null && getComputedStyle(document.querySelector('.sidebar')).userSelect === 'none'`), true);
+  await click('.menu-page [aria-label="Статистика"]');
+  await waitFor('menu opens statistics', () => run(`document.querySelector('.menu-page h1')?.textContent === 'Статистика'`));
+  await go('Меню');
+  await waitFor('sidebar Menu resets the nested statistics page', () => run(`document.querySelector('.menu-page h1')?.textContent === 'Меню'`));
   await run(`document.querySelector('[aria-label="О приложении"]').click()`);
   await waitFor('About has package version', () => run(`document.querySelector('.about-build strong')?.textContent === ${JSON.stringify(`Версия ${version}`)}`));
 
@@ -2453,19 +2457,19 @@ async function smoke() {
       const isAppropriateMaterial = glass
         ? material.backdropFilter.includes('blur(') && material.backgroundImage.includes('linear-gradient')
         : material.backdropFilter === 'none' && material.backgroundImage === 'none';
-      return isAppropriateMaterial && parseFloat(getComputedStyle(rail).borderTopRightRadius) >= 16
-        && parseFloat(material.borderTopLeftRadius) >= 16 && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
-    })()`), true, 'MacOS materials use rounded edges and respect the system transparency preference');
+      return isAppropriateMaterial && getComputedStyle(rail).borderRadius === '0px'
+        && material.borderRadius === '0px' && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
+    })()`), true, 'MacOS glass fills the rail joins while cards stay rounded and transparency preferences are respected');
     assert.equal(await run(`(() => {
       if (matchMedia('(forced-colors: active)').matches) return true;
-      return ['.title-bar', '.sidebar', '.player-bar', '.main-pane', '.setting-card'].every(selector => {
+      return ['.title-bar', '.sidebar', '.player-bar', '.main-pane'].every(selector => {
         const style = getComputedStyle(document.querySelector(selector));
-        return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every(corner => parseFloat(style['border' + corner + 'Radius']) >= 14)
+        return style.borderRadius === '0px'
           && ['Top', 'Right', 'Bottom', 'Left'].every(side =>
             parseFloat(style['border' + side + 'Width']) === 0 || style['border' + side + 'Color'] === 'rgba(0, 0, 0, 0)')
-          && style.boxShadow !== 'none';
+          && (selector === '.main-pane' || style.boxShadow !== 'none');
       });
-    })()`), true, 'MacOS chrome and cards use soft shadows instead of hard outlines on every edge');
+    })()`), true, 'MacOS chrome fills the joins without hard outlines');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
@@ -2486,7 +2490,7 @@ async function smoke() {
     })()`), true, 'the settings preview wraps and exposes the complete title');
     const beforeCompactMac = window.getBounds();
     try {
-      for (const width of [620, 699, 700, 701]) {
+      for (const width of [620, 699, 700, 701, 1079, 1080, 1440]) {
         window.setSize(width, 520);
         await waitFor(`MacOS viewport resizes to ${width}×520`, () => run(`innerWidth === ${width} && innerHeight === 520`));
         for (const opened of [false, true]) {
@@ -2501,7 +2505,9 @@ async function smoke() {
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
             const dockFits = nearly(player.left, shell.left) && nearly(player.right, shell.right);
-            const contentFits = nearly(main.right, shell.right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
+            const queue = document.querySelector('#play-queue');
+            const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
+            const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top, player.bottom)
                 && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
@@ -2514,22 +2520,33 @@ async function smoke() {
               const panel = queue.getBoundingClientRect();
               const main = document.querySelector('.main-pane').getBoundingClientRect();
               const tip = queue.querySelector('.queue-tip').getBoundingClientRect();
-              return Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - main.bottom) < 2
+              const style = getComputedStyle(queue);
+              const close = queue.querySelector('.queue-close').getBoundingClientRect();
+              return style.borderTopRightRadius === '0px' && style.borderBottomRightRadius === '0px'
+                && (innerWidth <= 1079 ? parseFloat(style.borderTopLeftRadius) >= 20 : style.borderTopLeftRadius === '0px')
+                && close.right <= panel.right && Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - main.bottom) < 2
                 && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
             })()`), true, 'the MacOS overlay fills the content height and contains its footer');
-            assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') === 'true'
-              && document.activeElement.matches('#play-queue .queue-close')
-              && document.querySelectorAll('.app-shell > :is(.title-bar,.sidebar,.main-pane,.player-bar)[inert]').length === 4`),
-              true, 'the overlay focuses its close button and makes the background inert');
-            await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Tab', shiftKey: true, cancelable: true, bubbles: true,
-            }))`);
-            assert.equal(await run(`document.querySelector('#play-queue').contains(document.activeElement)`), true, 'Shift+Tab stays in the queue');
-            await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Escape', cancelable: true, bubbles: true,
-            }))`);
-            await waitFor('Escape closes the queue and restores the trigger', () => run(`!document.querySelector('#play-queue')
-              && document.activeElement.matches('.player-bar .queue-toggle') && !document.querySelector('.main-pane').inert`));
+            if (width <= 1079) {
+              assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') === 'true'
+                && document.activeElement.matches('#play-queue .queue-close')
+                && document.querySelectorAll('.app-shell > :is(.title-bar,.sidebar,.main-pane,.player-bar)[inert]').length === 4`),
+                true, 'the overlay focuses its close button and makes the background inert');
+              await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Tab', shiftKey: true, cancelable: true, bubbles: true,
+              }))`);
+              assert.equal(await run(`document.querySelector('#play-queue').contains(document.activeElement)`), true, 'Shift+Tab stays in the queue');
+              await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape', cancelable: true, bubbles: true,
+              }))`);
+              await waitFor('Escape closes the queue and restores the trigger', () => run(`!document.querySelector('#play-queue')
+                && document.activeElement.matches('.player-bar .queue-toggle') && !document.querySelector('.main-pane').inert`));
+            } else {
+              assert.equal(await run(`document.querySelector('#play-queue').getAttribute('aria-modal') !== 'true'
+                && !document.querySelector('.main-pane').inert`), true, 'the wide queue stays non-modal');
+              await click('#play-queue .queue-close');
+              await waitFor('the wide queue close button restores the content width', () => run(`!document.querySelector('#play-queue')`));
+            }
           }
         }
       }

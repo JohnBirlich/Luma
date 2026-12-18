@@ -106,3 +106,19 @@ test('keeps the normal rectangular window if native shaping is unavailable or fa
   mock.resize(900, 600);
   assert.equal(mock.calls.length, 2);
 });
+
+
+test('interactive sizing drops the old mask before either dimension changes and restores only at the final size', async () => {
+  const mock = harness();
+  mock.bind();
+  mock.window.emit('will-resize');
+  assert.deepEqual(mock.calls, [roundedWindowMask(620, 520), []]);
+  mock.resize(820, 420);
+  mock.window.emit('will-resize');
+  mock.resize(780, 430);
+  mock.scale(1.25, 'move');
+  assert.equal(mock.calls.length, 2, 'no size-specific mask during interactive sizing');
+  await new Promise((resolve) => setTimeout(resolve, 210));
+  assert.deepEqual(mock.calls, [roundedWindowMask(620, 520), [], roundedWindowMask(780, 430)]);
+  mock.window.emit('closed');
+});
