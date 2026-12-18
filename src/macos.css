@@ -288,7 +288,6 @@
 [data-layout='glass'] :is(.settings-switch[aria-checked='true'] i, .eq-switch[aria-checked='true'] i) { background: #34c759; }
 [data-layout='glass'] :is(.settings-switch i::after, .eq-switch i::after) { background: #fff; box-shadow: 0 1px 2px #00000033; }
 [data-layout='glass'] .settings-preview-window { border-color: #00000014; border-radius: 8px; }
-[data-layout='glass'] .settings-preview-hero { color: var(--text); }
 [data-layout='glass'] .settings-preview-controls > i { background-color: #00000024; }
 [data-layout='glass'] :is(.text-button, .page .icon-button) { color: var(--accent); }
 [data-layout='glass'] .journal-level { color: #1a5dade5; }

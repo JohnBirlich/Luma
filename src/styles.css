@@ -295,6 +295,9 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .card-details > .icon-button { width: 28px; height: 28px; }
 .delete-button:hover:not(:disabled) { color: #ffb6ab; }
 .track-grid.library-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 146px), 1fr)); row-gap: 24px; }
+.library-grid .card-details { flex-wrap: wrap; margin-inline: 0; padding-inline: 2px; }
+.library-grid .card-details > .track-length { flex: 0 0 100%; }
+.library-grid .card-details > .icon-button { flex: none; max-inline-size: 100%; }
 .library-toolbar { display: flex; gap: 10px; align-items: center; }
 .library-search {
   display: flex; align-items: center; gap: 10px; padding: 0 10px 0 13px; min-width: 0; flex: 1; height: 42px;
@@ -588,11 +591,11 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .settings-preview-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
 .settings-preview-blur > img { filter: blur(12px); transform: scale(1.19); }
 .settings-preview-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(30deg, #110e14f5 5%, #110e148d 53%, #110e1412 80%); }
-.settings-preview-hero > div:last-child { display: grid; gap: 3px; min-width: 0; padding: 10px 9px; }
-.settings-preview-hero > div:last-child > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings-preview-hero > div:last-child > small { color: var(--accent-light); font-size: 8px; font-weight: 740; letter-spacing: .11em; }
-.settings-preview-hero > div:last-child > strong { font: 800 19px/1.09 var(--display); letter-spacing: -.05em; }
-.settings-preview-hero > div:last-child > span { color: #d8d1de; font-size: 10px; }
+.settings-preview-caption { display: grid; justify-self: stretch; gap: 3px; min-width: 0; padding: 10px 9px; background: #110e14d9; color: #fff; }
+.settings-preview-caption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-preview-caption > small { color: #ede3f2; font-size: 8px; font-weight: 740; letter-spacing: .11em; }
+.settings-preview-caption > strong { font: 800 19px/1.09 var(--display); letter-spacing: -.05em; }
+.settings-preview-caption > span { color: #d8d1de; font-size: 10px; }
 .settings-preview-record { position: absolute; top: 10%; right: 5%; width: 96px; z-index: -2; }
 .settings-preview-controls { height: 34px; display: flex; align-items: center; justify-content: center; gap: 9px; border-top: 1px solid #ffffff19; background: var(--chrome-bg); }
 .settings-preview-controls > i { width: 9px; height: 3px; border-radius: 3px; background: #ffffff39; }
