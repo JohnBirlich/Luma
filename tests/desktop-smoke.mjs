@@ -2422,6 +2422,20 @@ async function smoke() {
       assert.ok(contrast.every(ratio => ratio >= 4.5), `${theme} preview text contrast: ${contrast.join(', ')}`);
     }
     assert.equal(palettes.size, 5);
+    assert.equal(await run(`(() => {
+      const rail = document.querySelector('.sidebar');
+      const dock = document.querySelector('.player-bar');
+      const card = document.querySelector('.setting-card');
+      const glass = CSS.supports('backdrop-filter', 'blur(1px)')
+        && !matchMedia('(prefers-reduced-transparency: reduce)').matches
+        && !matchMedia('(forced-colors: active)').matches;
+      const material = getComputedStyle(dock);
+      const isAppropriateMaterial = glass
+        ? material.backdropFilter.includes('blur(') && material.backgroundImage.includes('linear-gradient')
+        : material.backdropFilter === 'none' && material.backgroundImage === 'none';
+      return isAppropriateMaterial && parseFloat(getComputedStyle(rail).borderTopRightRadius) >= 16
+        && parseFloat(material.borderTopLeftRadius) >= 16 && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
+    })()`), true, 'MacOS materials use rounded edges and respect the system transparency preference');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);

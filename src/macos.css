@@ -522,3 +522,138 @@
   [data-layout='glass'] .hub-tabs { flex-wrap: wrap; border-radius: 8px; }
   [data-layout='glass'] :is(.page-header h1, .hub-heading h1) { font-size: clamp(22px, 6vw, 28px); }
 }
+
+/* Liquid Glass-inspired window materials. Keep native guest bounds rectangular. */
+.app-shell[data-layout='glass'] {
+  --muted: #48566b;
+  --quiet: #57657a;
+  --liquid-toolbar: #f0f5fc;
+  --liquid-sidebar: #eaf1fa;
+  --liquid-dock: #eef4fc;
+  --liquid-sheet: #f2f6fc;
+  --liquid-reading: #f7f9fd;
+  --liquid-filter: none;
+  --liquid-sheet-filter: none;
+  --liquid-rim: inset 0 1px 0 #fff, inset 0 -1px 0 #637eac27;
+  --liquid-depth: var(--liquid-rim), 0 5px 16px #2c426216;
+  --liquid-control-radius: 10px;
+  --liquid-card-radius: 16px;
+  --liquid-rail-radius: 20px;
+  --liquid-sheet-radius: 24px;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .app-shell[data-layout='glass'] {
+      --liquid-toolbar: linear-gradient(160deg, #ffffffec, #e6effc77 56%, #f8fbffb3), #e3eefa36;
+      --liquid-sidebar: linear-gradient(155deg, #feffffdc, #dae7f79c 65%, #f8fbffbc), #e3eefa33;
+      --liquid-dock: linear-gradient(168deg, #ffffffeb, #edf5ffc2 48%, #d7e5f799), #f6faff2f;
+      --liquid-sheet: linear-gradient(150deg, #ffffffed, #eaf2fadb 54%, #f1f7ffe6);
+      --liquid-reading: linear-gradient(146deg, #ffffffee 0 22%, #f0f5fce3 100%);
+      --liquid-filter: blur(26px) saturate(1.34);
+      --liquid-sheet-filter: blur(14px) saturate(1.18);
+    }
+  }
+}
+
+[data-layout='glass'] > :is(.title-bar, .sidebar, .player-bar, .queue-panel) {
+  border-color: #728cb333;
+  backdrop-filter: var(--liquid-filter);
+  box-shadow: var(--liquid-depth);
+}
+[data-layout='glass'] > .title-bar {
+  background: var(--liquid-toolbar);
+  border-radius: 0 0 var(--liquid-rail-radius) var(--liquid-rail-radius);
+}
+[data-layout='glass'] > .sidebar {
+  background: var(--liquid-sidebar);
+  border-radius: 0 var(--liquid-rail-radius) var(--liquid-rail-radius) 0;
+}
+[data-layout='glass'] > .player-bar {
+  background: var(--liquid-dock);
+  border-radius: var(--liquid-rail-radius) var(--liquid-rail-radius) 0 0;
+  box-shadow: var(--liquid-rim), 0 -4px 16px #2c426213;
+}
+[data-layout='glass'] > .queue-panel {
+  background: var(--liquid-sheet);
+  border-radius: var(--liquid-sheet-radius) 0 0 var(--liquid-sheet-radius);
+  box-shadow: var(--liquid-rim), -8px 0 26px #2c426226;
+}
+[data-layout='glass'] > .main-pane:not(.vk-pane, .web-pane) { background: var(--liquid-reading); }
+
+[data-layout='glass'] :is(.title-actions > .icon-button, .nav-item, .menu-item, .queue-menu, .hub-tabs button, .hub-search, .setting-row select, .outline-button) {
+  border-radius: var(--liquid-control-radius);
+}
+[data-layout='glass'] :is(.title-actions > .icon-button, .nav-item)[aria-current='page'],
+[data-layout='glass'] .sidebar-shortcuts .nav-item[aria-pressed='true'] {
+  background: linear-gradient(150deg, #fffffff0, #e4efffe0);
+  border-color: #7898c651;
+  color: var(--accent-light);
+  box-shadow: inset 0 1px #fff, 0 2px 6px #3559741c;
+}
+[data-layout='glass'] .nav-item:hover { background: #fff8; }
+[data-layout='glass'] :is(.home-now, .hub-shelf, .setting-card, .settings-preview, .settings-preview-window, .menu-items, .menu-profile, .hub-tile, .home-now .hero, .hub-tabs) {
+  border-radius: var(--liquid-card-radius);
+}
+[data-layout='glass'] .hub-tabs {
+  background: var(--liquid-sheet);
+  border-color: #728cb333;
+  box-shadow: var(--liquid-rim);
+}
+[data-layout='glass'] .hub-hero { border-radius: var(--liquid-rail-radius); }
+[data-layout='glass'] .player-bar .playing-mini .artwork { border-radius: var(--liquid-control-radius); }
+[data-layout='glass'] > :is(.cover-dialog, .equalizer-dialog, .track-details-dialog, .music-link-dialog) {
+  color: var(--text);
+  background: var(--liquid-sheet);
+  border-color: #7893bd51;
+  border-radius: var(--liquid-sheet-radius);
+  box-shadow: var(--liquid-rim), 0 22px 70px #263e6542;
+  backdrop-filter: var(--liquid-sheet-filter);
+}
+[data-layout='glass'] > :is(.cover-dialog, .equalizer-dialog, .track-details-dialog, .music-link-dialog)::backdrop {
+  background: #1b2b4b3d;
+  backdrop-filter: var(--liquid-sheet-filter);
+}
+[data-layout='glass'] :is(.toast, .queue-menu) {
+  background: var(--liquid-sheet);
+  border-color: #728cb344;
+  box-shadow: var(--liquid-depth);
+  backdrop-filter: var(--liquid-sheet-filter);
+}
+[data-layout='glass'] .toast { border-radius: var(--liquid-card-radius); }
+
+@media (max-width: 700px) {
+  [data-layout='glass'] > .sidebar {
+    border-radius: 0 0 var(--liquid-rail-radius) var(--liquid-rail-radius);
+  }
+  [data-layout='glass'] .nav-item[aria-current='page'] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  [data-layout='glass'] .nav-item[aria-current='page'] .nav-glyph {
+    color: var(--accent-light);
+    padding-inline: 8px;
+    box-sizing: content-box;
+    background: #fffc;
+    border-radius: 999px;
+    box-shadow: inset 0 1px #fff, 0 1px 3px #38588727;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell[data-layout='glass']:not(.widget-mode) { background: #e9eff8; }
+  [data-layout='glass'] :is(.hub-tile-play, .desktop-widget[data-widget-background='liquid']) { backdrop-filter: none; }
+  [data-layout='glass'] .desktop-widget[data-widget-background='liquid'] { background: #eef4fc; }
+}
+
+@media (forced-colors: active) {
+  .app-shell[data-layout='glass'] {
+    --liquid-toolbar: Canvas; --liquid-sidebar: Canvas; --liquid-dock: Canvas;
+    --liquid-sheet: Canvas; --liquid-reading: Canvas;
+    --liquid-filter: none; --liquid-sheet-filter: none;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) { background: Canvas; }
+  [data-layout='glass'] :is(.hub-tile-play, .desktop-widget[data-widget-background='liquid']) { backdrop-filter: none; }
+  [data-layout='glass'] .nav-item[aria-current='page'] { outline: 1px solid Highlight; outline-offset: -2px; }
+}
