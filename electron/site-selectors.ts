@@ -53,7 +53,7 @@ const LABEL = (labels: string) => `button[aria-label="${labels}"], [role="button
 
 /** Я.Музыка: the player bar carries every switch, and its labels are stable in both locales. */
 const YANDEX: SiteLogic = {
-  roots: ['[data-test-id="PLAYERBAR_DESKTOP"]', '[data-test-id="MOBILE_PLAYERBAR"]', '[class*="PlayerBar"]', '[class*="playerBar"]', '[data-testid="player"]', '[class*="Player__root"]'],
+  roots: ['[data-test-id="PLAYERBAR_DESKTOP"]', '[data-test-id="MOBILE_FULLSCREEN_PLAYER_MODAL"]', '[data-test-id="MOBILE_PLAYERBAR"]', 'section[aria-labelledby="player-region"]', '[data-test-id="VIBE_PLAYERBAR"]', '[class*="PlayerBar"]', '[class*="playerBar"]', '[data-testid="player"]', '[class*="Player__root"]'],
   toggle: [
     '[data-testid="player-play"]', '[data-testid="player-pause"]',
     '[data-test-id="PLAY_BUTTON"]', '[data-test-id="PAUSE_BUTTON"]', 'button[class*="sonataPlayButton"]',
@@ -62,17 +62,17 @@ const YANDEX: SiteLogic = {
     '[class*="player-controls"] button[class*="play"]', '.player-controls__btn_play', '.de-player__play',
   ],
   previous: [
-    '[data-testid="player-prev"]', '[data-test-id="PREVIOUS_TRACK_BUTTON"]', `${LABEL('Предыдущий трек')}, ${LABEL('Предыдущая')}, ${LABEL('Previous track')}, ${LABEL('Previous')}`,
+    '[data-testid="player-prev"]', '[data-test-id="PREVIOUS_TRACK_BUTTON"]', `${LABEL('Предыдущий трек')}, ${LABEL('Предыдущая песня')}, ${LABEL('Предыдущая')}, ${LABEL('Previous track')}, ${LABEL('Previous')}`,
     '[class*="PlayerBar"] button[class*="prev"]', '[class*="player-controls"] button[class*="prev"]', '.player-controls__btn_prev',
     '[class*="PlayerBar"] [class*="prevControl"] button',
   ],
   next: [
-    '[data-testid="player-next"]', '[data-test-id="NEXT_TRACK_BUTTON"]', `${LABEL('Следующий трек')}, ${LABEL('Следующая')}, ${LABEL('Next track')}, ${LABEL('Next')}`,
+    '[data-testid="player-next"]', '[data-test-id="NEXT_TRACK_BUTTON"]', `${LABEL('Следующий трек')}, ${LABEL('Следующая песня')}, ${LABEL('Следующая')}, ${LABEL('Next track')}, ${LABEL('Next')}`,
     '[class*="PlayerBar"] button[class*="next"]', '[class*="player-controls"] button[class*="next"]', '.player-controls__btn_next',
     '[class*="PlayerBar"] [class*="nextControl"] button',
   ],
   progress: [
-    '[data-testid="player-progress"]', '[data-testid="progress-bar"]', '[class*="PlayerBar"] [role="slider"]',
+    '[data-test-id="TIMECODE_SLIDER"] [role="slider"]', '[role="slider"][data-test-id="TIMECODE_SLIDER"]', '[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]', '[role="slider"][aria-label="Управление таймкодом"]', '[data-testid="player-progress"]', '[data-testid="progress-bar"]', '[class*="PlayerBar"] [role="slider"]',
     '[class*="PlayerBarDesktop"] [class*="progress"]', '[class*="PlayerBar"] [class*="progress"]',
     '[class*="PlayerBar"] [class*="slider"]', '[class*="slider"] [class*="progress"]', '[class*="progress__bar"]', '.progress__bar',
   ],
@@ -93,7 +93,7 @@ const YANDEX: SiteLogic = {
     '[class*="PlayerBar"] [class*="favorite"] button', '[class*="PlayerBar"] button[class*="favorite"]', '[class*="PlayerBar"] [class*="add"] button',
   ],
   shuffle: [
-    '[data-testid="player-shuffle"]', '[data-test-id="SHUFFLE_BUTTON"]', '[data-test-id="SHUFFLE_BUTTON_ON"]', `${LABEL('Перемешать')}, ${LABEL('Перемешивание')}, ${LABEL('Shuffle')}`,
+    '[data-testid="player-shuffle"]', '[data-test-id="SHUFFLE_BUTTON"]', '[data-test-id="SHUFFLE_BUTTON_ON"]', `${LABEL('Перемешать')}, ${LABEL('Перемешивание')}, ${LABEL('В случайном порядке')}, ${LABEL('Shuffle')}`,
     '[class*="PlayerBar"] button[class*="shuffle"]', '[class*="PlayerBar"] [class*="shuffle"] button', '[class*="PlayerBar"] [class*="Shuffle"]',
   ],
   repeat: [
@@ -101,10 +101,10 @@ const YANDEX: SiteLogic = {
     '[data-test-id="REPEAT_BUTTON_REPEAT_CONTEXT"]', '[data-test-id="REPEAT_BUTTON_REPEAT_ONE"]', `${LABEL('Повтор')}, ${LABEL('Повторить')}, ${LABEL('Repeat')}`,
     '[class*="PlayerBar"] button[class*="repeat"]', '[class*="PlayerBar"] [class*="repeat"] button', '[class*="PlayerBar"] [class*="Repeat"]',
   ],
-  title: ['[data-test-id="PLAYERBAR_DESKTOP"] [data-test-id="TRACK_TITLE"]', '[data-test-id="MOBILE_PLAYERBAR"] [data-test-id="TRACK_TITLE"]', '[class*="PlayerBarTrack"] [class*="title"]', '[class*="PlayerBar"] [class*="title"]', '[class*="track__title"]', '[class*="Meta"] [class*="title"]'],
-  artist: ['[data-test-id="PLAYERBAR_DESKTOP"] [class*="artists"]', '[data-test-id="PLAYERBAR_DESKTOP"] [class*="artist"] a', '[class*="PlayerBarTrack"] [class*="artist"]', '[class*="PlayerBar"] [class*="artist"]', '[class*="track__artists"]', '[class*="Meta"] [class*="artist"]'],
-  elapsed: ['[class*="PlayerBar"] [class*="time"] span', '[class*="PlayerBar"] [class*="time"]', '[class*="progress"] [class*="time"] span'],
-  remaining: ['[class*="PlayerBar"] [class*="duration"]', '[class*="PlayerBar"] [class*="time"] span:last-child', '[class*="progress"] [class*="duration"]'],
+  title: ['[data-test-id="TRACK_TITLE"]', 'a[href^="/album/"][href*="/track/"][aria-label^="Трек "]', '[class*="PlayerBarTrack"] [class*="title"]', '[class*="PlayerBar"] [class*="title"]', '[class*="track__title"]', '[class*="Meta"] [class*="title"]'],
+  artist: ['[class*="artists"]', 'a[href^="/artist/"][aria-label^="Артист "]', '[class*="PlayerBarTrack"] [class*="artist"]', '[class*="PlayerBar"] [class*="artist"]', '[class*="track__artists"]', '[class*="Meta"] [class*="artist"]'],
+  elapsed: ['[data-test-id="TIMECODE_TIME_START"]', '[class*="PlayerBar"] [class*="time"] span', '[class*="PlayerBar"] [class*="time"]', '[class*="progress"] [class*="time"] span'],
+  remaining: ['[data-test-id="TIMECODE_TIME_END"]', '[class*="PlayerBar"] [class*="duration"]', '[class*="PlayerBar"] [class*="time"] span:last-child', '[class*="progress"] [class*="duration"]'],
   cover: ['[class*="PlayerBar"] img', '[class*="PlayerBarTrack"] img', '[class*="player"] img[src*="avatars"]', '[class*="PlayerBar"] [class*="cover"] img'],
 };
 

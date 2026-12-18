@@ -1,8 +1,8 @@
-import { session, WebContentsView } from 'electron';
+import { session, shell, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { clearWebSession, WebSessionResetMarkers } from './web-session.js';
-import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, webCoverUrl, webGuestUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, spotifyAppHandoff, spotifyBrowserUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
 import type { PlayerWatch } from '../src/shared/web-site.js';
 import type { WebBounds, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
@@ -126,12 +126,15 @@ export class WebSites {
     if (existing && (existing.site !== site || existing.owner !== owner)) return false;
     const safe = webGuestUrl(site, url === '' || url == null ? webSiteHome(site) : url);
     if (!safe) return false;
+    const explicit = url !== '' && url != null;
+    const target = explicit ? webItemUrl(site, safe.href) : safe.href;
+    if (!target) return false;
     // Coming back to a service Luma already opened is not a reload: the same guest is
     // brought forward, so a track that kept playing is still at its own position.
     const parked = this.bySite.get(`${owner.id}:${site}`);
     if (parked && !parked.view.webContents.isDestroyed()) {
       this.reuse(parked, id, bounds);
-      return true;
+      return !explicit || parked.view.webContents.getURL() === target || this.load(parked, target);
     }
     const view = new WebContentsView({
       webPreferences: {
@@ -174,6 +177,8 @@ export class WebSites {
       guest.loaded = '';
       guest.controls = undefined;
       guest.documentGeneration++;
+      contents.setAudioMuted(true);
+      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, cover: undefined });
     });
     contents.on('did-start-navigation', (event) => { if (event.isMainFrame) this.commandGate(guest).invalidate(); });
     contents.on('dom-ready', () => {
@@ -203,6 +208,8 @@ export class WebSites {
       if (webGuestUrl(site, current) && current !== address) return this.syncPhase(guest);
       this.publish(guest, { phase: 'failed', error: readWebFailure(code, description) });
     });
+    contents.on('media-started-playing', () => void this.read(guest));
+    contents.on('media-paused', () => void this.read(guest));
     contents.on('did-navigate', publish);
     contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
       if (!isMainFrame || !this.commitDocument(guest)) return;
@@ -219,7 +226,7 @@ export class WebSites {
     view.setVisible(false);
     // A service that redirects itself right after start rejects its first loadURL with
     // ERR_ABORTED. That is a normal start: report what the page really is, not the abort.
-    void contents.loadURL(safe.href).catch((error: unknown) => {
+    void contents.loadURL(target).catch((error: unknown) => {
       if (contents.isDestroyed()) return;
       const code = Number((error as { errno?: unknown } | undefined)?.errno);
       // An abort is a normal start (the page moved on by itself); anything else is only
@@ -257,7 +264,7 @@ export class WebSites {
     const player = !!webPlayerUrl(guest.site, url.href);
     if (!player) {
       guest.controls = undefined;
-      this.publish(guest, { track: undefined, cover: undefined });
+      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, cover: undefined });
     }
     if (guest.shown && guest.attached) guest.view.setVisible(true);
     contents.setAudioMuted(!player);
@@ -279,6 +286,7 @@ export class WebSites {
       host,
       back: !!this.backEntry(guest),
       signIn: WEB_SITE_CONFIG[guest.site].auth.includes(host),
+      ...(guest.site === 'spotify' ? { appHandoff: spotifyAppHandoff(url?.href) } : {}),
     });
   }
 
@@ -355,7 +363,7 @@ export class WebSites {
       guest.parked = true;
       if (this.playerPage(guest)) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
     }
-    if (guest.state.track?.playing === true) {
+    if (guest.state.playbackPlaying === true) {
       if (!guest.attached && !guest.owner.isDestroyed()) {
         try { guest.owner.contentView.addChildView(guest.view); guest.attached = true; } catch { /* window gone */ }
       }
@@ -370,7 +378,7 @@ export class WebSites {
   /** A parked guest is re-checked whenever it starts or stops playing on its own. */
   private settle(guest: Guest) {
     if (guest.shown || guest.view.webContents.isDestroyed()) return;
-    const playing = guest.state.track?.playing === true;
+    const playing = guest.state.playbackPlaying === true;
     if (playing !== guest.attached) this.park(guest);
   }
 
@@ -426,13 +434,18 @@ export class WebSites {
     if (command === 'reload') return this.load(guest, contents.getURL() || webSiteHome(guest.site));
     if (command === 'home') return this.load(guest, webSiteHome(guest.site));
     if (command === 'login') return this.load(guest, WEB_SITE_CONFIG[guest.site].login);
+    if (command === 'browser') {
+      const current = contents.getURL();
+      if (guest.site !== 'spotify' || this.resetting.has(guest.site) || (!webPlayerUrl(guest.site, current) && !spotifyAppHandoff(current))) return false;
+      return shell.openExternal(spotifyBrowserUrl(current)).then(() => true, () => false);
+    }
     return await this.commandTracked(owner, id, action, ratio, { id: randomUUID(), expiresAt: Date.now() + 4000 }) === 'applied';
   }
 
   async commandTracked(owner: BrowserWindow, id: unknown, action: unknown, value: unknown, raw: unknown): Promise<ProviderCommandResult> {
     const guest = this.find(owner, id), command = readWebAction(action), request = readProviderCommandRequest(raw);
     if (!request) return 'cancelled';
-    if (!guest || !command || ['back', 'reload', 'home', 'login'].includes(command) || !this.playerPage(guest)) return 'rejected';
+    if (!guest || !command || ['back', 'reload', 'home', 'login', 'browser'].includes(command) || !this.playerPage(guest)) return 'rejected';
     const ratio = typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
     if ((command === 'seek' || command === 'volume') && ratio === undefined) return 'rejected';
     const contents = guest.view.webContents, url = contents.getURL();
@@ -445,16 +458,19 @@ export class WebSites {
       const first = await Promise.race([sample, delay(1200).then(() => undefined)]);
       if (!lease.live()) return 'cancelled';
       const before = readWebProbe(first?.probe);
-      if (!before?.title || typeof first?.originTime !== 'number' || !Number.isFinite(first.originTime)) return 'unconfirmed';
+      if (!before || (!before.title && command !== 'pause') || typeof first?.originTime !== 'number' || !Number.isFinite(first.originTime)) return 'unconfirmed';
       if ((command === 'pause' || command === 'play' || command === 'toggle') && !before.playbackKnown) return 'unconfirmed';
-      if ((command === 'pause' && before.playing === false) || (command === 'play' && before.playing === true)) return 'applied';
+      if (command === 'pause' && !before.playing) {
+        return !contents.isAudioMuted() && contents.isCurrentlyAudible() ? 'unconfirmed' : 'applied';
+      }
+      if (command === 'play' && before.playing) return 'applied';
       const mark = WEB_MARK[command];
       const mode = command === 'repeat' || command === 'shuffle';
       if ((mode && !before.controls[command]) || (!mode && mark && before[mark] === undefined)
         || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
       const press = command === 'seek' ? webSeekScript(guest.site, ratio!)
         : command === 'volume' || command === 'mute' ? webLevelScript(guest.site, command, ratio)
-          : webActionScript(guest.site, command === 'play' || command === 'pause' ? 'toggle' : command);
+          : webActionScript(guest.site, command === 'play' ? 'toggle' : command);
       // The page can change tracks or pause between IPC round trips. Re-check synchronously in
       // the same document immediately before the single gesture, rather than replay old coordinates.
       const rawTrack = first.probe;
@@ -492,7 +508,7 @@ export class WebSites {
   /** Luma's own playback took over: every service guest goes quiet. */
   pause(owner: BrowserWindow) {
     for (const guest of [...this.guests.values()]) {
-      if (guest.owner !== owner || guest.state.track?.playing !== true) continue;
+      if (guest.owner !== owner || guest.state.playbackPlaying !== true) continue;
       void this.command(owner, guest.id, 'pause');
     }
     return true;
@@ -592,7 +608,13 @@ export class WebSites {
     try {
       const result = await this.probe(guest);
       if (!this.playerPage(guest)) return;
-      if (!result) { this.publish(guest, { sample: undefined }); this.publishSite(guest); return; }
+      const audible = !contents.isAudioMuted() && contents.isCurrentlyAudible();
+      const sample = { guest: contents.id, at: performance.now(), audible };
+      if (!result) {
+        this.publish(guest, { sample, ...(audible ? { playbackPlaying: true, playbackReadAt: Date.now() } : {}) });
+        this.settle(guest);
+        return;
+      }
       // A page that answers with no player bar for long enough is a service that changed its
       // layout or lost the session; say so once instead of retrying into the void.
       const watch = nextPlayerWarning(guest.watch, { found: Boolean(result.title || result.artist || result.controls.toggle) }, Date.now());
@@ -602,11 +624,11 @@ export class WebSites {
       // The service's own marks travel with the track: Luma only offers a switch the site
       // renders for this very track, and its state is the state the site shows.
       const credit = splitCredit(result.title, result.artist);
-      const audibleNow = !contents.isAudioMuted() && contents.isCurrentlyAudible();
+      const playbackPlaying = result.playing || audible;
       const track = credit.title ? {
         title: credit.title,
         artist: credit.artist,
-        playing: result.playing || (!result.playbackKnown && audibleNow),
+        playing: result.playing || (!result.playbackKnown && audible),
         ...(link ? { link } : {}),
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
@@ -628,9 +650,7 @@ export class WebSites {
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
-      const audible = Boolean(track?.playing && result.muted !== true && result.volume !== 0 &&
-        audibleNow);
-      this.publish(guest, { track, playbackReadAt: Date.now(), sample: { guest: contents.id, at: performance.now(), audible } });
+      this.publish(guest, { track, playbackPlaying, playbackReadAt: Date.now(), sample });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
       if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });
       this.settle(guest);

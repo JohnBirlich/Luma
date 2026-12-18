@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ProviderCommandRequest, ProviderCommandResult } from '../shared/provider-command';
+import { webItemUrl } from '../shared/web-site';
 import type { WebBounds, WebSiteAction, WebSiteId, WebSiteState } from '../shared/web-site';
 
 export interface WebSiteSession {
@@ -45,15 +46,18 @@ export function useWebSite(onClosed: (site: WebSiteId) => void, selected?: WebSi
     };
   }, [api, onClosed, store]);
 
-  const open = useCallback((site: WebSiteId) => {
-    if (!api || active.current[site]) return;
-    const id = ++nextView;
-    store(site, { id, site, state: initial, resetting: false });
+  const open = useCallback((site: WebSiteId, url?: string) => {
+    if (!api) return;
+    const target = url === undefined ? '' : webItemUrl(site, url);
+    const previous = active.current[site];
+    if (target === undefined || previous?.resetting || (previous && !target)) return;
+    const id = previous?.id ?? ++nextView;
+    if (!previous) store(site, { id, site, state: initial, resetting: false });
     const fail = () => {
       const session = active.current[site];
       if (session?.id === id) store(site, { ...session, state: { ...initial, phase: 'failed' } });
     };
-    void api.open(id, site, '', null).then((ok) => { if (!ok) fail(); }, fail);
+    void api.open(id, site, target, null).then((ok) => { if (!ok) fail(); }, fail);
   }, [api, store]);
 
   const closeFor = useCallback((site: WebSiteId) => {

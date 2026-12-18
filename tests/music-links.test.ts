@@ -19,6 +19,19 @@ test('music links canonicalize official tracks, playlists, and Windows handoffs'
   assert.equal(musicLinkArgument([yandex!.url]), undefined, 'does not intercept browser HTTPS links');
 });
 
+test('Spotify links retain only the official public track or playlist', () => {
+  const id = '37i9dQZF1DZ06evO21tBya';
+  const playlist = { provider: 'spotify', kind: 'playlist', url: `https://open.spotify.com/playlist/${id}` } as const;
+  assert.deepEqual(readMusicLink(`https://open.spotify.com/intl-de/playlist/${id}/?si=discard#play`), playlist);
+  assert.deepEqual(readMusicLink(musicLaunchUrl(playlist)), playlist);
+  assert.equal(readMusicLink(`https://open.spotify.com/track/${id}`)?.kind, 'track');
+  for (const bad of [`https://open.spotify.com.evil.invalid/playlist/${id}`, `https://name@open.spotify.com/track/${id}`,
+    `https://accounts.spotify.com/track/${id}`, `https://open.spotify.com/playlist/${id}/edit`,
+    'https://open.spotify.com/track/short', `http://open.spotify.com/track/${id}`, `spotify://track/${id}`]) {
+    assert.equal(readMusicLink(bad), undefined, bad);
+  }
+});
+
 test('URL boundary refuses lookalike hosts, local media URLs and malformed parameters', () => {
   const good = 'https://vk.ru/audio1_2';
   for (const url of [

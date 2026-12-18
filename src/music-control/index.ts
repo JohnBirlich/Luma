@@ -49,8 +49,15 @@ export class MusicControl {
 
   constructor(ports: MusicControlPorts = {}, options: RouterOptions = {}) {
     this.router = new CommandRouter(this.registry, this.capabilities, this.commandBus, options);
-    this.coordinator = new PlaybackCoordinator(async (source) =>
-      source === 'local' ? this.local?.pause() ?? true : (await this.router.execute(source, { kind: 'pause' })).ok);
+    this.coordinator = new PlaybackCoordinator(async (source) => {
+      if (source === 'local') return this.local?.pause() ?? true;
+      const web = source === 'vk' ? undefined : this.web.get(source);
+      if (web?.state()?.playbackPlaying === true && !this.supports(source, 'pause')) {
+        const result = await web.command('pause');
+        return result === true || result === 'applied';
+      }
+      return (await this.router.execute(source, { kind: 'pause' })).ok;
+    });
     this.stateBus.subscribe(({ state }) => { this.detector.note(state); });
     this.attach(ports);
   }
@@ -96,16 +103,19 @@ export class MusicControl {
     const readings: PlaybackReading[] = [{ provider: 'local', playing: this.local?.playing() ?? false }];
     for (const adapter of this.registry.list()) {
       const snapshot = adapter.snapshot();
+      const webState = adapter.id === 'vk' ? undefined : this.web.get(adapter.id)?.state();
+      const playbackPlaying = webState?.playbackPlaying;
       if (!snapshot) {
         if (this.states.get(adapter.id)) {
           this.states.clear(adapter.id);
           this.detector.forget(adapter.id);
         }
+        if (playbackPlaying !== undefined) readings.push({ provider: adapter.id, playing: playbackPlaying });
         continue;
       }
       this.capabilities.remember(adapter, snapshot);
       this.states.publish(adapter.id, snapshot, { at: now });
-      readings.push({ provider: adapter.id, playing: snapshot.playing });
+      readings.push({ provider: adapter.id, playing: playbackPlaying ?? snapshot.playing });
     }
     this.coordinator.update(readings, now, arbitrate);
     return this.detector.focus(now);

@@ -354,3 +354,48 @@ test('Spotify labels describe the next repeat action, not the current mode', () 
     window.close();
   }
 });
+
+test('Yandex recognizes the labelled player region and its current timecode, never a catalogue track', () => {
+  const { window, result } = probe('yandex', `
+    <main>
+      <a data-test-id="TRACK_TITLE" href="/album/1/track/1">Catalogue track</a>
+      <button aria-label="Пауза"></button>
+    </main>
+    <section aria-labelledby="player-region">
+      <h3 id="player-region">Плеер</h3>
+      <a href="/album/18731878/track/631110" aria-label="Трек Last Christmas">Last Christmas</a>
+      <a href="/artist/171398" aria-label="Артист Wham!">Wham!</a>
+      <div role="slider" aria-label="Управление таймкодом" aria-valuenow="167" aria-valuemax="268"></div>
+      <button aria-label="Предыдущая песня"></button>
+      <button aria-label="Пауза"></button>
+      <button aria-label="Следующая песня"></button>
+      <button aria-label="В случайном порядке" aria-pressed="false"></button>
+      <button aria-label="Повтор" aria-pressed="false"></button>
+    </section>`, 'https://music.yandex.ru/playlists/example');
+  assert.equal(result?.title, 'Last Christmas');
+  assert.equal(result.artist, 'Wham!');
+  assert.equal(result.titleLink, 'https://music.yandex.ru/album/18731878/track/631110');
+  assert.equal(result.playing, true);
+  assert.deepEqual([result.position, result.duration], [167, 268]);
+  assert.ok(result.controls.previous && result.controls.next && result.controls.toggle);
+  assert.equal(result.shuffle, false);
+  assert.equal(result.repeat, 'off');
+  window.close();
+});
+
+test('Yandex explicit pause can stop a playing region before metadata arrives, never start it', () => {
+  const { window } = probe('yandex', `<button aria-label="Пауза"></button>
+    <section data-test-id="PLAYERBAR_DESKTOP"><button aria-label="Пауза"></button></section>`,
+  'https://music.yandex.ru/home');
+  const catalogue = window.document.querySelector('button')!;
+  const player = window.document.querySelector('section button')!;
+  let presses = 0;
+  catalogue.addEventListener('click', () => assert.fail('clicked the catalogue'));
+  player.addEventListener('click', () => { presses++; player.setAttribute('aria-label', 'Воспроизвести'); });
+  const js = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  assert.equal(js(webActionScript('yandex', 'pause')), true);
+  assert.equal(readWebProbe(js(webInspectScript('yandex')))?.playing, false);
+  assert.equal(js(webActionScript('yandex', 'pause')), false);
+  assert.equal(presses, 1);
+  window.close();
+});

@@ -4,7 +4,7 @@ import type { VkPlaybackAction } from '../src/shared/vk-site.js';
 
 // Serialized into the guest's isolated world. Observe only rendered music controls
 // and the standard Media Session. Never inspect VK internals, media URLs or login data.
-function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: number | null, artworkHost: string, gesture: 'click' | 'pointer' | 'trusted' = 'click') {
+function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: number | null, artworkHost: string, gesture: 'click' | 'pointer' | 'trusted' = 'click', expectedLink?: string) {
   if (window.top !== window || location.protocol !== 'https:' || location.port
     || !['vk.ru', 'vk.com', 'm.vk.ru', 'm.vk.com', 'music.vk.ru', 'music.vk.com'].includes(location.hostname)
     || !/^\/(?:audio(?:-?\d+_\d+)?\/?|audios-?\d+\/?|music(?:\/.*)?)$/.test(location.pathname)) return;
@@ -45,7 +45,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
 
   const label = (node?: Element) => (node?.getAttribute('aria-label') || node?.getAttribute('title') || node?.getAttribute('data-tooltip') || '').trim();
   const pauseLabel = /^(?:пауза|приостановить(?: воспроизведение)?|pause(?: playback)?)$/i;
-  const playLabel = /^(?:воспроизвести(?: трек| аудиозапись)?|продолжить|play(?: track)?|resume)$/i;
+  const playLabel = /^(?:воспроизвести(?: трек| аудиозапись)?|продолжить|слушать|начать прослушивание|play(?: track)?|resume)$/i;
   const pauseIcon = 'svg:is([class*="vkuiIcon--pause_"],[class*="vkuiIcon--pause_outline_"])';
   const playIcon = 'svg:is([class*="vkuiIcon--play_20"],[class*="vkuiIcon--play_24"],[class*="vkuiIcon--play_28"],[class*="vkuiIcon--play_outline_"])';
   const toggle = ['.top_audio_player_play, .audio_page_player_play, .audio_page_player2_play, .audio_player_btn_play',
@@ -115,7 +115,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     for (const { control, text, icons: drawn } of controlsOnPage()) {
       if (exclude?.test(text) || !(pattern.test(text) || icons.test(drawn))) continue;
       const rect = control.getBoundingClientRect();
-      const score = (roots.some(root => root.contains(control)) ? 0 : 2) + (visible(control) ? 0 : 1);
+      const score = (visible(control) ? 0 : 2) + (roots.some(root => root.contains(control)) ? 0 : 1);
       const gap = anchor ? Math.hypot(rect.left - anchor.left, rect.top - anchor.top) : 0;
       if (!best || score < best.rank || (score === best.rank && gap < best.gap)) best = { control, rank: score, gap };
     }
@@ -202,14 +202,21 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   // `pick` accepts a selector for the icon, so the same glyphs are addressed by class.
   const likeIconSelector = 'svg[class*="vkuiIcon--like"], svg[class*="vkuiIcon--heart"], svg[class*="vkuiIcon--thumbs_up"]';
   const dislikeIconSelector = 'svg[class*="vkuiIcon--dislike"], svg[class*="vkuiIcon--thumbs_down"], svg[class*="vkuiIcon--thumb_down"]';
+  const queueControl = (selector: string, label: RegExp, icon: string) => {
+    const visibleRoots = roots.filter(root => visible(root) && !root.closest(header));
+    const local = pick(visibleRoots, selector, label, icon, true);
+    if (local) return local;
+    // A compact duplicate is useful when it is the only control, but do not
+    // prefer it to a visible toolbar alongside the full transport.
+    const fallback = findControl(label, /$^/);
+    return fallback && visible(fallback) ? fallback : pick(roots, selector, label, icon) ?? fallback;
+  };
   const controls = {
     ...transport,
-    shuffle: pick(roots, '.top_audio_player_shuffle, .audio_page_player_shuffle, .audio_page_player2_shuffle, [data-testid="audio-player-shuffle"], [class*="Player__shuffle"], [class*="player__shuffle"]',
-      /(?:перемеш|вперемешк|в случайном порядке|случайный порядок|shuffle)/i, 'svg[class*="vkuiIcon--shuffle"]')
-      || findControl(/(?:перемеш|вперемешк|в случайном порядке|случайный порядок|shuffle)/i, /vkuiIcon--shuffle(?:_(?:outline|filled|active))?_/i),
-    repeat: pick(roots, '.top_audio_player_repeat, .audio_page_player_repeat, .audio_page_player2_repeat, [data-testid="audio-player-repeat"], [class*="Player__repeat"], [class*="player__repeat"]',
-      /(?:повтор|зацикл|repeat)/i, 'svg[class*="vkuiIcon--repeat"]')
-      || findControl(/(?:повтор|зацикл|repeat)/i, /vkuiIcon--repeat(?:_(?:outline|filled|active))?_/i),
+    shuffle: queueControl('.top_audio_player_shuffle, .audio_page_player_shuffle, .audio_page_player2_shuffle, [data-testid="audio-player-shuffle"], [class*="Player__shuffle"], [class*="player__shuffle"]',
+      /(?:перемеш|вперемешк|в случайном порядке|случайный порядок|слушать по порядку|shuffle)/i, 'svg[class*="vkuiIcon--shuffle"]'),
+    repeat: queueControl('.top_audio_player_repeat, .audio_page_player_repeat, .audio_page_player2_repeat, [data-testid="audio-player-repeat"], [class*="Player__repeat"], [class*="player__repeat"]',
+      /(?:повтор|зацикл|repeat)/i, 'svg[class*="vkuiIcon--repeat"]'),
     like: pick(roots, likeSelectors, likeWord, likeIconSelector)
       || findControl(likeWord, likeIcon, dislikedLabel),
     dislike: pick(roots, dislikeSelectors, dislikedLabel, dislikeIconSelector)
@@ -236,44 +243,6 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   const volume = range(/^(?:громкость|volume)$/i, '[data-testid="audio-player-volume"], [data-testid="MusicPlayer_Volume"]');
   const seek = range(/^(?:позиция воспроизведения \(сек\.?\)|playback position \(seconds\))$/i, 'input[data-unit="seconds"][data-testid="audio-player-progress"]');
   const timeline = seek && seek.min === 0 && seek.max <= 86_400 ? { position: seek.input.valueAsNumber, duration: seek.max, seek: true } : undefined;
-  if (action) {
-    if (action === 'volume' || action === 'seek') {
-      const slider = action === 'volume' ? volume : timeline && seek;
-      if (!slider || typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
-      slider.input.valueAsNumber = slider.min + ratio * (slider.max - slider.min);
-      slider.input.dispatchEvent(new Event('input', { bubbles: true }));
-      slider.input.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    }
-    // Some VK builds attach React handlers to pointer events only, so a plain
-    // click() can be swallowed. The caller retries with a full gesture.
-    const press = (control: HTMLElement) => {
-      if (gesture === 'pointer') {
-        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
-          const Event = type.startsWith('pointer') ? PointerEvent : MouseEvent;
-          control.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1 }));
-        }
-      }
-      control.click();
-    };
-    if (action === 'pause') {
-      if (playing && controls.toggle) { press(controls.toggle); return true; }
-      return media?.playbackState === 'paused' || playLabel.test(label(controls.toggle));
-    }
-    const control = controls[action];
-    if (!control) return false;
-    // A real input event is the only gesture the page cannot tell from a person's
-    // click, so the host replays one at this point instead of synthesizing it here.
-    if (gesture === 'trusted') {
-      control.scrollIntoView({ block: 'center', inline: 'center' });
-      const { left, top, width, height } = control.getBoundingClientRect();
-      const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
-      return x > 0 && y > 0 && x < innerWidth && y < innerHeight ? { point: { x, y } } : false;
-    }
-    press(control);
-    return true;
-  }
-
   const active = (node: HTMLElement) => ['aria-pressed', 'aria-checked'].some(name => node.getAttribute(name) === 'true')
     || /^(?:on|active|true)$/i.test(node.getAttribute('data-state') ?? '')
     || [...node.classList].some(name => /^(?:active|on|enabled|(?:top_audio|audio_page)_player(?:2)?_(?:repeat|shuffle|add)_(?:on|active))$|__[a-z]+--(?:on|active)(?:--|$)/i.test(name));
@@ -294,15 +263,36 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     if (active(node)) return true;
     return /(?:выключить|отключить|убрать|disable|remove)/i.test(label(node));
   };
+  const queueSwitch = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
+    const explicit = node.getAttribute('aria-pressed') ?? node.getAttribute('aria-checked');
+    if (explicit === 'true' || explicit === 'false') return explicit === 'true';
+    const state = node.getAttribute('data-state');
+    if (/^(?:off|inactive|false|unchecked)$/i.test(state ?? '')) return false;
+    if (active(node)) return true;
+    const value = label(node);
+    if (icon === 'shuffle' && /(?:по порядку|disable shuffle|turn off shuffle|выключить перемеш|отключить перемеш)/i.test(value)) return true;
+    if (icon === 'repeat' && /(?:без повтора|не повторять|disable repeat|turn off repeat|выключить повтор|отключить повтор)/i.test(value)) return true;
+    if (icon === 'shuffle' && /(?:слушать вперемешку|случайном порядке|enable shuffle|turn on shuffle|включить перемеш)/i.test(value)) return false;
+    if (icon === 'repeat' && /^(?:повторять|enable repeat|turn on repeat|включить повтор)$/i.test(value)) return false;
+    const drawn = [...node.querySelectorAll('svg')].map(svg => svg.getAttribute('class') ?? '').join(' ');
+    if (new RegExp(`vkuiIcon--${icon}_(?:filled|active)_`, 'i').test(drawn)) return true;
+    if (new RegExp(`vkuiIcon--${icon}_outline_`, 'i').test(drawn)) return false;
+    // A generic glyph is often reused for both states.
+    return undefined;
+  };
   const repeatMode = (): Repeat | undefined => {
     const node = controls.repeat;
     if (!node) return;
     const mode = node.getAttribute('data-repeat');
     if (mode === 'all' || mode === 'one' || mode === 'off') return mode;
     const value = label(node);
-    if (/(?:один|one)/i.test(value) || node.matches('.audio_page_player_repeat_one, .top_audio_player_repeat_one')
+    if (/^(?:enable|turn on|включить)\s+(?:repeat one|повтор одного)/i.test(value)) return 'all';
+    if (/^(?:повтор: (?:один|одного)|repeat one(?: track)?|выключить повтор одного)/i.test(value)
+      || node.matches('.audio_page_player_repeat_one, .top_audio_player_repeat_one')
       || node.querySelector('svg[class*="vkuiIcon--repeat_one_"]')) return 'one';
-    return /(?:все|всё|all|очеред|плейлист)/i.test(value) || filled(node, 'repeat') ? 'all' : 'off';
+    if (/^(?:повтор (?:всех|очеред)|repeat all)$/i.test(value)) return 'all';
+    const on = queueSwitch(node, 'repeat');
+    return on === undefined ? undefined : on ? 'all' : 'off';
   };
   const text = (root: Element, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)].find(readable)?.innerText.trim().slice(0, 256) || '';
   const key = (s = '') => s.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase();
@@ -367,6 +357,64 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   // An ordinary catalogue row matched only by labels is useful for artwork, never as a recording ID.
   const exact = new Set([...exactLinks, ...playingRows.map(row => row.href).filter(Boolean)]);
   const link = exact.size === 1 ? [...exact][0] : undefined;
+  if (action) {
+    if (action === 'volume' || action === 'seek') {
+      const slider = action === 'volume' ? volume : timeline && seek;
+      if (!slider || typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
+      slider.input.valueAsNumber = slider.min + ratio * (slider.max - slider.min);
+      slider.input.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    // Some VK builds attach React handlers to pointer events only, so a plain
+    // click() can be swallowed. The caller retries with a full gesture.
+    const press = (control: HTMLElement) => {
+      if (gesture === 'pointer') {
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+          const Event = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+          control.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1 }));
+        }
+      }
+      control.click();
+    };
+    if (action === 'pause') {
+      if (playing && controls.toggle) { press(controls.toggle); return true; }
+      return media?.playbackState === 'paused' || playLabel.test(label(controls.toggle));
+    }
+    let control = controls[action];
+    if (expectedLink) {
+      if (action !== 'toggle' || (link === expectedLink && playing)) return false;
+      if (link !== expectedLink || !control) {
+        // Direct recording pages can render a catalogue row while the global
+        // transport still refers to another song. Only use a unique exact row.
+        const candidates = [...document.querySelectorAll(trackRow)].slice(0, 300).flatMap(root => {
+          if (!visible(root)) return [];
+          const ids = new Set(directLinks(root));
+          if (ids.size !== 1 || !ids.has(expectedLink)) return [];
+          return [...root.querySelectorAll<HTMLElement>(buttons)].filter(button =>
+            button.closest(trackRow) === root && !button.matches(':disabled, .disabled, button[type="submit"]')
+            && !button.closest('form, [aria-disabled="true"]') && visible(button)
+            && playLabel.test(label(button)));
+        });
+        control = candidates.length === 1 ? candidates[0] : undefined;
+      }
+    }
+    if (!control) return false;
+    // A real input event is the only gesture the page cannot tell from a person's
+    // click, so the host replays one at this point instead of synthesizing it here.
+    if (gesture === 'trusted') {
+      control.scrollIntoView({ block: 'center', inline: 'center' });
+      const { left, top, width, height } = control.getBoundingClientRect();
+      const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
+      const underPointer = document.elementFromPoint(x, y);
+      return x > 0 && y > 0 && x < innerWidth && y < innerHeight &&
+        ((action !== 'shuffle' && action !== 'repeat' && !expectedLink) ||
+          (!!underPointer && control.contains(underPointer))) ? { point: { x, y } } : false;
+    }
+    press(control);
+    return true;
+  }
+
   const artwork: string[] = [];
   const host = new RegExp(artworkHost);
   const isCdn = (src: string) => {
@@ -409,14 +457,14 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   }
   if (row) sources(row.image).forEach(push);
   return { title, artist, link, playing, previous: !!controls.previous, toggle: !!controls.toggle, next: !!controls.next, timeline,
-    shuffle: controls.shuffle && filled(controls.shuffle, 'shuffle'), repeat: repeatMode(),
+    shuffle: controls.shuffle && queueSwitch(controls.shuffle, 'shuffle'), repeat: repeatMode(),
     favorite: controls.favorite && (active(controls.favorite) || /^(?:удалить|remove) /i.test(label(controls.favorite)) || !!controls.favorite.querySelector('svg[class*="vkuiIcon--done_"]')),
     liked: controls.like && filled(controls.like, 'like'), disliked: controls.dislike && filled(controls.dislike, 'dislike'),
     volume: volume && (volume.input.valueAsNumber - volume.min) / (volume.max - volume.min), canMute: !!controls.mute, artwork };
 }
 
-export const inspectVkPlayer = (action: VkPlaybackAction | 'seek' | null = null, ratio?: number, gesture: 'click' | 'pointer' | 'trusted' = 'click') =>
-  `(${visibleMusicPlayer.toString()})(...${JSON.stringify([action, ratio ?? null, VK_ARTWORK_HOST.source, gesture])})`;
+export const inspectVkPlayer = (action: VkPlaybackAction | 'seek' | null = null, ratio?: number, gesture: 'click' | 'pointer' | 'trusted' = 'click', expectedLink?: string) =>
+  `(${visibleMusicPlayer.toString()})(...${JSON.stringify([action, ratio ?? null, VK_ARTWORK_HOST.source, gesture, expectedLink ?? null])})`;
 
 // Serialized into the guest's isolated world. Only the visible name of the signed-in
 // profile is read, from the blocks VK itself renders, so the statistics screen can show

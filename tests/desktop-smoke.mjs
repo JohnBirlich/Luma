@@ -745,9 +745,12 @@ async function smoke() {
   const playerHeaders = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
   const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
   yandexSession.protocol.handle('https', (request) => new URL(request.url).origin === 'https://music.yandex.ru'
-    ? new Response(`<!doctype html><meta charset="utf-8"><section data-test-id="PLAYERBAR_DESKTOP">
-      <a data-test-id="TRACK_TITLE" href="/album/42/track/51">Yandex Fixture Track</a>
-      <span class="Meta_artists__fixture">Fixture Artist</span>
+    ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a></main>
+      <section aria-labelledby="player-region">
+      <h3 id="player-region">Плеер</h3>
+      <a aria-label="Трек Yandex Fixture Track" href="/album/42/track/51">Yandex Fixture Track</a>
+      <a aria-label="Артист Fixture Artist" href="/artist/51">Fixture Artist</a>
+      <div role="slider" aria-label="Управление таймкодом" aria-valuenow="27" aria-valuemax="240"></div>
       <button id="transport" data-test-id="PLAY_BUTTON" onclick="fixturePlay()">Play</button>
       <button id="shuffle" data-test-id="SHUFFLE_BUTTON" onclick="this.dataset.testId = 'SHUFFLE_BUTTON_ON'">Shuffle</button>
       <button id="repeat" data-test-id="REPEAT_BUTTON_NO_REPEAT" onclick="this.dataset.testId =
@@ -1239,8 +1242,14 @@ async function smoke() {
       });
       const spotifyContents = spotifyView.webContents;
       assert.equal(await yandexGuest(`navigator.mediaSession.playbackState`), 'playing', 'browsing Spotify leaves Yandex playing');
+      await run(`window.lastYandexFixtureState = undefined; window.luma.webSite.onState((id, state) => {
+        if (state.host === 'music.yandex.ru') window.lastYandexFixtureState = state;
+      })`);
+      await yandexGuest(`document.querySelector('section a[href*="/track/"]').remove()`);
+      await waitFor('Yandex transport is still known without a title', () => run(`
+        window.lastYandexFixtureState?.playbackPlaying === true && !window.lastYandexFixtureState.track`));
       await spotifyContents.executeJavaScript('fixturePlay()', true);
-      await waitFor('starting Spotify pauses Yandex, not the current tab', () => yandexGuest(`navigator.mediaSession.playbackState === 'paused'`));
+      await waitFor('starting Spotify pauses Yandex even before metadata returns', () => yandexGuest(`navigator.mediaSession.playbackState === 'paused'`));
       await click('[data-home-tab="home"]');
       await waitFor('Now Playing mirrors Spotify after the handoff', () => run(`
         document.querySelector('${webNow} .hero h2')?.textContent === 'Spotify Fixture Track'
@@ -1259,6 +1268,23 @@ async function smoke() {
       await waitFor('Spotify confirms repeat-one in fullscreen', () => run(`
         !!document.querySelector('${spotifyStage} [aria-label="Повтор: один трек"]')`));
       await click(`${spotifyStage} [aria-label="Свернуть полноэкранный плеер"]`);
+      const spotifyPlaylist = 'https://open.spotify.com/playlist/37i9dQZF1DZ06evO21tBya';
+      await click('[data-home-tab="home"]');
+      await click('[data-open-music-link]');
+      await fill('.music-link-dialog input', spotifyPlaylist + '?si=discarded');
+      await click('.music-link-dialog button[type="submit"]');
+      await waitFor('Spotify links expose a guarded in-app destination', () => run(`!!document.querySelector('.music-link-target[data-provider="spotify"] .primary-button')`));
+      await click('.music-link-target[data-provider="spotify"] .primary-button');
+      await waitFor('the existing Spotify guest navigates to the canonical playlist', () => !spotifyContents.isDestroyed() && spotifyContents.getURL() === spotifyPlaylist);
+      const handoff = spotifyPlaylist + '?go=1&sp_cid=discarded&fallback=getapp&app_open_trigger=user_action';
+      await spotifyContents.loadURL(handoff);
+      await waitFor('Spotify app handoff offers an honest fallback rather than a playable track', () => run(`
+        document.querySelector('.web-site .vk-site-warning')?.textContent.includes('Воспроизведение внутри Luma не началось.')
+        && !document.querySelector('${webDock}')`));
+      assert.deepEqual(opened.splice(0), [], 'loading the mobile handoff does not open the system browser automatically');
+      await click('.web-site .vk-site-warning button:last-child');
+      await waitFor('browser fallback opens only the canonical public Spotify link', () => opened.includes(spotifyPlaylist));
+      assert.deepEqual(opened.splice(0), [spotifyPlaylist]);
       await click('[data-home-tab="yandex"]');
       await click('.web-site [aria-label="Закрыть веб-плеер"]');
       await waitFor('closing Yandex destroys only its own guest', () => yandexContents.isDestroyed() && !spotifyContents.isDestroyed());
@@ -1713,6 +1739,22 @@ async function smoke() {
       await lastGuest.executeJavaScript(`document.querySelector('#fixture-toggle').click()`);
       await waitFor('the signed-in legacy page plays before source handoff', async () => await lastGuest.executeJavaScript('document.querySelector("audio").currentTime > .12')
         && await mirrored(`${vkDock} .playing-mini strong`, 0));
+      await lastGuest.executeJavaScript(`(() => {
+        for (const [id, attr, value] of [['fixture-shuffle', 'aria-pressed', 'true'], ['fixture-repeat', 'data-repeat', 'all']]) {
+          const button = document.getElementById(id);
+          button.onclick = event => {
+            if (event.isTrusted) {
+              button.setAttribute(attr, button.getAttribute(attr) === value
+                ? (id === 'fixture-shuffle' ? 'false' : 'off') : value);
+              button.dataset.nativePresses = String(Number(button.dataset.nativePresses ?? 0) + 1);
+            }
+          };
+        }
+      })()`);
+      assert.equal(await vkCommand('shuffle'), true, 'the visible VK shuffle accepts only a native click');
+      assert.equal(await vkCommand('repeat'), true, 'the visible VK repeat accepts only a native click');
+      assert.deepEqual(await lastGuest.executeJavaScript(`['fixture-shuffle', 'fixture-repeat'].map(id =>
+        document.getElementById(id).dataset.nativePresses)`), ['1', '1'], 'each gesture is sent once');
       await click(`${vkDock} .playing-mini`);
       const mainFavorite = '.home-now [aria-label="Добавить в Мою музыку VK"]';
       await waitFor('Now Playing mirrors the matching catalogue row’s vkuserphoto cover and native controls', async () => {
@@ -1720,6 +1762,11 @@ async function smoke() {
         return src && vkCoverRequests.includes(vkFixturePhoto) && await coverAt('.home-now .hero-featured-cover img', src)
           && await run(`!!document.querySelector('${mainFavorite}:enabled')`);
       });
+      assert.equal(lastView.getVisible(), false, 'Now Playing retains the original VK viewport without showing it');
+      assert.equal(await vkCommand('shuffle'), true, 'shuffle also reaches the retained VK guest');
+      assert.equal(await vkCommand('repeat'), true, 'repeat also reaches the retained VK guest');
+      assert.deepEqual(await lastGuest.executeJavaScript(`['fixture-shuffle', 'fixture-repeat'].map(id =>
+        document.getElementById(id).dataset.nativePresses)`), ['2', '2'], 'the retained guest handles one press per command');
       await waitFor('only the canonical VK link is saved', async () => (await preferences()).vkRecent[0]?.link === trackUrl);
       await run(`[...document.querySelectorAll('.home-page .hub-shelf-head button')].find(button => button.textContent.trim() === 'Вся история').click()`);
       await waitFor('history shows the VK item beside library history', () => run(`document.querySelector('.vk-history-section .vk-history-track strong')?.textContent === ${JSON.stringify(vkFixtureTracks[0])}`));
