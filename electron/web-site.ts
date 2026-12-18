@@ -1,8 +1,9 @@
 import { session, shell, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { clearWebSession, WebSessionResetMarkers } from './web-session.js';
-import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, spotifyAppHandoff, spotifyBrowserUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
+import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, spotifyAppHandoff, spotifyBrowserUrl, spotifyWebRetryUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
 import type { PlayerWatch } from '../src/shared/web-site.js';
 import type { WebBounds, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
@@ -139,6 +140,7 @@ export class WebSites {
     const view = new WebContentsView({
       webPreferences: {
         session: this.partition(site),
+        preload: fileURLToPath(new URL('./web-media-preload.cjs', import.meta.url)),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -173,14 +175,19 @@ export class WebSites {
     contents.on('will-navigate', (event) => {
       if (!webGuestUrl(site, event.url)) event.preventDefault();
     });
-    contents.on('did-start-loading', () => {
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (!isMainFrame) return;
+      this.commandGate(guest).invalidate();
+      // The WebContents-wide loading event can also be raised by an iframe.
+      // Only a new main document may invalidate and mute the current player.
+      if (isSameDocument) return;
       guest.loaded = '';
       guest.controls = undefined;
+      guest.cover = undefined;
       guest.documentGeneration++;
       contents.setAudioMuted(true);
-      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, cover: undefined });
+      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, playbackCanPause: undefined, cover: undefined });
     });
-    contents.on('did-start-navigation', (event) => { if (event.isMainFrame) this.commandGate(guest).invalidate(); });
     contents.on('dom-ready', () => {
       if (!this.commitDocument(guest)) return;
       this.applyCosmetics(guest);
@@ -217,6 +224,7 @@ export class WebSites {
       guest.controls = undefined;
       publish();
       this.applyCosmetics(guest);
+      void this.read(guest);
     });
     contents.on('did-finish-load', () => {
       if (this.commitDocument(guest)) this.applyCosmetics(guest);
@@ -264,7 +272,7 @@ export class WebSites {
     const player = !!webPlayerUrl(guest.site, url.href);
     if (!player) {
       guest.controls = undefined;
-      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, cover: undefined });
+      this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, playbackCanPause: undefined, cover: undefined });
     }
     if (guest.shown && guest.attached) guest.view.setVisible(true);
     contents.setAudioMuted(!player);
@@ -434,6 +442,11 @@ export class WebSites {
     if (command === 'reload') return this.load(guest, contents.getURL() || webSiteHome(guest.site));
     if (command === 'home') return this.load(guest, webSiteHome(guest.site));
     if (command === 'login') return this.load(guest, WEB_SITE_CONFIG[guest.site].login);
+    if (command === 'retry-web') {
+      const current = contents.getURL();
+      const target = guest.site === 'spotify' && guest.loaded === current ? spotifyWebRetryUrl(current) : undefined;
+      return !!target && this.load(guest, target);
+    }
     if (command === 'browser') {
       const current = contents.getURL();
       if (guest.site !== 'spotify' || this.resetting.has(guest.site) || (!webPlayerUrl(guest.site, current) && !spotifyAppHandoff(current))) return false;
@@ -445,7 +458,7 @@ export class WebSites {
   async commandTracked(owner: BrowserWindow, id: unknown, action: unknown, value: unknown, raw: unknown): Promise<ProviderCommandResult> {
     const guest = this.find(owner, id), command = readWebAction(action), request = readProviderCommandRequest(raw);
     if (!request) return 'cancelled';
-    if (!guest || !command || ['back', 'reload', 'home', 'login', 'browser'].includes(command) || !this.playerPage(guest)) return 'rejected';
+    if (!guest || !command || ['back', 'reload', 'home', 'login', 'browser', 'retry-web'].includes(command) || !this.playerPage(guest)) return 'rejected';
     const ratio = typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
     if ((command === 'seek' || command === 'volume') && ratio === undefined) return 'rejected';
     const contents = guest.view.webContents, url = contents.getURL();
@@ -611,7 +624,9 @@ export class WebSites {
       const audible = !contents.isAudioMuted() && contents.isCurrentlyAudible();
       const sample = { guest: contents.id, at: performance.now(), audible };
       if (!result) {
-        this.publish(guest, { sample, ...(audible ? { playbackPlaying: true, playbackReadAt: Date.now() } : {}) });
+        // A missing DOM probe is not a newer track read. Keep host listening time
+        // independent, but do not extend stale metadata while the page is silent.
+        this.publish(guest, { sample, ...(audible ? { playbackPlaying: true, playbackReadAt: Date.now(), track: undefined } : {}) });
         this.settle(guest);
         return;
       }
@@ -625,10 +640,11 @@ export class WebSites {
       // renders for this very track, and its state is the state the site shows.
       const credit = splitCredit(result.title, result.artist);
       const playbackPlaying = result.playing || audible;
+      const canPause = result.mediaTransport === true || !!result.controls.toggle;
       const track = credit.title ? {
         title: credit.title,
         artist: credit.artist,
-        playing: result.playing || (!result.playbackKnown && audible),
+        playing: playbackPlaying,
         ...(link ? { link } : {}),
         ...(result.position === undefined ? {} : { position: Math.round(result.position * 10) / 10 }),
         ...(result.duration ? { duration: Math.round(result.duration * 10) / 10 } : {}),
@@ -640,7 +656,7 @@ export class WebSites {
         ...(result.controls.repeat ? { canRepeat: true } : {}),
         ...(result.controls.shuffle ? { canShuffle: true } : {}),
         transport: {
-          toggle: !!result.controls.toggle,
+          toggle: canPause,
           previous: !!result.controls.previous,
           next: !!result.controls.next,
           seek: !!result.controls.progress || result.mediaSeekable === true,
@@ -650,7 +666,7 @@ export class WebSites {
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
-      this.publish(guest, { track, playbackPlaying, playbackReadAt: Date.now(), sample });
+      this.publish(guest, { track, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
       if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });
       this.settle(guest);
@@ -673,7 +689,7 @@ export class WebSites {
     if (!this.playerPage(guest)) return undefined;
     const document = guest.documentGeneration;
     const answer = contents.executeJavaScript(webInspectScript(guest.site), true).catch(() => undefined);
-    const raw = await Promise.race([answer, delay(4_000).then(() => undefined)]);
+    const raw = await Promise.race([answer, delay(1_050).then(() => undefined)]);
     return this.playerPage(guest) && guest.documentGeneration === document ? readWebProbe(raw) : undefined;
   }
 

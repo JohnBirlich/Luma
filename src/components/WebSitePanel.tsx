@@ -73,7 +73,7 @@ export function WebSitePanel({ controller, connected, close }: {
   const send = (action: WebSiteAction, fraction?: number) => {
     setNotice('');
     void controller.command(action, fraction).then((ok) => {
-      if (!ok) setNotice(action === 'browser' ? 'Не удалось открыть ссылку.'
+      if (!ok) setNotice(action === 'browser' || action === 'retry-web' ? 'Не удалось открыть ссылку.'
         : action === 'seek' ? 'Перемотка сейчас недоступна на сайте.' : 'Эта команда сейчас недоступна на сайте.');
     });
   };
@@ -102,9 +102,15 @@ export function WebSitePanel({ controller, connected, close }: {
       <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
         : state.appHandoff ? 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
           : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
-      <button className="text-button" type="button" onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>
+      {state.appHandoff
+        ? <button className="text-button" type="button" onClick={() => send('retry-web')}>{t('Попробовать веб-плеер в Luma')}</button>
+        : <button className="text-button" type="button" onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
       {site === 'spotify' && <button className="text-button" type="button" onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
     </div>}
+    {site === 'yandex' && state.track?.playing && (!state.track.canRepeat || !state.track.canShuffle)
+      && !state.signIn && !state.warn && <div className="vk-site-warning web-compact-help">
+        <p>{t('Если в мини-плеере нет нужных кнопок, раскройте его на сайте или увеличьте окно Luma.')}</p>
+      </div>}
     <div className="vk-site-slot" ref={slot} aria-busy={state.phase === 'loading' || resetting}>
       {state.phase === 'loading' && !stalled && <p className="vk-site-loading" role="status"><LoaderCircle size={16} aria-hidden="true" />{t('Загружаем сайт…')}</p>}
       {(state.phase === 'failed' || (state.phase === 'loading' && stalled)) && <div className="vk-site-error" role="status">

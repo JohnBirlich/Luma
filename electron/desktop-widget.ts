@@ -22,6 +22,7 @@ export function widgetController(owner: BrowserWindow) {
       const [width, height] = WIDGET_SIZE;
       owner.setBounds({ x: Math.max(workArea.x, workArea.x + workArea.width - width - 18), y: Math.max(workArea.y, workArea.y + workArea.height - height - 18), width, height });
     } else if (!enabled && previous) {
+      const wasFocused = owner.isFocused();
       const { bounds, maximized, onTop } = previous;
       previous = undefined;
       owner.setMinimumSize(...MAIN_MINIMUM);
@@ -30,6 +31,7 @@ export function widgetController(owner: BrowserWindow) {
       owner.setAlwaysOnTop(onTop);
       owner.setBounds(bounds);
       if (maximized) owner.maximize();
+      if (wasFocused) owner.focus();
     }
     return Boolean(previous);
   };

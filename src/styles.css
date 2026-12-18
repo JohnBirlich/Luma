@@ -594,7 +594,11 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .settings-preview-caption { display: grid; justify-self: stretch; gap: 3px; min-width: 0; padding: 10px 9px; background: #110e14d9; color: #fff; }
 .settings-preview-caption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-preview-caption > small { color: #ede3f2; font-size: 8px; font-weight: 740; letter-spacing: .11em; }
-.settings-preview-caption > strong { font: 800 19px/1.09 var(--display); letter-spacing: -.05em; }
+.settings-preview-caption > strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+  font: 800 19px/1.09 var(--display); letter-spacing: -.05em;
+}
 .settings-preview-caption > span { color: #d8d1de; font-size: 10px; }
 .settings-preview-record { position: absolute; top: 10%; right: 5%; width: 96px; z-index: -2; }
 .settings-preview-controls { height: 34px; display: flex; align-items: center; justify-content: center; gap: 9px; border-top: 1px solid #ffffff19; background: var(--chrome-bg); }
@@ -686,6 +690,7 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .menu-profile-logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--accent-border); border-radius: 12px; background: var(--chrome-bg); color: var(--accent); }
 .menu-profile h2, .menu-about h2 { font: 780 18px/1.15 var(--display); letter-spacing: -.03em; }
 .menu-profile p, .menu-about p { color: var(--muted); font-size: 12px; line-height: 1.45; margin-top: 4px; }
+.menu-profile-counts { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
 .menu-profile-status { display: inline-flex; align-items: center; flex: none; gap: 6px; margin-left: auto; padding: 5px 8px; border: 1px solid #ffffff16; border-radius: 14px; color: var(--muted); font-size: 10px; }
 .menu-profile-status i { width: 5px; height: 5px; border-radius: 50%; background: #9ac5ae; }
 .menu-about { padding: 17px; border: 1px solid #ffffff1a; border-radius: 11px; background: var(--panel-bg); }

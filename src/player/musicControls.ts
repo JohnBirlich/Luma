@@ -56,6 +56,7 @@ export function servicePlaybackProps(input: ServiceControlsInput): PlaybackProps
     canRepeat: offers(caps, 'repeat'),
     repeatKnown: input.repeatKnown,
     volume: input.volume,
+    muted: state?.muted,
     canVolume: offers(caps, 'volume'),
     canMute: offers(caps, 'mute'),
     hasPrevious: offers(caps, 'previous'),

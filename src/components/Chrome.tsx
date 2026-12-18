@@ -54,7 +54,7 @@ export function TitleBar({ openSettings, settingsActive, glass, addMusic, busy, 
         <strong>{APP_NAME}</strong>
       </div>
       <div className="title-actions">
-        {!glass && <RadioShortcut place="title" openRadio={openRadio} radioActive={radioActive} />}
+        <RadioShortcut place="title" openRadio={openRadio} radioActive={radioActive} />
         <button type="button" className="icon-button title-import" onClick={addMusic} disabled={busy}
           aria-label={busy ? t("Добавляем музыку") : t("Добавить музыку")} title={t("Добавить музыку (Ctrl+O)")}><Plus size={19} /></button>
         <button type="button" className="icon-button title-settings" onClick={openSettings} aria-current={settingsActive ? 'page' : undefined}
