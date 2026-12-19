@@ -1,4 +1,3 @@
-
 import { readFileSync } from 'node:fs';
 import { vkMusicPage, vkSiteUrl } from '../src/shared/vk-site.js';
 // The extension and Luma share only this audited stylesheet. No manifest or
@@ -87,6 +86,8 @@ const lumaShell = `
   position: sticky !important; top: 0 !important; inset-inline: 0 auto !important; margin: 0 !important;
   background: none !important; border: 0 !important; box-shadow: none !important;
   opacity: 0 !important; pointer-events: none !important;
+  /* The invisible navigation must not widen the catalogue on small screens. */
+  overflow-x: clip !important;
 }
 /* Only the controls themselves stay hittable, so VK's delegated presses still land. */
 :is(#page_header_cont, #page_header, #top_nav) :is(button, a, input, [role="button"], [role="switch"], [tabindex]) {
@@ -143,4 +144,3 @@ export function vkAppearanceScript(href: string, signIn: boolean) {
     : '';
   return `(${setAppearance.toString()})(...${JSON.stringify([css, page.origin + page.pathname])})`;
 }
-
