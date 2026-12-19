@@ -35,25 +35,45 @@ function SiteView({ view, layout: layoutView, command: send, retry, reset, close
     const node = slot.current, section = panel.current, pane = node?.closest('.main-pane');
     if (!node || !section || !pane) return;
     pane.scrollTop = 0;
-    let frame = 0;
+    const shell = pane.closest('.app-shell');
+    let frame = 0, settledFrame = 0;
     let last = '';
+    const sync = (force = false) => {
+      const bounds = showBounds(node, pane);
+      const key = JSON.stringify(bounds);
+      if (force || key !== last) { last = key; layoutView(id, bounds, true); }
+    };
     const layout = () => {
       if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const bounds = showBounds(node, pane);
-        const key = JSON.stringify(bounds);
-        if (key !== last) { last = key; layoutView(id, bounds, true); }
+      frame = requestAnimationFrame(() => { frame = 0; sync(); });
+    };
+    // Docking/undocking the queue changes the grid, not the native window. A
+    // shell change also gets a post-layout acknowledgement, even if an earlier
+    // measurement for this frame happened to have identical rounded bounds.
+    const reflow = () => {
+      layout();
+      cancelAnimationFrame(settledFrame);
+      settledFrame = requestAnimationFrame(() => {
+        settledFrame = requestAnimationFrame(() => { settledFrame = 0; sync(true); });
       });
     };
     const resize = new ResizeObserver(layout);
     resize.observe(node); resize.observe(section); resize.observe(pane);
-    window.addEventListener('resize', layout);
-    layout();
+    const shellLayout = new MutationObserver(reflow);
+    if (shell) shellLayout.observe(shell, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-layout', 'data-sidebar'] });
+    const transitionEnd = (event: Event) => {
+      if (event.target === shell || event.target === pane) reflow();
+    };
+    shell?.addEventListener('transitionend', transitionEnd);
+    window.addEventListener('resize', reflow);
+    reflow();
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(settledFrame);
       resize.disconnect();
-      window.removeEventListener('resize', layout);
+      shellLayout.disconnect();
+      shell?.removeEventListener('transitionend', transitionEnd);
+      window.removeEventListener('resize', reflow);
       layoutView(id, null, false);
     };
   }, [id, layoutView]);

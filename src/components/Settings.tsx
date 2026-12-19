@@ -28,7 +28,7 @@ import { MusicServiceSettings } from './MusicServiceSettings';
 import { SleepTimer } from './SleepTimer';
 import type { SleepMinutes } from '../shared/sleep-timer';
 import { VinylRecord } from './VinylRecord';
-import { mergeLabSettings, validProxyHost, validProxyPort } from '../shared/labs';
+import { validProxyHost, validProxyPort } from '../shared/labs';
 import type { LabSettings } from '../shared/labs';
 
 
@@ -137,7 +137,7 @@ interface SettingsProps {
   changeQuality(quality: AudioQuality): void;
   toggleLyrics(option: 'autoLyrics' | 'exportLyrics'): void;
   openRecent(): void;
-  clearRecent(): void;
+  clearRecent(): boolean;
   openDiagnostics(): void;
   changeAppearance(appearance: Appearance): void;
   changePlayback(playback: PlaybackPreferences): void;
@@ -178,20 +178,34 @@ const shortcuts = [
 function useLabSettings() {
   const api = window.luma?.labs;
   const [labs, setLabs] = useState<LabSettings>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(false);
   useEffect(() => {
     if (!api) return;
     let active = true;
-    void api.read().then((value) => { if (active) setLabs(value); }, () => {});
+    void api.read().then((value) => { if (active) setLabs(value); }, () => {
+      if (active) setError("Не удалось прочитать настройки подключения.");
+    });
     return () => { active = false; };
   }, [api]);
-  const update = (patch: Parameters<NonNullable<typeof api>['update']>[0]) => {
-    setLabs((current) => current ? mergeLabSettings(current, patch) : current);
-    if (api) void api.update(patch).then(setLabs, () => {});
+  const update = async (patch: Parameters<NonNullable<typeof api>['update']>[0]) => {
+    if (!api || pending.current) return false;
+    pending.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      setLabs(await api.update(patch));
+      return true;
+    } catch {
+      setError("Не удалось сохранить настройки подключения. Предыдущие значения не изменились.");
+      return false;
+    } finally { pending.current = false; setSaving(false); }
   };
-  return [labs, update] as const;
+  return { labs, update, saving, error };
 }
 
-function ProxySettings({ labs, update }: { labs?: LabSettings; update(patch: Partial<LabSettings> | { proxy?: Partial<LabSettings['proxy']> }): void }) {
+function ProxySettings({ labs, saving, update }: { labs?: LabSettings; saving: boolean; update(patch: Partial<LabSettings> | { proxy?: Partial<LabSettings['proxy']> }): Promise<boolean> }) {
   const t = useText();
   const proxy = labs?.proxy;
   const [draft, setDraft] = useState<{ host: string; port: string }>();
@@ -203,7 +217,7 @@ function ProxySettings({ labs, update }: { labs?: LabSettings; update(patch: Par
     <div className="proxy-status">
       <span>{t(proxy?.enabled ? 'Включено' : 'Выключено')}</span>
       <button type="button" className="settings-switch" role="switch" aria-label={t("Прокси")} aria-checked={proxy?.enabled === true}
-        disabled={!proxy} onClick={() => update({ proxy: { enabled: proxy?.enabled !== true } })}><i aria-hidden="true" /></button>
+        disabled={!proxy || saving} onClick={() => { void update({ proxy: { enabled: proxy?.enabled !== true } }); }}><i aria-hidden="true" /></button>
     </div>
     <div className="proxy-art" aria-hidden="true"><Globe2 size={44} /><ArrowRight size={20} /><span><Globe2 size={32} /></span></div>
     <p className="proxy-note">{t("Отправляйте запросы к ВК через прокси для обхода геоблокировки треков или ограничений со стороны правительства.")}</p>
@@ -215,8 +229,10 @@ function ProxySettings({ labs, update }: { labs?: LabSettings; update(patch: Par
       <label><span>{t("Порт")}</span>
         <input value={port} inputMode="numeric" autoComplete="off" placeholder="1080" aria-invalid={!portValid}
           onChange={(event) => setDraft({ host, port: event.currentTarget.value.replace(/\D/g, '').slice(0, 5) })} /></label>
-      <button type="button" className="button primary-button" disabled={!validProxyHost(host) || !validProxyPort(port)}
-        onClick={() => { update({ proxy: { host, port } }); setDraft(undefined); }}>{t("Сохранить прокси")}</button>
+      <button type="button" className="button primary-button" disabled={saving || !validProxyHost(host) || !validProxyPort(port)}
+        onClick={() => { void update({ proxy: { host, port } }).then((saved) => {
+          if (saved) setDraft((current) => current?.host === host && current?.port === port ? undefined : current);
+        }); }}>{t("Сохранить прокси")}</button>
     </div>}
     {proxy?.enabled && !proxy.host && <p className="proxy-hint" role="status">{t("Пока адрес не сохранён, запросы к VK идут напрямую.")}</p>}
     {!hostValid && <p className="proxy-hint is-error" role="status">{t("Адрес должен быть доменом или IP без http:// и пробелов.")}</p>}
@@ -229,7 +245,7 @@ export function SettingsPage(props: SettingsProps) {
   const { appearance, playback, changeAppearance, changePlayback } = props;
   const section = allSections.find(({ id }) => id === props.sectionId);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [labs, updateLabs] = useLabSettings();
+  const { labs, update: updateLabs, saving: savingLabs, error: labsError } = useLabSettings();
   const root = useRef<HTMLDivElement>(null);
   const formatId = section?.id === 'sound' && props.previewTrack && !props.previewTrack.format && !props.previewTrack.online && !props.previewTrack.demo ? props.previewTrack.id : undefined;
   const [formatProbe, setFormatProbe] = useState<{ id: string; result: Awaited<ReturnType<typeof localLibrary.audioFormat>> }>();
@@ -257,6 +273,7 @@ export function SettingsPage(props: SettingsProps) {
         {!section && <button type="button" className="button outline-button settings-reset" aria-label={t("Сбросить настройки")} onClick={props.reset} disabled={!props.libraryReady} title={t("Вернуть настройки по умолчанию")}><RotateCcw size={16} /> <span>{t("Сбросить настройки")}</span></button>}
       </header>
       <p className="settings-intro">{t(section?.detail ?? "Выберите раздел, чтобы настроить Luma под себя.")}</p>
+      {labsError && (section?.id === 'proxy' || section?.id === 'labs') && <p className="proxy-hint is-error" role="alert">{t(labsError)}</p>}
       <div className="settings-layout">
         <div className="settings-stack">
           {!section && <>
@@ -450,13 +467,13 @@ export function SettingsPage(props: SettingsProps) {
             <StreamCacheSettings />
             <SettingCard title={t("Локальный профиль")} detail={t("Настройки, обложки и история остаются на устройстве; на Windows исходные аудиофайлы не копируются при добавлении.")}>
               <dl className="settings-storage"><div><dt>{t("Треков с устройства")}</dt><dd>{formatCount(props.localCount, appearance.fullNumbers, t.language)}</dd></div><div><dt>{t("Недавних треков")}</dt><dd>{formatCount(props.recentCount, appearance.fullNumbers, t.language)}</dd></div></dl>
-              <ToggleRow title={t("Запоминать прослушанные треки")} detail={t("Хранить на устройстве до 60 записей Luma и до 60 записей VK. При отключении новые записи не добавляются.")} enabled={playback.rememberRecent} change={() => changePlayback({ ...playback, rememberRecent: !playback.rememberRecent })} />
+              <ToggleRow title={t("Запоминать прослушанные треки")} detail={t("Запоминать записи Luma, VK, Spotify и Яндекс Музыки на этом устройстве. При отключении новые записи не добавляются.")} enabled={playback.rememberRecent} change={() => changePlayback({ ...playback, rememberRecent: !playback.rememberRecent })} />
               <div className="settings-actions">
                 <button type="button" className="button outline-button" onClick={props.openRecent}>{t("Недавно слушали")}</button>
                 <button type="button" className="button outline-button" disabled={!props.recentCount} onClick={() => setConfirmClear((value) => !value)} aria-expanded={confirmClear}>{t("Очистить историю")}</button>
               </div>
-              {confirmClear && <div className="settings-confirm"><p>{t("Очистить список прослушанного? Музыка и избранное останутся.")}</p>
-                <button type="button" className="text-button" onClick={() => { props.clearRecent(); setConfirmClear(false); }}>{t("Удалить историю")}</button>
+              {confirmClear && <div className="settings-confirm"><p>{t("Очистить историю всех источников? Музыка, избранное и статистика останутся.")}</p>
+                <button type="button" className="text-button" onClick={() => { if (props.clearRecent()) setConfirmClear(false); }}>{t("Удалить историю")}</button>
                 <button type="button" className="text-button" onClick={() => setConfirmClear(false)}>{t("Отмена")}</button>
               </div>}
             </SettingCard>
@@ -464,11 +481,11 @@ export function SettingsPage(props: SettingsProps) {
               <div className="settings-actions"><button type="button" className="button outline-button" onClick={props.openDiagnostics}>{t("Открыть диагностику")}</button></div>
             </SettingCard>
           </>}
-          {section?.id === 'proxy' && <ProxySettings labs={labs} update={updateLabs} />}
+          {section?.id === 'proxy' && <ProxySettings labs={labs} saving={savingLabs} update={updateLabs} />}
           {section?.id === 'labs' && <>
             <SettingCard title={t("Ранний доступ")} detail={t("Эти настройки находятся в очень раннем доступе и могут негативно повлиять на работу приложения. Их могут позже или убрать из этой секции, или совсем убрать из приложения.")}>
-              <ToggleRow title={t("Использовать домен vk.ru")} detail={t("Может помочь если в белых списках нет vk.com")} disabled={!labs}
-                enabled={labs?.vkDomain !== 'vk.com'} change={() => updateLabs({ vkDomain: labs?.vkDomain === 'vk.com' ? 'vk.ru' : 'vk.com' })} />
+              <ToggleRow title={t("Использовать домен vk.ru")} detail={t("Может помочь если в белых списках нет vk.com")} disabled={!labs || savingLabs}
+                enabled={labs?.vkDomain !== 'vk.com'} change={() => { void updateLabs({ vkDomain: labs?.vkDomain === 'vk.com' ? 'vk.ru' : 'vk.com' }); }} />
               <p className="settings-labs-note">{t("Данные входа сохраняются только в защищённом хранилище системы. Если оно недоступно, новый вход действует до закрытия Luma.")}</p>
               <p className="settings-labs-note">{t("Для применения изменений полностью перезапустите приложение.")}</p>
             </SettingCard>
@@ -609,16 +626,22 @@ function StreamCacheSettings() {
   const [info, setInfo] = useState<StreamCacheInfo>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!bridge) return;
     let current = true;
-    void bridge.info().then((value) => { if (current) setInfo(value); }, () => {});
+    setReadFailed(false);
+    void bridge.info().then((value) => { if (current) setInfo(value); }, () => {
+      if (current) setReadFailed(true);
+    });
     return () => { current = false; };
-  }, [bridge]);
+  }, [bridge, attempt]);
   return <SettingCard title={t("Кэш потоков")} detail={t("В поиске выберите «В кэш» у разрешённого MP3 из Wikimedia Commons. Копия играет без сети из «Медиатека → Из интернета». Автоматических загрузок нет.")}>
     <p className="setting-body-copy">{t("До 128 МБ на 14 дней. Старые копии удаляются первыми; закладки и исходные файлы остаются.")}</p>
     {bridge && <div className="settings-actions">
-      <span className="setting-status">{info ? t("{0} · {1} МБ", info.count, Math.round(info.bytes / 1024 / 1024 * 10) / 10) : t("Читаем размер…")}</span>
+      <span className="setting-status">{info ? t("{0} · {1} МБ", info.count, Math.round(info.bytes / 1024 / 1024 * 10) / 10) : t(readFailed ? 'Не удалось прочитать размер кэша.' : 'Читаем размер…')}</span>
+      {readFailed && <button className="button outline-button" type="button" onClick={() => setAttempt((value) => value + 1)}>{t('Повторить')}</button>}
       <button className="button outline-button" type="button" disabled={busy || !info?.count} onClick={() => {
         setBusy(true); setFailed(false);
         void bridge.clear().then(setInfo, () => setFailed(true)).finally(() => setBusy(false));

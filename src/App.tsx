@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { UiText } from './i18n/context';
 import { DEFAULT_ARTWORK_URL, VK_ARTWORK_URL } from './data/artwork';
 import type { Text } from './i18n/text';
@@ -45,7 +46,7 @@ import { localLibrary } from './data/library';
 import { useTrackDetails } from './data/track-details';
 import type { TrackDetails } from './data/track-details';
 import { useMediaSession } from './player/mediaSession';
-import { activeOnlineRefs, catalogQueueRefs, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
+import { activeOnlineRefs, catalogQueueRefs, clearListeningHistory, listeningHistorySize, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
 import { useSleepTimer } from './player/useSleepTimer';
 import { useUpdateAvailable } from './player/useUpdateAvailable';
 import { verifiedLocalReplacement } from './shared/recording-match';
@@ -61,6 +62,7 @@ import { rememberWebListen, WEB_SITE_CONFIG, webTrackLink } from './shared/web-s
 import type { WebSiteId } from './shared/web-site';
 import { initialWebPlaybackClock, observeWebSiteSession } from './shared/web-playback-stats';
 import type { WebPlaybackClock } from './shared/web-playback-stats';
+import { initialVkPlaybackStatistics, observeVkPlaybackStatistics } from './shared/vk-playback-stats';
 import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
@@ -76,6 +78,7 @@ import { radioBrowserTrack } from './shared/radio-browser';
 import type { RadioBrowserStation } from './shared/radio-browser';
 import { MAX_PLAYLISTS, playlistTitle, playlistTrackIds } from './shared/luma-playlists';
 import { rememberSearch } from './shared/search-history';
+import { removeLibrarySelection } from './shared/selection';
 import { MAX_ONLINE_TRACKS, readOnlineTrack, sessionCatalogId } from './shared/online';
 import type { OnlineTrack } from './shared/online';
 import type { ImportResult, PlayingTrack, Track } from './shared/media';
@@ -294,7 +297,8 @@ export default function App() {
       } }));
     }
   }, [webSite.sessions]);
-  const vkTrackRaw = freshPlayerState(vkSite.view)?.track;
+  const vkFresh = freshPlayerState(vkSite.view);
+  const vkTrackRaw = vkFresh?.track;
   const vkPresent = !!vkTrackRaw;
   // The core works in seconds; both players work in ratios of the track they show. The
   // duration each pane reports is the only honest translation, so it is kept aside.
@@ -346,38 +350,42 @@ export default function App() {
     const stats = { ...data.stats, localListens: data.stats.localListens + 1, since: data.stats.since || new Date().toISOString() };
     return { ...data, recent: recent === data.recent ? data.recent : recent, stats };
   }), []);
+  const trackTime = useCallback((seconds: number) => setPreferences((data) => ({ ...data,
+    stats: { ...data.stats, seconds: data.stats.seconds + seconds, since: data.stats.since || new Date().toISOString() },
+  })), []);
   const handoffPlayback = useCallback(async () => {
     if (!await prepareLocal()) throw new Error('Remote playback did not pause');
   }, [prepareLocal]);
-  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, transition, recover, handoffPlayback);
-  const { load, isPlaying, position, play, pause, toggle, seek } = player;
+  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, trackTime, transition, recover, handoffPlayback);
+  const { load, isPlaying, position, play, pause, toggle, seek, takeClosingSeconds } = player;
+  useEffect(() => {
+    if (!ready) return;
+    const saveClosingPlayback = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
+      const seconds = takeClosingSeconds();
+      if (seconds > 0) savePreferences({ ...preferences, stats: { ...preferences.stats,
+        seconds: preferences.stats.seconds + seconds, since: preferences.stats.since || new Date().toISOString(),
+      } }, queueRef.current);
+    };
+    window.addEventListener('pagehide', saveClosingPlayback);
+    return () => window.removeEventListener('pagehide', saveClosingPlayback);
+  }, [preferences, ready, takeClosingSeconds]);
   localTransport.current = { playing: isPlaying, pause: () => { pause(); return !isPlaying(); } };
   const vkSnapshot = vkSite.view?.state;
   const spotifySnapshot = webSite.sessions.spotify?.state;
   const yandexSnapshot = webSite.sessions.yandex?.state;
   useEffect(syncPlayback, [syncPlayback, player.playing, vkSnapshot, spotifySnapshot, yandexSnapshot]);
-  // Listening statistics are local counters: one per started track plus the seconds the deck really played.
-  const vkCounted = useRef('');
+  const vkStats = useRef(initialVkPlaybackStatistics);
   useEffect(() => {
-    if (!listeningToVk) { vkCounted.current = ''; return; }
-    if (!listenedTitle) return;
-    const key = `${listenedTitle}|${listenedArtist ?? ''}|${listenedLink ?? ''}`;
-    if (vkCounted.current === key) return;
-    vkCounted.current = key;
-    setPreferences((data) => ({ ...data, stats: { ...data.stats, vkListens: data.stats.vkListens + 1, since: data.stats.since || new Date().toISOString() } }));
-  }, [listeningToVk, listenedTitle, listenedArtist, listenedLink]);
-  const pendingSeconds = useRef(0);
-  useEffect(() => {
-    if (!player.playing && !listeningToVk) return;
-    const timer = window.setInterval(() => {
-      pendingSeconds.current += 5;
-      if (pendingSeconds.current < 15) return;
-      const seconds = pendingSeconds.current;
-      pendingSeconds.current = 0;
-      setPreferences((data) => ({ ...data, stats: { ...data.stats, seconds: data.stats.seconds + seconds } }));
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [player.playing, listeningToVk]);
+    const { current, starts, milliseconds } = observeVkPlaybackStatistics(vkStats.current,
+      vkFresh && vkSite.view ? vkSite.view : undefined, performance.now());
+    vkStats.current = current;
+    if (!starts && !milliseconds) return;
+    setPreferences((data) => ({ ...data, stats: { ...data.stats,
+      vkListens: data.stats.vkListens + starts, seconds: data.stats.seconds + milliseconds / 1000,
+      since: data.stats.since || new Date().toISOString(),
+    } }));
+  }, [vkFresh, vkSite.view]);
   const pausePlayback = useCallback(() => {
     void stopPlayback().then((ok) => {
       setNotice(ok ? { message: 'Таймер сна поставил музыку на паузу' }
@@ -411,11 +419,19 @@ export default function App() {
   const changeWidget = useCallback(async (enabled: boolean) => {
     if (!window.luma || switchingWidget.current || presentationOpen) return;
     switchingWidget.current = true;
-    setWidgetPending(true);
+    // Remove the dock, queue (including modal focus) and native guest before shrinking.
+    // On restore, keep the widget until the native window is large enough for the shell.
+    if (enabled) flushSync(() => {
+      setWidgetPending(true);
+      setWidget(true);
+    });
+    else setWidgetPending(true);
     try { setWidget(await window.luma.window.setWidget(enabled)); }
-    catch { setNotice({ message: "Не удалось переключить режим виджета.", error: true }); }
-    finally { switchingWidget.current = false; setWidgetPending(false); }
-  }, [presentationOpen]);
+    catch {
+      setWidget(widget);
+      setNotice({ message: "Не удалось переключить режим виджета.", error: true });
+    } finally { switchingWidget.current = false; setWidgetPending(false); }
+  }, [presentationOpen, widget]);
   useEffect(() => {
     const links = window.luma?.musicLinks;
     if (!links) return;
@@ -526,23 +542,31 @@ export default function App() {
     void window.luma?.radioBrowser?.click(track.id).catch(() => {});
   }, [ready, connected, discoveredStation, commit, load, toggle]);
 
+  const tuneAdjacent = useCallback((id: string | null, step: -1 | 1) =>
+    connected ? adjacentStationId(id, step) : null, [connected]);
   const next = useCallback((finished = false) => {
     const state = queueRef.current;
-    const station = adjacentStationId(state.currentId, 1);
-    if (station) { if (!finished) playTrack(station); return; }
+    if (byId.get(state.currentId ?? '')?.online?.source === 'broadcast') {
+      const station = tuneAdjacent(state.currentId, 1);
+      if (station && !finished) playTrack(station);
+      return;
+    }
     const id = adjacentId(state, 1, finished);
     if (!id) return;
     if (id === state.currentId) seek(0);
     playTrack(id);
-  }, [playTrack, seek]);
+  }, [byId, playTrack, seek, tuneAdjacent]);
   const previous = useCallback(() => {
     const state = queueRef.current;
-    const station = adjacentStationId(state.currentId, -1);
-    if (station) { playTrack(station); return; }
+    if (byId.get(state.currentId ?? '')?.online?.source === 'broadcast') {
+      const station = tuneAdjacent(state.currentId, -1);
+      if (station) playTrack(station);
+      return;
+    }
     const id = adjacentId(state, -1);
     if (!id || position() > 3) seek(0);
     else playTrack(id);
-  }, [playTrack, position, seek]);
+  }, [byId, playTrack, position, seek, tuneAdjacent]);
   useEffect(() => {
     ended.current = () => {
       if (!expireSleep() && shouldAdvanceAfterEnd(playback, queueRef.current.repeat)) next(true);
@@ -765,21 +789,6 @@ export default function App() {
     commit(updated);
     if (state.currentId !== updated.currentId) load(byId.get(updated.currentId ?? '') ?? null, isPlaying());
   }
-  async function removeLocal(id: string) {
-    if (!ready || busy.current) return;
-    busy.current = true;
-    setWorking(true);
-    try {
-      setLocalTracks(await localLibrary.remove(id));
-      removeQueued(id);
-      void updateCover(trackCoverKey(id));
-      updateDetails(id);
-      setPreferences((data) => ({ ...data, favorites: data.favorites.filter((favorite) => favorite !== id), disliked: data.disliked.filter((item) => item !== id), recent: data.recent.filter((recentId) => recentId !== id) }));
-      setNotice({ message: "Трек убран из медиатеки", detail: "Исходный файл не удалён." });
-    } catch {
-      setNotice({ message: "Не удалось убрать трек из медиатеки.", error: true });
-    } finally { busy.current = false; setWorking(false); }
-  }
   const chooseOnline = useCallback((track: OnlineTrack, action: OnlineAction) => {
     if (!ready || (sessionCatalogId(track.id) && action !== 'play' && action !== 'queue')) return;
     const state = queueRef.current;
@@ -850,17 +859,44 @@ export default function App() {
     } else if (state.order.includes(track.id)) setNotice({ message: "Трек уже в очереди" });
     else { commit(appendToQueue(state, [track.id])); setNotice({ message: "Онлайн-трек добавлен в очередь" }); }
   }, [ready, preferences, onlineTracks.length, savedOnline, byId, commit, load]);
-  /** Library edit mode: one confirmation for the whole selection, then the same per-track path as a single removal. */
   async function removeTracks(ids: readonly string[]) {
-    if (!ids.length || busy.current) return;
-    let removed = 0;
-    for (const id of ids.slice(0, 500)) {
-      if (byId.get(id)?.online) { removeTrack(id); removed++; continue; }
-      if (!ready || busy.current) break;
-      await removeLocal(id);
-      removed++;
+    if (!ids.length) return;
+    if (!ready || busy.current) {
+      setNotice({ message: "Медиатека занята. Повторите удаление.", error: true });
+      return;
     }
-    setNotice({ message: removed === 1 ? "Трек убран из медиатеки" : `${removed} треков убрано из медиатеки` });
+    busy.current = true;
+    setWorking(true);
+    try {
+      const { removed, failed } = await removeLibrarySelection(ids, async (id) => {
+        const track = byId.get(id);
+        if (!track || track.demo) return false;
+        if (track.online) {
+          if (!savedOnline.has(id)) return false;
+          setPreferences((data) => ({ ...data, onlineTracks: data.onlineTracks.filter((item) => item.id !== id),
+            onlineRefs: data.onlineRefs.filter((item) => item.id !== id) }));
+        } else {
+          const tracks = await localLibrary.remove(id);
+          if (tracks.some((item) => item.id === id)) return false;
+          setLocalTracks(tracks);
+          updateDetails(id);
+        }
+        removeQueued(id);
+        void updateCover(trackCoverKey(id));
+        setPreferences((data) => ({ ...data, favorites: data.favorites.filter((item) => item !== id),
+          disliked: data.disliked.filter((item) => item !== id), recent: data.recent.filter((item) => item !== id) }));
+        return true;
+      });
+      if (ids.length === 1 && !removed) {
+        setNotice({ message: "Не удалось убрать трек из медиатеки.", error: true });
+      } else if (ids.length === 1) {
+        const online = byId.get(ids[0])?.online;
+        setNotice({ message: online ? "Онлайн-ссылка убрана из медиатеки" : "Трек убран из медиатеки",
+          detail: online ? undefined : "Исходный файл не удалён." });
+      } else {
+        setNotice({ message: (t) => t("Убрано из медиатеки: {0}. Не удалось убрать: {1}.", removed, failed), error: failed > 0 });
+      }
+    } finally { busy.current = false; setWorking(false); }
   }
   function addTracksToQueue(ids: readonly string[]) {
     let state = queueRef.current;
@@ -870,14 +906,7 @@ export default function App() {
     commit(state);
     setNotice({ message: added.length === 1 ? "Трек добавлен в очередь" : `${added.length} треков добавлено в очередь` });
   }
-  function removeTrack(id: string) {
-    if (!byId.get(id)?.online) { void removeLocal(id); return; }
-    removeQueued(id);
-    void updateCover(trackCoverKey(id));
-    setPreferences((data) => ({ ...data, onlineTracks: data.onlineTracks.filter((track) => track.id !== id), onlineRefs: data.onlineRefs.filter((track) => track.id !== id),
-      favorites: data.favorites.filter((item) => item !== id), recent: data.recent.filter((item) => item !== id) }));
-    setNotice({ message: "Онлайн-ссылка убрана из медиатеки" });
-  }
+  function removeTrack(id: string) { void removeTracks([id]); }
   function toggleDemos() {
     const state = queueRef.current;
     const showing = !preferences.showDemos;
@@ -994,11 +1023,15 @@ export default function App() {
     setNotice({ message: 'Треки добавлены в «Любимое Luma»', detail: 'Лайки на внешних сервисах не изменены.' });
   };
   function savePlaylist(title: string, items: readonly Track[], existingId?: string) {
+    return persistPlaylist(title, items, existingId) === 'saved';
+  }
+  function persistPlaylist(title: string, items: readonly Track[], existingId?: string) {
     const name = playlistTitle(title);
-    if (!ready || !name || !items.length || (!existingId && preferences.playlists.length >= MAX_PLAYLISTS)) return false;
-    if (existingId && !preferences.playlists.some(({ id }) => id === existingId)) return false;
+    if (!ready || !name || !items.length) return 'invalid';
+    if (!existingId && preferences.playlists.length >= MAX_PLAYLISTS) return 'playlist-limit';
+    if (existingId && !preferences.playlists.some(({ id }) => id === existingId)) return 'invalid';
     const trackIds = playlistTrackIds(items.map(({ id }) => id));
-    if (!trackIds.length) return false;
+    if (!trackIds.length) return 'invalid';
     const playlist = { id: existingId ?? `list-${crypto.randomUUID()}`, title: name, trackIds };
     const playlists = existingId ? preferences.playlists.map((item) => item.id === existingId ? playlist : item) : [playlist, ...preferences.playlists];
     const keep = new Set(trackIds);
@@ -1006,9 +1039,9 @@ export default function App() {
       const record = keep.has(item.id) && item.online && readOnlineTrack(item);
       return record ? [record] : [];
     }));
-    if (onlineRefs.length > MAX_ONLINE_TRACKS) return false;
+    if (onlineRefs.length > MAX_ONLINE_TRACKS) return 'online-limit';
     setPreferences((data) => ({ ...data, playlists, onlineRefs }));
-    return true;
+    return 'saved';
   }
   function removePlaylist(id: string) {
     setPreferences((data) => {
@@ -1233,8 +1266,8 @@ export default function App() {
   const localControls: PlaybackProps = {
     hasTrack: Boolean(current), live, playing: transportPlaying, elapsed: player.elapsed, duration: player.duration,
     shuffle: queue.beforeShuffle !== null, repeat: queue.repeat, volume: preferences.volume,
-    hasPrevious: live ? connected && !!adjacentStationId(queue.currentId, -1) : !!current,
-    hasNext: live ? connected && !!adjacentStationId(queue.currentId, 1) : !!adjacentId(queue, 1),
+    hasPrevious: live ? !!tuneAdjacent(queue.currentId, -1) : !!current,
+    hasNext: live ? !!tuneAdjacent(queue.currentId, 1) : !!adjacentId(queue, 1),
     togglePlay: toggle, toggleShuffle: () => commit(toggleShuffle(queueRef.current)), toggleRepeat: () => {
       const state = queueRef.current;
       commit({ ...state, repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
@@ -1359,9 +1392,16 @@ export default function App() {
             autoLyrics={preferences.autoLyrics} exportLyrics={preferences.exportLyrics} showDemos={preferences.showDemos} libraryReady={ready && !working}
             sleepDeadline={sleepDeadline} changeSleepTimer={changeSleepTimer} localFallback={preferences.localFallback}
             toggleLocalFallback={() => setPreferences((data) => ({ ...data, localFallback: !data.localFallback }))}
-            previewTrack={current} tint={appearance.coverColors ? localTone : theme['--accent']} localCount={localTracks.length} recentCount={preferences.recent.length + preferences.vkRecent.length}
+            previewTrack={current} tint={appearance.coverColors ? localTone : theme['--accent']} localCount={localTracks.length} recentCount={listeningHistorySize(preferences)}
             volumeControls={localControls} eqEnabled={preferences.equalizer.enabled} openEqualizer={openEqualizer} openRecent={() => navigate('recent')}
-            clearRecent={() => setPreferences((data) => ({ ...data, recent: [], vkRecent: [] }))} openDiagnostics={() => navigate('diagnostics')} changeAppearance={changeAppearance}
+            clearRecent={() => {
+              if (!savePreferences(clearListeningHistory(preferences), queueRef.current)) {
+                setNotice({ message: "Не удалось сохранить очищенную историю. Записи не удалены.", error: true });
+                return false;
+              }
+              setPreferences(clearListeningHistory);
+              return true;
+            }} openDiagnostics={() => navigate('diagnostics')} changeAppearance={changeAppearance}
             changePlayback={(playback) => setPreferences((data) => ({ ...data, playback }))} toggleDemos={toggleDemos}
             changeQuality={(audioQuality) => setPreferences((data) => ({ ...data, audioQuality }))}
             toggleLyrics={(option) => setPreferences((data) => ({ ...data, [option]: !data[option] }))}
@@ -1412,10 +1452,12 @@ export default function App() {
           openWebGuest(site, url);
         } : undefined} />}
       {importPlaylist && <Suspense fallback={null}><PlaylistImport collection={collection} close={() => setImportPlaylist(false)} save={(title, items) => {
-        if (!savePlaylist(title, items)) return false;
-        setImportPlaylist(false);
-        setNotice({ message: (t) => t('Плейлист «{0}» импортирован', playlistTitle(title)) });
-        return true;
+        const result = persistPlaylist(title, items);
+        if (result === 'saved') {
+          setImportPlaylist(false);
+          setNotice({ message: (t) => t('Плейлист «{0}» импортирован', playlistTitle(title)) });
+        }
+        return result;
       }} /></Suspense>}
       {coverTarget && <CoverEditor key={coverTarget.key} target={coverTarget} currentUrl={covers.get(coverTarget.key)} update={saveCover} close={() => setCoverTarget(undefined)} />}
       {detailsTrack && <TrackDetailsEditor key={detailsTrack.id} locale={locale} track={detailsTrack} edited={details.has(detailsTrack.id)} save={saveDetails} close={() => setDetailsId(undefined)} />}

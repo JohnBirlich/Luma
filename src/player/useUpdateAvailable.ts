@@ -1,31 +1,31 @@
 import { useEffect, useState } from 'react';
 import { getAppInfo } from '../data/app-info';
+import type { UpdateReport } from '../shared/release-updates';
+import { applyUpdateCheck } from './update-check-state';
+import type { UpdateCheckState } from './update-check-state';
 
 /** A release rarely lands twice an hour, and the first check happens at launch. */
 const POLL_MS = 45 * 60 * 1000;
 /** A failed lookup is retried soon instead of waiting for the next long poll. */
 const RETRY_MS = 90 * 1000;
 /** Shared across every caller so the release API is asked once per launch. */
-let cached: boolean | undefined;
-let pending: Promise<Lookup> | undefined;
+let state: UpdateCheckState = {};
+let pending: Promise<UpdateReport> | undefined;
 const listeners = new Set<(value: boolean) => void>();
 
-function announce(value: boolean) {
-  cached = value;
-  for (const listener of listeners) listener(value);
-}
+export function lastSuccessfulUpdateCheck() { return state.lastSuccessfulAt; }
 
-/** `unknown` means the lookup could not answer: offline, suspended or throttled. */
-type Lookup = 'available' | 'current' | 'unknown';
-
-function checkOnce(): Promise<Lookup> {
+export function checkUpdates(): Promise<UpdateReport> {
   if (pending) return pending;
-  const updates = window.luma?.updates;
-  if (!updates) return Promise.resolve('unknown');
-  pending = updates.check().then((report) => {
-    announce(report.state === 'available');
-    return report.state === 'available' ? 'available' : report.state === 'unavailable' ? 'unknown' : 'current';
-  }, () => 'unknown' as Lookup).finally(() => { pending = undefined; });
+  pending = Promise.resolve().then(() => window.luma?.updates?.check()).catch(() => undefined).then((value) => {
+    const report: UpdateReport = value ?? { state: 'unavailable', mode: 'manual' };
+    const previous = state;
+    state = applyUpdateCheck(state, report, Date.now());
+    if (previous.available !== state.available && state.available !== undefined) {
+      for (const listener of listeners) listener(state.available);
+    }
+    return report;
+  }).finally(() => { pending = undefined; });
   return pending;
 }
 
@@ -35,7 +35,7 @@ function checkOnce(): Promise<Lookup> {
  * screen must keep answering whatever the user asks it there.
  */
 export function useUpdateAvailable(enabled = true) {
-  const [available, setAvailable] = useState(cached ?? false);
+  const [available, setAvailable] = useState(state.available ?? false);
   useEffect(() => {
     if (!enabled || !window.luma?.updates) return;
     let active = true, timer = 0, retry = 0;
@@ -43,11 +43,10 @@ export function useUpdateAvailable(enabled = true) {
     // while Luma sat in the background must light the badge without a restart.
     const refresh = () => {
       window.clearTimeout(retry);
-      pending = undefined;
-      void checkOnce().then((lookup) => {
+      void checkUpdates().then((report) => {
         // Only an answer we never got is worth repeating soon; a clear "current"
         // waits for the next long poll instead of hammering the release API.
-        if (!active || lookup !== 'unknown') return;
+        if (!active || report.state !== 'unavailable') return;
         retry = window.setTimeout(refresh, RETRY_MS);
       });
     };
@@ -55,7 +54,7 @@ export function useUpdateAvailable(enabled = true) {
     void getAppInfo().then((info) => {
       if (!active || info.mode !== 'desktop') return;
       listeners.add(setAvailable);
-      if (cached !== undefined) setAvailable(cached);
+      if (state.available !== undefined) setAvailable(state.available);
       refresh();
       timer = window.setInterval(refresh, POLL_MS);
       document.addEventListener('visibilitychange', onVisible);

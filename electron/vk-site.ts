@@ -8,6 +8,7 @@ import { proxyRules, vkMusicUrlFor } from '../src/shared/labs.js';
 import type { LabSettings } from '../src/shared/labs.js';
 import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, readVkTrackId, vkArtworkPixels, vkArtworkUrl, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
 import type { VkHistoryFeedbackResult, VkNowPlaying, VkPlaybackAction, VkSiteState } from '../src/shared/vk-site.js';
+import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
 import { vkAppearanceScript } from './vk-appearance.js';
 import { inspectVkPlayer, inspectVkProfile } from './vk-player.js';
 import { inspectVkHistoryFeedback } from './vk-history-action.js';
@@ -192,21 +193,27 @@ export class VkSite {
     const [w, h] = active.owner.getContentSize();
     const bounds = vkViewBounds(value, active.owner.webContents.getZoomFactor(), w, h);
     active.shown = !!bounds;
-    if (bounds) active.view.setBounds(bounds);
-    this.visibility(active);
+    this.visibility(active, bounds);
   }
 
   private inForeground(active: VkView) {
     return active.foreground && active.windowVisible && !active.minimized;
   }
 
-  private visibility(active: VkView) {
+  private visibility(active: VkView, bounds?: Electron.Rectangle) {
+    const { owner, view } = active, contents = view.webContents;
+    if (owner.isDestroyed() || contents.isDestroyed()) return;
     const show = this.inForeground(active) && active.shown && !active.confirming && active.state.phase === 'ready';
-    // A guest of another service may have been added later; VK has to come back on top.
-    if (show && !active.view.webContents.isDestroyed()) active.owner.contentView.addChildView(active.view);
-    active.view.setVisible(show);
+    if (show) {
+      // Polling playback must not reparent the guest and disturb Chromium's viewport.
+      if (bounds || !owner.contentView.children.includes(view)) mountGuestSurface(owner, view, bounds ?? view.getBounds());
+    } else {
+      parkGuestSurface(owner, view);
+      // Loading still needs a nonzero viewport for the first player snapshot.
+      if (bounds) view.setBounds(bounds);
+    }
     // Only the already-selected, verified music document can outlive its native slot.
-    if (!active.view.webContents.isDestroyed()) active.view.webContents.setAudioMuted(!this.musicReady(active) || !(show || active.state.engaged));
+    contents.setAudioMuted(!this.musicReady(active) || !(show || active.state.engaged));
   }
 
   layout(owner: BrowserWindow, id: unknown, value: unknown, foreground: unknown) {
@@ -252,7 +259,7 @@ export class VkSite {
     clearTimeout(active.profileTimer);
     clearInterval(active.poll);
     const { owner: parent, view } = active;
-    if (!parent.isDestroyed()) parent.contentView.removeChildView(view);
+    if (!parent.isDestroyed()) parkGuestSurface(parent, view);
     const contents = view.webContents;
     if (!contents.isDestroyed()) { contents.setAudioMuted(true); contents.close({ waitForBeforeUnload: false }); }
   }
@@ -360,7 +367,6 @@ export class VkSite {
     owner.on('minimize', minimize).on('restore', restore).on('hide', hide).on('show', show);
     owner.once('closed', close);
     owner.webContents.on('did-start-navigation', navigation);
-    owner.contentView.addChildView(view);
     this.layoutView(active, bounds);
     this.navigate(active, url);
     active.poll = setInterval(() => void this.readTrack(active), 500);

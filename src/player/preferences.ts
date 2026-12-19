@@ -196,9 +196,17 @@ export function encodePreferences(preferences: Preferences, current: QueueState)
   });
 }
 
+export function listeningHistorySize(data: Pick<Preferences, 'recent' | 'vkRecent' | 'webRecent'>) {
+  return data.recent.length + data.vkRecent.length + data.webRecent.length;
+}
+
+export function clearListeningHistory(data: Preferences): Preferences {
+  return { ...data, recent: [], vkRecent: [], webRecent: [] };
+}
+
 export function savePreferences(preferences: Preferences, queue: QueueState) {
-  try { localStorage.setItem(KEY, encodePreferences(preferences, queue)); }
-  catch { /* Private/embedded contexts can block storage. */ }
+  try { localStorage.setItem(KEY, encodePreferences(preferences, queue)); return true; }
+  catch { return false; }
 }
 
 /** Keep all recording references needed by the replacement queue and existing profile. */

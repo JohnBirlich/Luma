@@ -69,7 +69,8 @@ export const DiagnosticsPage = memo(function DiagnosticsPage({ back, locale }: {
         }
         setStatus("Отчёт скопирован.");
       }
-    } catch { setStatus("Не удалось выполнить действие. Попробуйте сохранить отчёт в файл."); }
+    } catch { setStatus(kind === 'clear' ? "Не удалось очистить журнал на диске. Записи сохранены."
+      : "Не удалось выполнить действие. Попробуйте сохранить отчёт в файл."); }
     finally { setWorking(false); }
   }
 

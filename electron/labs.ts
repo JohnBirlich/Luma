@@ -1,5 +1,6 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname }           from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { writeProfileFile } from './atomic-write.js';
 import { DEFAULT_LABS, mergeLabSettings, readLabSettings } from '../src/shared/labs.js';
 import type { LabSettings } from '../src/shared/labs.js';
 
@@ -9,6 +10,7 @@ const FILE_LIMIT = 8 * 1024;
 export class DesktopLabs {
   private current: LabSettings = { ...DEFAULT_LABS, proxy: { ...DEFAULT_LABS.proxy } };
   private loading?: Promise<LabSettings>;
+  private writes = Promise.resolve();
 
   constructor(private readonly path: () => string) {}
 
@@ -25,18 +27,16 @@ export class DesktopLabs {
     return this.loading;
   }
 
-  async update(patch: unknown): Promise<LabSettings> {
-    await this.load();
-    const next = mergeLabSettings(this.current, patch);
-    const file = this.path();
-    const temp = `${file}.tmp`;
-    try {
+  update(patch: unknown): Promise<LabSettings> {
+    const operation = this.writes.then(async () => {
+      await this.load();
+      const next = mergeLabSettings(this.current, patch);
+      const file = this.path();
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(temp, JSON.stringify(next), { mode: 0o600 });
-      await rename(temp, file);
-    } catch { /* Keep the in-memory value; the next launch retries the write. */ }
-    finally { await rm(temp, { force: true }).catch(() => {}); }
-    this.current = next;
-    return next;
+      await writeProfileFile(file, JSON.stringify(next));
+      return this.current = next;
+    });
+    this.writes = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 }

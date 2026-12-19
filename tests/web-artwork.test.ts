@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { allowedWebCoverUrl } from '../electron/web-cover-cache.js';
+import { readWebProbe, webInspectScript } from '../electron/web-player.js';
+import type { WebSiteId } from '../src/shared/web-site.js';
+
+const yandexArt = 'https://avatars.mds.yandex.net/get-music-content/42/track-a/100x100';
+const spotifyArt = 'https://i.scdn.co/image/track-b';
+const decoy = 'https://i.scdn.co/image/playlist';
+
+function probe(site: WebSiteId, markup: string) {
+  const { window } = new JSDOM(markup, { url: site === 'yandex' ? 'https://music.yandex.ru/' : 'https://open.spotify.com/', runScripts: 'outside-only' });
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({
+    x: 8, y: 8, top: 8, bottom: 56, left: 8, right: 56, width: 48, height: 48, toJSON: () => ({}),
+  });
+  const session: { metadata?: { title: string; artist: string; artwork: { src: string }[] } } = {};
+  Object.defineProperty(window.navigator, 'mediaSession', { value: session });
+  const inspect = () => readWebProbe(JSON.parse(JSON.stringify(window.eval('const __name = (fn) => fn; ' + webInspectScript(site)))));
+  return { window, session, inspect };
+}
+
+test('Yandex publishes a CSS-only active player cover, not an earlier catalogue cover', () => {
+  const { window, session, inspect } = probe('yandex', `
+    <main><img src="https://avatars.yandex.net/get-music-content/catalogue"></main>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <a data-test-id="TRACK_TITLE" href="/album/1/track/40">Credo</a>
+      <a href="/artist/51" aria-label="Артист Zivert">Zivert</a>
+      <div aria-hidden="true" data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER" style="background-image:url(//avatars.mds.yandex.net/get-music-content/42/track-a/100x100)"></div>
+    </section>`);
+  try {
+    assert.deepEqual(inspect()?.artwork, [yandexArt]);
+    assert.equal(inspect()?.titleLink, 'https://music.yandex.ru/album/1/track/40');
+    // A guest may briefly keep Media Session metadata from its previous track.
+    session.metadata = { title: 'Credo', artist: 'Other artist', artwork: [{ src: decoy }] };
+    assert.deepEqual(inspect()?.artwork, []);
+    session.metadata = { title: 'Credo', artist: 'Zivert', artwork: [{ src: yandexArt }] };
+    assert.deepEqual(inspect()?.artwork, [yandexArt]);
+  } finally { window.close(); }
+});
+
+test('Spotify reads the current declared artwork, not a loaded previous track or an unrelated playlist', () => {
+  const { window, inspect } = probe('spotify', `
+    <main><img data-testid="cover-art-image" src="${decoy}"></main>
+    <footer data-testid="now-playing-bar"><div data-testid="now-playing-widget">
+      <a data-testid="context-item-info-title" href="/track/1234567890123456789012">Track B</a>
+      <span data-testid="context-item-info-artist">Artist</span>
+      <img data-testid="cover-art-image" src="${spotifyArt}">
+    </div></footer>`);
+  try {
+    const cover = window.document.querySelector('footer img')!;
+    Object.defineProperty(cover, 'currentSrc', { value: 'https://i.scdn.co/image/track-a' });
+    assert.deepEqual(inspect()?.artwork, [spotifyArt]);
+    cover.remove();
+    assert.deepEqual(inspect()?.artwork, []);
+  } finally { window.close(); }
+});
+
+test('Spotify supports current Media Session artwork without a rendered cover', () => {
+  const { window, session, inspect } = probe('spotify', '<img data-testid="cover-art-image" src="' + decoy + '">');
+  try {
+    session.metadata = { title: 'Track B', artist: 'Artist', artwork: [{ src: spotifyArt }] };
+    assert.deepEqual(inspect()?.artwork, [spotifyArt]);
+  } finally { window.close(); }
+});
+
+test('only exact HTTPS artwork-host and Yandex music-path rules are accepted', () => {
+  assert.equal(allowedWebCoverUrl(yandexArt, 'yandex'), true);
+  assert.equal(allowedWebCoverUrl(yandexArt, 'spotify'), false);
+  assert.equal(allowedWebCoverUrl(spotifyArt, 'spotify'), true);
+  for (const bad of [yandexArt.replace('https:', 'http:'), yandexArt.replace('.net/', '.net.evil.example/'),
+    yandexArt.replace('.net/', '.net:123/'), yandexArt.replace('://', '://user:pass@'),
+    yandexArt.replace('get-music-content', 'get-yapic'), yandexArt.replace('track-a', '%2fetc'),
+    yandexArt + '?unsigned=1', 'https://music.yandex.ru.evil.example/cover.png']) {
+    assert.equal(allowedWebCoverUrl(bad, 'yandex'), false, bad);
+  }
+});

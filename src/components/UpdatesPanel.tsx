@@ -3,6 +3,7 @@ import { ArrowUpCircle, Download, FolderOpen, History, RotateCw, X } from 'lucid
 import { useText } from '../i18n/context';
 import type { InstallResult, ReleaseHistoryEntry, UpdateDownloadState, UpdateReport } from '../shared/release-updates';
 import { ReleaseLink } from './About';
+import { checkUpdates, lastSuccessfulUpdateCheck } from '../player/useUpdateAvailable';
 
 const installMessages = {
   started: 'Установщик запущен. Luma закроется для обновления.', cancelled: 'Установка отменена.', unavailable: 'Это обновление больше не доступно. Проверьте релизы.',
@@ -34,6 +35,7 @@ export function UpdatesPanel() {
   const updates = window.luma?.updates;
   const [attempt, setAttempt] = useState(0);
   const [report, setReport] = useState<UpdateReport>();
+  const [lastSuccess, setLastSuccess] = useState(lastSuccessfulUpdateCheck);
   const [status, setStatus] = useState<InstallResult>();
   const [installing, setInstalling] = useState(false);
   const [requestingDownload, setRequestingDownload] = useState(false);
@@ -51,8 +53,10 @@ export function UpdatesPanel() {
   useEffect(() => {
     if (!updates) return;
     let active = true;
-    void updates.check().then((result) => { if (active) setReport(result); }, () => {
-      if (active) setReport({ state: 'unavailable', mode: 'manual' });
+    void checkUpdates().then((result) => {
+      if (!active) return;
+      setReport(result);
+      setLastSuccess(lastSuccessfulUpdateCheck());
     });
     return () => { active = false; };
   }, [updates, attempt]);
@@ -78,6 +82,9 @@ export function UpdatesPanel() {
 
   return <div className="update-status">
     <p role="status">{t(message, available?.version ?? '')}</p>
+    {lastSuccess !== undefined && <p><time dateTime={new Date(lastSuccess).toISOString()}>
+      {t('Последняя успешная проверка: {0}', new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeStyle: 'short' }).format(lastSuccess))}
+    </time></p>}
     {available && !available.downloadable && <p>{t(available.mode === 'development'
       ? 'Скачайте обновление со страницы релиза.' : 'У файла нет проверяемой контрольной суммы. Откройте страницу релиза.')}</p>}
     <DownloadStatus download={download} />

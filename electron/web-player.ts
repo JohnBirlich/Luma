@@ -36,9 +36,10 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     && !el.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]')
     && !['hidden', 'collapse'].includes(getComputedStyle(el).visibility)
     && getComputedStyle(el).display !== 'none';
-  const matchesInPlayer = (selectors: string[], allowUniqueUnscoped = true) => {
+  const matchesInPlayer = (selectors: string[], allowUniqueUnscoped = true, transport = false) => {
     const matches = [...new Set(all(selectors))].filter(laidOut);
-    const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root));
+    const exact = transport ? all(logic.transportRoots ?? []).filter((root) => laidOut(root) && usable(root)) : [];
+    const roots = exact.length ? exact : all(logic.roots).filter((root) => laidOut(root) && usable(root));
     const visibleRoots = roots.filter(onScreen);
     const scoped = matches.filter((el) => (visibleRoots.length ? visibleRoots : roots).some((root) => root.contains(el)));
     if (roots.length) return scoped;
@@ -55,28 +56,44 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       .map((id: string) => doc.getElementById(id)?.textContent ?? '').join(' ');
     const labels = [referenced, ...['aria-label', 'title', 'data-tooltip', 'data-tooltip-content'].map((name) => el.getAttribute(name) ?? '')]
       .map((value) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim());
-    const pause = /^(?:пауза|приостановить(?: воспроизведение)?|остановить воспроизведение|pause(?: playback| track)?)$/u;
-    const play = /^(?:воспроизвести(?: трек)?|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track)?|resume(?: playback)?|continue (?:playback|listening))$/u;
+    const pause = /^(?:пауза|поставить на паузу|приостановить(?: воспроизведение)?|остановить воспроизведение|pause(?: playback| track)?)$/u;
+    const play = /^(?:воспроизвести(?: трек| музыку)?|начать воспроизведение|возобновить воспроизведение|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track| music)?|resume(?: playback)?|continue (?:playback|listening))$/u;
     const canPause = labels.some((label) => pause.test(label));
     const canPlay = labels.some((label) => play.test(label));
     if (canPause && canPlay) return undefined;
-    if (id === 'PAUSE_BUTTON') return canPlay ? undefined : true;
-    if (id === 'PLAY_BUTTON') return canPause ? undefined : false;
+    if (id === 'PAUSE_BUTTON' || id === 'PLAYER_PAUSE_BUTTON') return canPlay ? undefined : true;
+    if (id === 'PLAY_BUTTON' || id === 'PLAYER_PLAY_BUTTON') return canPause ? undefined : false;
     return canPause === canPlay ? undefined : canPause;
   };
+  const nativeTransport = (el: any) => /^(?:PLAYER_)?(?:PLAY|PAUSE)_BUTTON$/.test(el.getAttribute('data-test-id') ?? '')
+    || /^(?:player-play|player-pause|control-button-playpause|control-button-play|control-button-pause)$/.test(el.getAttribute('data-testid') ?? '');
+  const hitControl = (el: any) => {
+    const box = el.getBoundingClientRect();
+    const hit = doc.elementFromPoint?.(box.left + box.width / 2, box.top + box.height / 2);
+    return !!hit && el.contains(hit);
+  };
+  const scopedToggles = () => [...new Set([
+    ...matchesInPlayer(logic.toggle, false, true),
+    ...matchesInPlayer(logic.scopedToggle ?? [], false, true),
+  ])];
   const findToggle = () => {
     const recognised = (el: any) => usable(el) && plays(el) !== undefined;
     // Catalogue, promo and subscription buttons never qualify by label alone.
-    const scoped = [...new Set([
-      ...matchesInPlayer(logic.toggle, false),
-      ...matchesInPlayer(logic.scopedToggle ?? [], false),
-    ])].filter(recognised);
-    const visible = scoped.filter(onScreen);
-    const eligible = visible.length ? visible : scoped;
-    if (eligible.length) return eligible.length === 1 ? eligible[0] : null;
+    const scoped = scopedToggles();
+    const native = scoped.filter(nativeTransport);
+    const candidates = native.length ? native : scoped.filter(recognised);
+    const visible = candidates.filter(onScreen);
+    const eligible = visible.length ? visible : candidates;
+    if (eligible.length === 1) return recognised(eligible[0]) ? eligible[0] : null;
+    if (eligible.length > 1) {
+      // A fullscreen player can cover the still laid-out desktop transport.
+      // Only a unique, actually hit-testable button wins over the duplicate.
+      const hits = eligible.filter(hitControl);
+      return hits.length === 1 && recognised(hits[0]) ? hits[0] : null;
+    }
     // No recognized player root: non-rooted legacy layouts may still expose a
     // service-specific transport marker, never a generic "Play" label.
-    const legacy = matchesInPlayer(logic.unscopedToggle ?? []).filter(recognised);
+    const legacy = matchesInPlayer(logic.unscopedToggle ?? [], true, true).filter(recognised);
     return legacy.length === 1 ? legacy[0] : null;
   };
   const pressedOf = (el: any): boolean | undefined => {
@@ -157,14 +174,16 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   const emit = (el: any, fraction: number) => {
     const box = el.getBoundingClientRect();
-    const x = Math.round(box.left + Math.max(0, Math.min(1, fraction)) * box.width);
+    const x = Math.min(Math.ceil(box.right) - 1, Math.max(Math.floor(box.left) + 1, Math.round(box.left + fraction * box.width)));
     const y = Math.round(box.top + box.height / 2);
+    const hit = doc.elementFromPoint?.(x, y);
+    const target = hit && el.contains(hit) ? hit : el;
     const send = (type: string, target: any, init: any) => {
       const Ctor = type.startsWith('pointer') ? (window as any).PointerEvent : (window as any).MouseEvent;
       target.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: 1, view: window, pointerId: 1, isPrimary: true, ...init }));
     };
-    for (const type of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'mousedown']) send(type, el, {});
-    for (const type of ['pointerup', 'mouseup', 'click']) send(type, el, { buttons: 0 });
+    for (const type of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'mousedown']) send(type, target, {});
+    for (const type of ['pointerup', 'mouseup', 'click']) send(type, target, { buttons: 0 });
     return true;
   };
   const click = (el: any) => {
@@ -186,7 +205,23 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   if (typeof HTMLAudioElement === 'function' && detached instanceof HTMLAudioElement && !media.includes(detached)) media.push(detached);
   // The element that is really sounding wins: a page can keep a paused element from an
   // earlier track next to the current one, and reading that one made Luma deaf.
-  const playingMedia = media.find((el) => !el.paused) || media.find((el) => el.currentTime > 0) || media[0];
+  const active = media.filter((el) => !el.paused && !el.ended);
+  const playingMedia = active[0] || detached || media.find((el) => el.currentTime > 0 && !el.ended) || media[0];
+  const scopedMedia = active.length === 1 ? active[0] : !active.length
+    ? detached && !detached.ended ? detached : media.length === 1 && !media[0].ended ? media[0] : undefined
+    : undefined;
+  const transportHook = (window as any).__lumaWebTransport;
+  const mediaHandlers = logic.site === 'yandex' && typeof transportHook === 'function' ? transportHook() : undefined;
+  const canResumeWithHandler = () => mediaHandlers?.play === true && !scopedToggles().some(el => nativeTransport(el) && !usable(el));
+  const seekableMedia = (seconds?: number) => {
+    const ranges = scopedMedia?.seekable;
+    if (!(ranges?.length > 0) || !(Number.isFinite(scopedMedia.duration) && scopedMedia.duration > 0)) return false;
+    if (seconds === undefined) return true;
+    for (let i = 0; i < ranges.length; i++) {
+      if (seconds >= ranges.start(i) && seconds <= ranges.end(i)) return true;
+    }
+    return false;
+  };
   const state: any = window;
   // Luma's volume is applied to the page's own <audio> elements, so the dock drives the
   // service without touching its media stream; the site's slider stays in sync visually.
@@ -199,7 +234,38 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       if (typeof muted === 'boolean' && el.muted !== muted) { try { el.muted = muted; } catch { /* element closed */ } }
     }
   };
-  const progress = find(logic.progress);
+  const progressCandidates = logic.site === 'yandex' ? matchesInPlayer(logic.progress, false, true) : [];
+  const nativeTimecode = progressCandidates.find((el) => el.matches('input[type="range"]:is([data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"])'));
+  const progress = logic.site === 'yandex'
+    ? nativeTimecode ? (usable(nativeTimecode) ? nativeTimecode : null) : progressCandidates.find(usable)
+    : find(logic.progress);
+  const blockedTimecode = nativeTimecode && !usable(nativeTimecode);
+  // A role=slider can be a small thumb. The timecode track, not the thumb's box,
+  // maps the complete position range to a pointer gesture.
+  const wrapper = logic.site === 'yandex' && progress?.closest('[data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]');
+  const bar = wrapper && laidOut(wrapper) && usable(wrapper) && wrapper.getBoundingClientRect().width > progress.getBoundingClientRect().width
+    ? wrapper : progress;
+  const validBar = bar && bar.getBoundingClientRect().width >= 24 ? bar : null;
+  const textTime = (selectors: string[]) => {
+    for (const el of matchesInPlayer(selectors, false, true)) {
+      const value = seconds(el.textContent);
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  };
+  const elapsed = textTime(logic.elapsed);
+  const total = textTime(logic.remaining);
+  const fromText = elapsed !== undefined && total !== undefined && total >= elapsed ? { position: elapsed, duration: total } : undefined;
+  const max = progress?.getAttribute('aria-valuemax'), now = progress?.getAttribute('aria-valuenow');
+  const fromAria = max != null && now != null && Number.isFinite(Number(max)) && Number(max) > 0 && Number.isFinite(Number(now))
+    ? { position: Number(now), duration: Number(max) } : undefined;
+  const fromMedia = scopedMedia && Number.isFinite(scopedMedia.duration) && scopedMedia.duration > 0
+    ? { position: scopedMedia.currentTime, duration: scopedMedia.duration } : undefined;
+  const fromRange = nativeTimecode && Number.isFinite(Number(nativeTimecode.max)) && Number(nativeTimecode.max) > 0
+    && Number.isFinite(nativeTimecode.valueAsNumber) && Number(nativeTimecode.min) === 0
+    ? { position: nativeTimecode.valueAsNumber, duration: Number(nativeTimecode.max) } : undefined;
+  const observedTime = fromMedia || fromText || fromAria;
+  const time = observedTime || fromRange;
   const bars = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'].reduce((map: any, name: string) => {
     const el = logic[name] && logic[name].length ? find(logic[name]) : null;
     if (el) map[name] = el;
@@ -226,27 +292,34 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   if (action === 'seek') {
     if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return false;
     const fraction = Math.max(0, Math.min(1, ratio));
-    if (progress) {
-      if (progress.matches('input[type="range"]')) {
-        const min = progress.min ? Number(progress.min) : 0;
-        const max = progress.max ? Number(progress.max) : 100;
-        progress.valueAsNumber = min + fraction * (max - min);
-        progress.dispatchEvent(new Event('input', { bubbles: true }));
-        progress.dispatchEvent(new Event('change', { bubbles: true }));
-        return true;
-      }
-      emit(progress, fraction);
+    if (blockedTimecode) return false;
+    if (progress?.matches('input[type="range"]')) {
+      const min = progress.min ? Number(progress.min) : 0;
+      const max = progress.max ? Number(progress.max) : 100;
+      if (!(Number.isFinite(min) && Number.isFinite(max) && max > min)) return false;
+      // Use the prototype setter so React's own value tracker sees the change.
+      // Yandex's modern timecode uses deferred scrubbing and commits on release.
+      const mouse = (type: string, buttons: number) => progress.dispatchEvent(new MouseEvent(type, {
+        bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons,
+      }));
+      mouse('mousedown', 1);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(progress, String(min + fraction * (max - min)));
+      progress.dispatchEvent(new Event('input', { bubbles: true }));
+      progress.dispatchEvent(new Event('change', { bubbles: true }));
+      mouse('mouseup', 0);
       return true;
     }
-    if (playingMedia && Number.isFinite(playingMedia.duration) && playingMedia.duration > 0) {
-      playingMedia.currentTime = fraction * playingMedia.duration;
-      return true;
+    if (time && time.duration > 0 && mediaHandlers?.seekto === true && transportHook('seekto', fraction * time.duration)) return true;
+    if (validBar) return emit(validBar, fraction);
+    if (seekableMedia(fraction * (scopedMedia?.duration ?? 0))) {
+      try { scopedMedia.currentTime = fraction * scopedMedia.duration; return true; } catch { /* no valid seek */ }
     }
     return false;
   }
-  if (action === 'play') {
+  if (action === 'play' || (action === 'toggle' && !active.length && !findToggle())) {
     const button = findToggle();
-    return button && plays(button) === false ? click(button) : false;
+    if (button) return plays(button) === false ? click(button) : false;
+    return canResumeWithHandler() && transportHook('play') === true;
   }
   if (action === 'pause') {
     const button = findToggle();
@@ -268,43 +341,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   }
 
   if (typeof state.__lumaVolume === 'number' || typeof state.__lumaMuted === 'boolean') applyLevel();
-  const artwork = (meta && Array.isArray(meta.artwork) ? meta.artwork.slice(0, 4).map((item: any) => (item && item.src) || '') : []) as string[];
-  const add = (src: string) => {
-    if (!src || artwork.includes(src) || artwork.length >= 6) return;
-    artwork.push(src);
-  };
-  for (const image of all(logic.cover)) {
-    add(image.currentSrc || image.src || '');
-    if (artwork.length >= 6) break;
-    // Some builds paint the cover as a CSS background instead of an <img>.
-    for (const node of [image, image.parentElement]) {
-      if (!node) continue;
-      const painted = `${(getComputedStyle(node) as any).backgroundImage || ''}`;
-      const match = /url\((['"]?)([^'")]+)\1\)/u.exec(painted);
-      if (match) add(match[2]);
-    }
-    if (artwork.length >= 6) break;
-  }
-  const text = (selectors: string[]) => {
-    const el = matchesInPlayer(selectors, false).find((node) => (node.textContent || '').trim());
-    return el ? `${el.textContent}`.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  };
-  const firstTime = (selectors: string[]) => {
-    for (const el of matchesInPlayer(selectors, false)) {
-      const value = seconds(el.textContent);
-      if (value !== undefined) return value;
-    }
-    return undefined;
-  };
-  const aria = progress && (progress.getAttribute('aria-valuemax') || progress.getAttribute('aria-valuenow'))
-    ? { max: Number(progress.getAttribute('aria-valuemax')), now: Number(progress.getAttribute('aria-valuenow')) } : undefined;
-  const fromMedia = playingMedia && Number.isFinite(playingMedia.duration) && playingMedia.duration > 0
-    ? { position: playingMedia.currentTime, duration: playingMedia.duration } : undefined;
-  const elapsed = firstTime(logic.elapsed);
-  const total = firstTime(logic.remaining);
-  const fromText = elapsed !== undefined && total !== undefined && total >= elapsed ? { position: elapsed, duration: total } : undefined;
-  const fromAria = aria && Number.isFinite(aria.max) && aria.max > 0 && Number.isFinite(aria.now) ? { position: aria.now, duration: aria.max } : undefined;
-  const time = fromMedia || fromText || fromAria;
+  const textFrom = (el: any) => `${el?.textContent ?? ''}`.replace(/\s+/gu, ' ').trim().slice(0, 200);
+  const titleNodes = matchesInPlayer(logic.title, false).filter((node) => textFrom(node));
+  const playerTitleNode = titleNodes[0];
+  const playerTitle = textFrom(playerTitleNode);
+  const playerArtist = textFrom(matchesInPlayer(logic.artist, false).find((node) => textFrom(node)));
   // The host can only receive numbers, so every control becomes a pressable point.
   const spot = (el: any) => {
     if (!el) return undefined;
@@ -321,26 +362,70 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const toggle = findToggle();
   const labelPlaying = plays(toggle);
   const sessionState = session ? session.playbackState : undefined;
-  const activeMedia = media.some((el) => !el.paused && !el.ended);
-  const knownMedia = media.some((el) => el.currentTime > 0 && !el.ended);
-  const sounding = activeMedia || (labelPlaying ?? sessionState === 'playing');
-  const title = (meta && meta.title) || text(logic.title) || '';
+  const activeMedia = active.length > 0;
+  const knownMedia = !!scopedMedia && (scopedMedia.currentTime > 0 || scopedMedia === detached);
+  const sounding = activeMedia || (labelPlaying ?? (!knownMedia && sessionState === 'playing'));
+  const title = (meta && meta.title) || playerTitle;
+  const artist = (meta && meta.artist) || playerArtist;
   // Only a link belonging to the now-playing title is evidence; the open album, playlist
   // or unrelated track page can stay on screen while the queue changes songs.
   const key = (value: string) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
-  const links = matchesInPlayer(logic.title, false).flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
+  const links = titleNodes.flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
     .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
     .map((anchor) => anchor.href as string);
   const titleLink = [...new Set(links)].length === 1 ? links[0] : undefined;
+  const artwork: string[] = [];
+  const addArtwork = (src: string) => {
+    if (!src || src.length > 2048 || artwork.length >= 6) return;
+    try {
+      const url = new URL(src, doc.baseURI);
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !artwork.includes(url.href)) artwork.push(url.href);
+    } catch { /* invalid image attribute */ }
+  };
+  if (title && (!playerTitle || key(title) === key(playerTitle))) {
+    // When the two metadata sources disagree (for example during a track change), wait for
+    // them to converge instead of publishing either source's picture beside the other title.
+    const normalizedArtist = (value: string) => key(value).replace(/\s*[,;&·]\s*/gu, ',');
+    const artistsAgree = !meta?.artist || !playerArtist || normalizedArtist(meta.artist) === normalizedArtist(playerArtist);
+    if (artistsAgree) {
+      // Scope the image to the smallest usable player root containing the title and cover
+      // together. Decorative artwork is often aria-hidden; its dimensions matter, not its AX state.
+      const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root) && root.contains(playerTitleNode));
+      const covers = [...new Set(all(logic.cover))];
+      const root = roots.find((candidate) => covers.some((node) => candidate.contains(node) && laidOut(node))
+        && !roots.some((inner) => inner !== candidate && candidate.contains(inner)
+          && covers.some((node) => inner.contains(node) && laidOut(node))));
+      if (root) for (const cover of covers) {
+        if (!root.contains(cover) || !laidOut(cover) || cover.closest('[hidden]')) continue;
+        for (const node of [cover, ...cover.querySelectorAll('img, [style*="background"]')]) {
+          if (!laidOut(node) || node.closest('[hidden]')) continue;
+          const style = getComputedStyle(node);
+          if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
+          // src may already be on the new track while currentSrc still points at the
+          // browser's old decoded image. Prefer the selected track's declared URL.
+          if (node.matches('img')) addArtwork(node.getAttribute('src') || node.currentSrc || '');
+          const match = /url\((['"]?)([^'")]+)\1\)/u.exec(style.backgroundImage);
+          if (match) addArtwork(match[2]);
+          if (artwork.length >= 6) break;
+        }
+        if (artwork.length >= 6) break;
+      }
+      if (meta?.title && key(meta.title) === key(title) && Array.isArray(meta.artwork)) {
+        for (const item of meta.artwork.slice(0, 4)) addArtwork(item?.src || '');
+      }
+    }
+  }
   const snapshot: any = {
     host: location.host,
     title,
     titleLink,
-    artist: (meta && meta.artist) || text(logic.artist) || '',
-    artwork: artwork.slice(0, 6),
+    artist,
+    artwork,
     playing: sounding,
-    mediaSeekable: !!fromMedia,
+    mediaSeekable: !blockedTimecode && !!time?.duration && (mediaHandlers?.seekto === true || seekableMedia() || !!progress?.matches('input[type="range"]')),
+    positionFromInputOnly: !!fromRange && !observedTime,
     mediaTransport: activeMedia,
+    mediaResume: canResumeWithHandler(),
     playbackKnown: activeMedia || knownMedia || labelPlaying !== undefined || sessionState === 'playing' || sessionState === 'paused',
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
@@ -352,7 +437,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       toggle: spot(toggle),
       previous: spot(find(logic.previous)),
       next: spot(find(logic.next)),
-      progress: strip(progress),
+      progress: strip(validBar),
       like: spot(bars.like),
       dislike: spot(bars.dislike),
       favorite: spot(bars.favorite),
@@ -406,7 +491,9 @@ export interface WebProbeResult {
   playing: boolean;
   playbackKnown?: boolean;
   mediaSeekable?: boolean;
+  positionFromInputOnly?: boolean;
   mediaTransport?: boolean;
+  mediaResume?: boolean;
   position?: number;
   duration?: number;
   liked?: boolean;
@@ -463,7 +550,9 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
     playing: data.playing === true,
     ...(data.playbackKnown === true ? { playbackKnown: true } : {}),
     ...(data.mediaSeekable === true ? { mediaSeekable: true } : {}),
+    ...(data.positionFromInputOnly === true ? { positionFromInputOnly: true } : {}),
     ...(data.mediaTransport === true ? { mediaTransport: true } : {}),
+    ...(data.mediaResume === true ? { mediaResume: true } : {}),
     ...(position === undefined ? {} : { position }),
     ...(duration === undefined ? {} : { duration }),
     ...(flag(data.liked) === undefined ? {} : { liked: flag(data.liked) }),

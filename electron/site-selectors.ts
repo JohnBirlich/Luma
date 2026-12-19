@@ -29,6 +29,8 @@ export interface SiteLogic {
   /** The player bar of the service: everything below is searched here first. */
   roots: string[];
   toggle: string[];
+  /** Specific bar roots outrank loosely named player wrappers for transport. */
+  transportRoots?: string[];
   /** Generic labels that are safe only inside a recognized player bar. */
   scopedToggle?: string[];
   /** Stable service-specific transport markers for layouts without a recognized root. */
@@ -49,7 +51,7 @@ export interface SiteLogic {
   /** Time labels, for the builds whose progress bar is not an <audio> element. */
   elapsed: string[];
   remaining: string[];
-  /** Cover images of the player bar. */
+  /** Cover containers of the *current* player, never images from the catalogue. */
   cover: string[];
 }
 
@@ -58,9 +60,11 @@ const LABEL = (labels: string) => `button[aria-label="${labels}"], [role="button
 /** Я.Музыка: the player bar carries every switch, and its labels are stable in both locales. */
 const YANDEX: SiteLogic = {
   roots: ['[data-test-id="PLAYERBAR_DESKTOP"]', '[data-test-id="MOBILE_FULLSCREEN_PLAYER_MODAL"]', '[data-test-id="MOBILE_PLAYERBAR"]', 'section[aria-labelledby="player-region"]', '[data-test-id="VIBE_PLAYERBAR"]', '[class*="PlayerBar"]', '[class*="playerBar"]', '[data-testid="player"]', '[class*="Player__root"]'],
+  transportRoots: ['[data-test-id="PLAYERBAR_DESKTOP"]', '[data-test-id="MOBILE_FULLSCREEN_PLAYER_MODAL"]',
+    '[data-test-id="MOBILE_PLAYERBAR"]', '[data-test-id="VIBE_PLAYERBAR"]', 'section[aria-labelledby="player-region"]'],
   toggle: [
     '[data-testid="player-play"]', '[data-testid="player-pause"]',
-    '[data-test-id="PLAY_BUTTON"]', '[data-test-id="PAUSE_BUTTON"]', 'button[class*="sonataPlayButton"]',
+    '[data-test-id="PLAY_BUTTON"]', '[data-test-id="PAUSE_BUTTON"]', '[data-test-id="PLAYER_PLAY_BUTTON"]', '[data-test-id="PLAYER_PAUSE_BUTTON"]', 'button[class*="sonataPlayButton"]',
     `${LABEL('Пауза')}, ${LABEL('Воспроизвести')}, ${LABEL('Играть')}, ${LABEL('Pause')}, ${LABEL('Play')}`,
     '[class*="PlayerBar"] [class*="playControl"] button', '[class*="PlayerBar"] button[class*="play"]',
     '[class*="player-controls"] button[class*="play"]', '.player-controls__btn_play', '.de-player__play',
@@ -80,7 +84,8 @@ const YANDEX: SiteLogic = {
     '[class*="PlayerBar"] [class*="nextControl"] button',
   ],
   progress: [
-    '[data-test-id="TIMECODE_SLIDER"] [role="slider"]', '[role="slider"][data-test-id="TIMECODE_SLIDER"]', '[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]', '[role="slider"][aria-label="Управление таймкодом"]', '[data-testid="player-progress"]', '[data-testid="progress-bar"]', '[class*="PlayerBar"] [role="slider"]',
+    'input[type="range"]:is([data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"])',
+    '[data-test-id="TIMECODE_SLIDER"] input[type="range"]', '[data-test-id="TIMECODE_SLIDER"] [role="slider"]', '[role="slider"][data-test-id="TIMECODE_SLIDER"]', '[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]', '[role="slider"][aria-label="Управление таймкодом"]', '[data-testid="player-progress"]', '[data-testid="progress-bar"]', '[class*="PlayerBar"] [role="slider"]',
     '[class*="PlayerBarDesktop"] [class*="progress"]', '[class*="PlayerBar"] [class*="progress"]',
     '[class*="PlayerBar"] [class*="slider"]', '[class*="slider"] [class*="progress"]', '[class*="progress__bar"]', '.progress__bar',
   ],
@@ -113,7 +118,9 @@ const YANDEX: SiteLogic = {
   artist: ['[class*="artists"]', 'a[href^="/artist/"][aria-label^="Артист "]', '[class*="PlayerBarTrack"] [class*="artist"]', '[class*="PlayerBar"] [class*="artist"]', '[class*="track__artists"]', '[class*="Meta"] [class*="artist"]'],
   elapsed: ['[data-test-id="TIMECODE_TIME_START"]', '[class*="PlayerBar"] [class*="time"] span', '[class*="PlayerBar"] [class*="time"]', '[class*="progress"] [class*="time"] span'],
   remaining: ['[data-test-id="TIMECODE_TIME_END"]', '[class*="PlayerBar"] [class*="duration"]', '[class*="PlayerBar"] [class*="time"] span:last-child', '[class*="progress"] [class*="duration"]'],
-  cover: ['[class*="PlayerBar"] img', '[class*="PlayerBarTrack"] img', '[class*="player"] img[src*="avatars"]', '[class*="PlayerBar"] [class*="cover"] img'],
+  cover: ['[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]',
+    '[class*="PlayerBarDesktopWithBackgroundProgressBar_cover"]', '[class*="PlayerBarMobile_cover"]',
+    '[class*="PlayerBarTrack"] [class*="cover" i]', '[class*="PlayerBar"] img[class*="cover" i]'],
 };
 
 /** Spotify's web player has kept its `data-testid` names for years. */
@@ -136,7 +143,9 @@ const SPOTIFY: SiteLogic = {
   artist: ['[data-testid="context-item-info-artist"]', '[data-testid="now-playing-widget"] [data-testid="context-item-info-subtitles"]'],
   elapsed: ['[data-testid="playback-position"]'],
   remaining: ['[data-testid="playback-duration"]'],
-  cover: ['[data-testid="now-playing-widget"] img', '[data-testid="cover-art-image"]', 'img[src*="i.scdn.co"]'],
+  cover: ['[data-testid="now-playing-widget"] [data-testid="cover-art-image"], [data-testid="now-playing-widget"] [data-testid="cover-art-link"]',
+    '[data-testid="now-playing-bar"] [data-testid="cover-art-image"], [data-testid="now-playing-bar"] [data-testid="cover-art-link"]',
+    '[data-testid="now-playing-widget"] img[src*="i.scdn.co"]'],
 };
 
 export const LOGIC: Record<WebSiteId, SiteLogic> = { yandex: YANDEX, spotify: SPOTIFY };

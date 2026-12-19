@@ -33,10 +33,13 @@ function browserSnapshot(): DiagnosticSnapshot {
   return web;
 }
 
-function writeWeb(entries: DiagnosticSnapshot['entries']) {
+function writeWeb(entries: DiagnosticSnapshot['entries'], requireStorage = false) {
   const previous = browserSnapshot();
   let storage: DiagnosticSnapshot['storage'] = 'browser';
-  try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch { storage = 'session'; }
+  try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch (error) {
+    if (requireStorage) throw error;
+    storage = 'session';
+  }
   web = { ...previous, entries, storage, environment: { ...previous.environment, online } };
   notify();
   return web;
@@ -92,7 +95,7 @@ export const subscribeDiagnostics = (listener: () => void) => {
   return () => { listeners.delete(listener); };
 };
 export const getDiagnostics = async () => desktop()?.snapshot() ?? browserSnapshot();
-export const clearDiagnostics = async () => desktop()?.clear() ?? writeWeb([]);
+export const clearDiagnostics = async () => desktop()?.clear() ?? writeWeb([], true);
 
 export async function saveDiagnostics(t: Text): Promise<boolean> {
   const api = desktop();
