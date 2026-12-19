@@ -1,3 +1,4 @@
+import { liquidGlassEnabled } from '../shared/customization';
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -321,6 +322,11 @@ export function SettingsPage(props: SettingsProps) {
                   </select>
                 </label>
               </>}
+            </SettingCard>
+            <SettingCard title={t("Материал интерфейса")}>
+              <ToggleRow title={t("Жидкое стекло интерфейса")} detail={t("Полупрозрачные панели и мягкий блик при движении. Сохраняется для текущей темы.")}
+                enabled={liquidGlassEnabled(props.effectiveAppearance)}
+                change={() => changeAppearance({ ...appearance, liquidGlass: { ...appearance.liquidGlass, [props.effectiveAppearance.theme]: !liquidGlassEnabled(props.effectiveAppearance) } })} />
             </SettingCard>
             <SettingCard title={t("При запуске")}>
               <label className="setting-row select-row"><span><strong>{t("Раздел при запуске")}</strong><small>{t("Откроется при следующем запуске Luma.")}</small></span>

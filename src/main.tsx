@@ -7,6 +7,7 @@ import './styles.css';
 import './scenes.css';
 import './components/home.css';
 import './macos.css';
+import './liquid-glass.css';
 import './themes.css';
 
 startDiagnostics();

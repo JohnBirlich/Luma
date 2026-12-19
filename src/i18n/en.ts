@@ -1,5 +1,8 @@
 // English UI copy. Keep message placeholders unchanged; music metadata is not translated.
 export const english: Record<string, string> = {
+  "Материал интерфейса": "Interface material",
+  "Жидкое стекло интерфейса": "Liquid Glass interface",
+  "Полупрозрачные панели и мягкий блик при движении. Сохраняется для текущей темы.": "Translucent panels with a soft highlight in motion. Saved for the current theme.",
   "Не удалось прочитать настройки подключения.": "Could not read the connection settings.",
   "Не удалось сохранить настройки подключения. Предыдущие значения не изменились.": "Could not save the connection settings. Your previous values are unchanged.",
   "Запоминать записи Luma, VK, Spotify и Яндекс Музыки на этом устройстве. При отключении новые записи не добавляются.": "Remember Luma, VK, Spotify and Yandex Music plays on this device. Turning this off stops new entries.",

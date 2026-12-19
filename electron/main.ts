@@ -472,6 +472,19 @@ async function createWindow() {
     webSites.close();
     if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; windowCorners = undefined; }
   });
+  // Publish a bounded relative movement, never screen coordinates or pointer data.
+  let previousMotion = owner.getBounds();
+  let lastMotion = 0;
+  owner.on('move', () => {
+    const now = performance.now();
+    if (now - lastMotion < 32 || owner.isDestroyed() || owner.webContents.isDestroyed() || !isAppPage(owner.webContents.getURL())) return;
+    const next = owner.getBounds();
+    const dx = Math.max(-40, Math.min(40, next.x - previousMotion.x));
+    const dy = Math.max(-40, Math.min(40, next.y - previousMotion.y));
+    lastMotion = now;
+    previousMotion = next;
+    if (dx || dy) owner.webContents.send('window:glass-motion', dx, dy);
+  });
   const sendMaximized = () => owner.webContents.send('window:maximized', owner.isMaximized());
   owner.on('maximize', sendMaximized);
   owner.on('unmaximize', sendMaximized);

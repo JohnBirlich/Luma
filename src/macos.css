@@ -577,8 +577,8 @@
 }
 
 @supports (backdrop-filter: blur(1px)) {
-  @media not (prefers-reduced-transparency: reduce) {
-    .app-shell[data-layout='glass'] {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] {
       --liquid-toolbar: linear-gradient(160deg, #ffffffec, #e6effc77 56%, #f8fbffb3), #e3eefa36;
       --liquid-sidebar: linear-gradient(155deg, #feffffdc, #dae7f79c 65%, #f8fbffbc), #e3eefa33;
       --liquid-dock: linear-gradient(168deg, #ffffffeb, #edf5ffc2 48%, #d7e5f799), #f6faff2f;
