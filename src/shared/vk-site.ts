@@ -37,6 +37,9 @@ export interface VkNowPlaying {
   /** Opaque cover key from the app's own cache, so a saved listen keeps its artwork without a VK URL. */
   artwork?: string;
   link?: string; volume?: number; canMute?: boolean; shuffle?: boolean; repeat?: Repeat; favorite?: boolean;
+  /** A rendered switch may be present even when its state is unreadable. */
+  hasShuffle?: boolean; hasRepeat?: boolean;
+  shuffleUnconfirmed?: boolean; repeatUnconfirmed?: boolean;
   /** The rendered player's heart, which is a different control from “add to my music”. */
   liked?: boolean; disliked?: boolean;
 }
@@ -181,6 +184,7 @@ export function readVkNowPlaying(value: unknown): VkNowPlaying | undefined {
   const artwork = title && typeof row.artwork === 'string' && VK_COVER_KEY.test(row.artwork) ? row.artwork : undefined;
   return { title, artist, ...(link && { link }), ...(artwork && { artwork }), playing: row.playing === true, previous, toggle, next, ...(timeline && { timeline }),
     ...(volume !== undefined && { volume, canMute: row.canMute === true }), ...(typeof row.shuffle === 'boolean' && { shuffle: row.shuffle }),
+    ...(row.hasShuffle === true && { hasShuffle: true }), ...(row.hasRepeat === true && { hasRepeat: true }),
     ...(repeat && { repeat }), ...(typeof row.favorite === 'boolean' && { favorite: row.favorite }),
     ...(typeof row.liked === 'boolean' && { liked: row.liked }), ...(typeof row.disliked === 'boolean' && { disliked: row.disliked }) };
 }

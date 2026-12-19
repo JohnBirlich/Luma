@@ -192,6 +192,7 @@ export class WebSites {
     contents.on('dom-ready', () => {
       if (!this.commitDocument(guest)) return;
       this.applyCosmetics(guest);
+      if (site === 'spotify' && this.playerPage(guest)) void this.checkProtectedAudio(guest);
       // A page that reloaded while its pane was closed is told again where it lives.
       if (guest.parked && this.playerPage(guest)) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
       guest.retried = false;
@@ -280,6 +281,28 @@ export class WebSites {
     }
     contents.setAudioMuted(!player);
     return true;
+  }
+
+  /** Capability check only. Never request a license, identifier or persistent session. */
+  private async checkProtectedAudio(guest: Guest) {
+    const generation = guest.documentGeneration;
+    const unsupported = await guest.view.webContents.executeJavaScriptInIsolatedWorld(1482, [{ code: `
+      (async () => {
+        if (location.origin !== 'https://open.spotify.com') return;
+        if (!navigator.requestMediaKeySystemAccess) return true;
+        try {
+          await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+            initDataTypes: ['cenc'], distinctiveIdentifier: 'not-allowed', persistentState: 'not-allowed',
+            audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }]
+          }]);
+          return false;
+        } catch (error) {
+          if (error.name === 'NotSupportedError') return true;
+        }
+      })()` }]).catch(() => undefined);
+    if (typeof unsupported === 'boolean' && generation === guest.documentGeneration && this.playerPage(guest)) {
+      this.publish(guest, { spotifyProtectedAudioUnavailable: unsupported });
+    }
   }
 
   private applyCosmetics(guest: Guest) {

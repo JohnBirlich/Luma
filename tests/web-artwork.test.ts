@@ -130,3 +130,34 @@ test('only exact HTTPS artwork-host and Yandex music-path rules are accepted', (
     assert.equal(allowedWebCoverUrl(bad, 'yandex'), false, bad);
   }
 });
+
+test('Yandex production player without test IDs binds version, credits and music CDN to the exact track', () => {
+  const first = 'https://music-avatars.music.yandex.net/get-music-content/42/album.a.1-1/100x100';
+  const next = first.replace('album.a.1-1', 'other.a.2-1');
+  const { window, session, inspect } = probe('yandex', `
+    <section aria-labelledby="player-region" class="PlayerBarDesktopWithBackgroundProgressBar_root__demo">
+      <div class="PlayerBarDesktopWithBackgroundProgressBar_coverContainer__demo"><img aria-hidden="true" src="${first}"></div>
+      <div aria-hidden="true"><a class="Meta_albumLink__demo" href="/album/1/track/40"><span class="Meta_title__demo">Credo</span></a></div>
+      <a href="/artist/51">Zivert</a><button aria-label="Воспроизведение"></button>
+    </section>`);
+  try {
+    assert.equal(inspect()?.title, 'Credo');
+    assert.ok(inspect()?.controls.toggle);
+    assert.deepEqual(inspect()?.artwork, [first]);
+    session.metadata = { title: 'Credo', artist: 'Zivert', artwork: [{ src: first }] };
+    const title = window.document.querySelector('a')!;
+    title.setAttribute('href', '/album/2/track/41');
+    title.insertAdjacentHTML('afterend', '<span class="Meta_version__demo">&nbsp;итальянская версия</span>');
+    window.document.querySelector('img')!.src = next;
+    const updated = inspect();
+    assert.equal(updated?.title, 'Credo итальянская версия');
+    assert.equal(updated?.titleLink, 'https://music.yandex.ru/album/2/track/41');
+    assert.deepEqual(updated?.artwork, [next]);
+    assert.ok(allowedWebCoverUrl(next, 'yandex'));
+    assert.equal(allowedWebCoverUrl(next, 'spotify'), false);
+    for (const bad of [next + '?x=1', next + '#x', next.replace('.net/', '.net.invalid/'),
+      next.replace('get-music-content', 'get-yapic'), next.replace('100x100', 'orig'), next.replace('/42/', '/%2f/')]) {
+      assert.equal(allowedWebCoverUrl(bad, 'yandex'), false, bad);
+    }
+  } finally { window.close(); }
+});

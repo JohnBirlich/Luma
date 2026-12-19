@@ -39,20 +39,20 @@ export type PlaybackProps = TransportProps & TimelineProps & VolumeProps & {
 export function TransportControls({ hasTrack, canToggle, canShuffle, canRepeat, repeatKnown, shuffleKnown, source, live, playing, shuffle, repeat, hasPrevious, hasNext, togglePlay, toggleShuffle, toggleRepeat, previous, next }: TransportProps) {
   const t = useText();
   const playLabel = live ? t(playing ? "Остановить эфир" : "Слушать эфир") : t(playing ? "Пауза" : "Воспроизвести");
-  const repeatLabel = repeatKnown === false ? t('Переключить повтор') : repeat === 'one' ? t("Повтор: один трек") : repeat === 'all' ? t(source === 'vk' ? 'Повтор: все треки VK' : source === 'web' ? 'Повтор: все треки сервиса' : 'Повтор: вся очередь') : t("Повтор выключен");
+  const repeatLabel = repeatKnown === false ? t('Повтор не подтверждён') : repeat === 'one' ? t("Повтор: один трек") : repeat === 'all' ? t(source === 'vk' ? 'Повтор: все треки VK' : source === 'web' ? 'Повтор: все треки сервиса' : 'Повтор: вся очередь') : t("Повтор выключен");
   const previousLabel = t(live ? 'Предыдущая станция' : 'Предыдущий трек');
   const nextLabel = t(live ? 'Следующая станция' : 'Следующий трек');
-  const shuffleLabel = t(source === 'vk' ? 'Перемешать треки VK' : source === 'web' ? 'Перемешать треки сервиса' : 'Перемешать очередь');
+  const shuffleLabel = shuffleKnown === false ? t('Перемешивание не подтверждено') : t(source === 'vk' ? 'Перемешать треки VK' : source === 'web' ? 'Перемешать треки сервиса' : 'Перемешать очередь');
   return <div className="transport-controls">
-    {(!source || canShuffle) && <button type="button" className="icon-button mode-button" onClick={toggleShuffle} aria-pressed={shuffleKnown === false ? undefined : !live && shuffle}
-      title={shuffleLabel} aria-label={shuffleLabel} disabled={!hasTrack || live}><Shuffle size={17} /></button>}
+    {(!source || canShuffle || (source === 'vk' && shuffleKnown === false)) && <button type="button" className="icon-button mode-button" onClick={toggleShuffle} aria-pressed={shuffleKnown === false ? undefined : !live && shuffle}
+      title={shuffleLabel} aria-label={shuffleLabel} disabled={!hasTrack || live || (!!source && !canShuffle)}><Shuffle size={17} /></button>}
     <button type="button" className="icon-button step-button" onClick={previous} title={previousLabel} aria-label={previousLabel} disabled={!hasPrevious}><SkipBack size={19} fill="currentColor" /></button>
     <button type="button" className="play-button" onClick={togglePlay} title={live ? playLabel : t(playing ? "Пауза (Пробел)" : "Воспроизвести (Пробел)")} aria-label={playLabel} disabled={!hasTrack || canToggle === false}>
       {playing ? <Pause size={18} fill="currentColor" /> : <Play className="play-icon" size={18} fill="currentColor" />}
     </button>
     <button type="button" className="icon-button step-button" onClick={next} title={nextLabel} aria-label={nextLabel} disabled={!hasNext}><SkipForward size={19} fill="currentColor" /></button>
-    {(!source || canRepeat) && <button type="button" className="icon-button mode-button" onClick={toggleRepeat} aria-pressed={repeatKnown === false ? undefined : !live && repeat !== 'off'}
-      title={repeatLabel} aria-label={repeatLabel} disabled={!hasTrack || live}>{repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}</button>}
+    {(!source || canRepeat || (source === 'vk' && repeatKnown === false)) && <button type="button" className="icon-button mode-button" onClick={toggleRepeat} aria-pressed={repeatKnown === false ? undefined : !live && repeat !== 'off'}
+      title={repeatLabel} aria-label={repeatLabel} disabled={!hasTrack || live || (!!source && !canRepeat)}>{repeatKnown !== false && repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}</button>}
   </div>;
 }
 

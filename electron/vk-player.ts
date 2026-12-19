@@ -205,10 +205,12 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   const queueControl = (selector: string, label: RegExp, icon: string) => {
     const visibleRoots = roots.filter(root => visible(root) && !root.closest(header));
     const local = pick(visibleRoots, selector, label, icon, true);
-    if (local) return local;
+    // The site may put the stable class on a span inside a stateful button.
+    const buttonFor = (el?: HTMLElement) => el && (target(el) ?? el);
+    if (local) return buttonFor(local);
     // A compact duplicate is useful when it is the only control, but do not
     // prefer it to a visible toolbar alongside the full transport.
-    return pick(roots, selector, label, icon);
+    return buttonFor(pick(roots, selector, label, icon));
   };
   const controls = {
     ...transport,
@@ -265,7 +267,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   // Read actual state from the active player control, including VKUI renders
   // where the state, tooltip and glyph live on different descendants.
   const modeNodes = (node: HTMLElement) => [node, ...[...node.querySelectorAll(
-    '[aria-pressed], [aria-checked], [data-state], [data-repeat], [data-mode], [aria-label], [title], [data-tooltip], [data-tooltip-content], svg, use, span',
+    '[aria-pressed], [aria-checked], [data-state], [data-active], [data-repeat], [data-mode], [aria-label], [title], [data-tooltip], [data-tooltip-content], svg, use, span',
   )].slice(0, 20)];
   const modeLabels = (nodes: Element[]) => [...new Set(nodes.flatMap(el => {
     const referenced = (el.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/u)
@@ -293,7 +295,14 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
       return [...channels, Math.round(alpha * 255)].map(n => n.toString(16).padStart(2, '0')).join('');
   };
   const themedQueueGlyph = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
-    const glyphs = [...node.querySelectorAll('svg')].slice(0, 4).filter(readable);
+    // A decorative SVG typically has aria-hidden="true" inside an accessible
+    // button. It still paints. Check the button for accessibility, the glyph
+    // only for actual rendering (including hidden duplicates in the same button).
+    const glyphs = [...node.querySelectorAll('svg')].slice(0, 4).filter(svg => {
+      const box = svg.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && !svg.closest('[hidden]')
+        && svg.checkVisibility({ visibilityProperty: true, opacityProperty: !hiddenChrome(node) });
+    });
     const named = glyphs.filter(svg => new RegExp(`(?:^|[#_-])${icon}(?:[_-]|$)`, 'i')
       .test([svg.getAttribute('class'), ...[...svg.querySelectorAll('use')].slice(0, 4).map(child => child.getAttribute('href') ?? child.getAttribute('xlink:href'))].join(' ')));
     const glyph = named.length === 1 ? named[0] : !named.length && glyphs.length === 1 ? glyphs[0] : undefined;
@@ -350,7 +359,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   };
   const queueSwitch = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
     const nodes = modeNodes(node);
-    const explicit = nodes.flatMap(el => ['aria-pressed', 'aria-checked', 'data-state'].map(name => {
+    const explicit = nodes.flatMap(el => ['aria-pressed', 'aria-checked', 'data-state', 'data-active'].map(name => {
       const value = el.getAttribute(name)?.toLowerCase();
       return /^(?:true|on|active|checked)$/.test(value ?? '') ? true
         : /^(?:false|off|inactive|unchecked)$/.test(value ?? '') ? false : undefined;
@@ -363,6 +372,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     const stateClasses = nodes.flatMap(el => [...el.classList]);
     const isModeClass = new RegExp(`^${icon}$|(?:^|[_-])${icon}(?:[_-]|$)`, 'i');
     const on = (name: string) => /^(?:active|on|enabled|selected)$/i.test(name)
+      || /^(?:Audio|Music)?Player(?:Control|Button|Action)*__(?:active|selected)(?:__|$)/i.test(name)
       || (isModeClass.test(name) && /(?:[_-])(?:on|active|enabled|selected)(?:[_-]|$)/i.test(name) && !/(?:[_-])(?:off|inactive|disabled)(?:[_-]|$)/i.test(name));
     const off = (name: string) => /^(?:inactive|off)$/i.test(name)
       || (isModeClass.test(name) && /(?:[_-])(?:off|inactive)(?:[_-]|$)/i.test(name));
@@ -373,7 +383,8 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     const drawn = nodes.filter(el => el.matches('svg, use'))
       .map(el => [el.getAttribute('class'), el.getAttribute('href'), el.getAttribute('xlink:href')].filter(Boolean).join(' ')).join(' ');
     if (new RegExp(`vkuiIcon--${icon}_(?:filled|active)_`, 'i').test(drawn)) return true;
-    if (new RegExp(`vkuiIcon--${icon}_outline_`, 'i').test(drawn)) return false;
+    // VK reuses the outline glyph while the switch is on. Its shape alone
+    // cannot establish "off".
     return agree(modeLabels(nodes).map(value => {
       if (icon === 'shuffle' && /(?:по порядку|disable shuffle|turn off shuffle|выключить перемеш|отключить перемеш)/i.test(value)) return true;
       if (icon === 'repeat' && /(?:без повтора|не повторять|disable repeat|turn off repeat|выключить повтор|отключить повтор)/i.test(value)) return true;
@@ -569,6 +580,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   }
   if (row) sources(row.image).forEach(push);
   return { title, artist, link, playing, previous: !!controls.previous, toggle: !!controls.toggle, next: !!controls.next, timeline,
+    hasShuffle: !!controls.shuffle, hasRepeat: !!controls.repeat,
     shuffle: controls.shuffle && queueSwitch(controls.shuffle, 'shuffle'), repeat: repeatMode(),
     favorite: controls.favorite && (active(controls.favorite) || /^(?:удалить|remove) /i.test(label(controls.favorite)) || !!controls.favorite.querySelector('svg[class*="vkuiIcon--done_"]')),
     liked: controls.like && filled(controls.like, 'like'), disliked: controls.dislike && filled(controls.dislike, 'dislike'),

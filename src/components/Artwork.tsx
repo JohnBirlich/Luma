@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_ARTWORK_URL } from '../data/artwork';
 import type { TrackDisplay } from '../shared/media';
 
@@ -22,14 +22,14 @@ export function Artwork({ track, imageUrl, className = '', lazy, reveal }: Artwo
   // Covers change with the track, so the outgoing image is painted underneath the new
   // one for a moment: every switch becomes a fade instead of a hard cut.
   const [outgoing, setOutgoing] = useState<string>();
-  const [shown, setShown] = useState(src);
+  const shown = useRef(src);
   useEffect(() => {
-    if (src === shown) return;
-    setOutgoing(shown);
-    setShown(src);
+    if (src === shown.current) return;
+    setOutgoing(shown.current);
+    shown.current = src;
     const timer = window.setTimeout(() => setOutgoing(undefined), FADE_MS);
     return () => window.clearTimeout(timer);
-  }, [src, shown]);
+  }, [src]);
   const fallback = src === DEFAULT_ARTWORK_URL;
   const contain = track?.artworkFit === 'contain' && src === track.artworkUrl;
   const load = (image: HTMLImageElement) => {

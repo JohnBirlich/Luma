@@ -324,6 +324,10 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
   display: flex; flex-direction: column;
   border-left: 1px solid var(--line); background: var(--sidebar-bg);
 }
+.queue-panel[data-exiting] {
+  position: absolute; grid-area: auto; right: 0; width: var(--queue-width);
+  top: var(--frame-height); bottom: calc(var(--player-height) + var(--dock-height)); pointer-events: none;
+}
 .queue-scrim { display: none; }
 .queue-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 31px 19px 18px 21px; border-bottom: 1px solid var(--line); }
 .queue-header h2 { font: 800 26px/1.08 var(--display); letter-spacing: -.038em; margin: 5px 0 8px; }
@@ -396,6 +400,10 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .transport-controls { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .step-button { color: #eeebf1; }
 .mode-button { width: 31px; height: 31px; }
+.mode-button:not([aria-pressed])::after {
+  content: '?'; position: absolute; right: 0; top: 0;
+  font: 800 11px/1 var(--display); color: var(--text);
+}
 .mode-button[aria-pressed='true']::after { content: ''; position: absolute; bottom: 0; left: calc(50% - 2px); width: 4px; height: 4px; background: var(--accent); border-radius: 50%; }
 .play-button { flex: none; width: 43px; height: 43px; display: grid; place-items: center; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 50%; transition: background-color .15s, transform .15s; }
 .play-button:hover:not(:disabled) { background: var(--accent-light); transform: scale(1.05); }
@@ -1358,8 +1366,14 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
   position: fixed;
   inset: 0;
   z-index: 2147483647;
-  background: #101116;
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 16px; background: var(--panel-bg, #1e2029) linear-gradient(120deg, var(--accent-fill), transparent);
+  color: var(--text);
 }
+.widget-transition-cover .artwork { width: 52px; height: 52px; flex: none; }
+.widget-transition-cover > div:last-child { min-width: 0; }
+.widget-transition-cover :is(strong, span) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.widget-transition-cover span { color: var(--muted); font-size: 13px; margin-top: 4px; }
 
 .widget-mode > .main-pane { display: none; }
 .widget-mode > .notifications { bottom: 7px; }

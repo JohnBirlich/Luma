@@ -10,6 +10,7 @@ import { Sidebar, TitleBar } from './components/Chrome';
 import type { Page } from './components/Chrome';
 import { LibraryPage, NowPlayingCard } from './components/Collection';
 import { CoverEditor } from './components/CoverEditor';
+import { Artwork } from './components/Artwork';
 import { DesktopWidget } from './components/DesktopWidget';
 import { DiagnosticsPage } from './components/Diagnostics';
 import { Equalizer } from './components/Equalizer';
@@ -261,6 +262,24 @@ export default function App() {
     && !(queueOpen && queueNarrow);
   const webVisible = !!webSite.view && homeVisible && !widgetPending && !homeQuery.trim() && !dropActive
     && !(queueOpen && queueNarrow);
+  // The native VK surface and React present on separate compositors. Take
+  // the queue out of the grid immediately, but retain its last pixels under
+  // the expanding surface during the resize and the next two paints.
+  const [retainQueue, setRetainQueue] = useState(false);
+  const queueExiting = retainQueue && !queueOpen && vkVisible && !queueNarrow;
+  useLayoutEffect(() => {
+    if (!queueExiting) {
+      setRetainQueue(queueOpen && vkVisible && !queueNarrow);
+      return;
+    }
+    let frames = 0;
+    const finish = () => {
+      if (++frames < 3) frame = requestAnimationFrame(finish);
+      else setRetainQueue(false);
+    };
+    let frame = requestAnimationFrame(finish);
+    return () => cancelAnimationFrame(frame);
+  }, [queueExiting, queueOpen, queueNarrow, vkVisible]);
   const openWebGuest = webSite.open;
   const webView = webSite.view;
   useEffect(() => {
@@ -437,8 +456,9 @@ export default function App() {
       flushSync(() => setWidgetPending(true));
       await afterPaint();
       const shown = await desktop.setWidget(enabled);
-      flushSync(() => setWidget(shown));
-      await afterPaint();
+      // Commit the new layout and release the cover together. Keeping it for
+      // two more frames exposed a disabled restore button on the first paint.
+      setWidget(shown);
     } catch {
       setWidget(widget);
       setNotice({ message: "Не удалось переключить режим виджета.", error: true });
@@ -1322,7 +1342,8 @@ export default function App() {
     volume: vkTrack?.volume ?? 0,
     shuffle: vkShuffle,
     repeat: vkRepeat,
-    repeatKnown: vkTrack?.repeat !== undefined, shuffleKnown: vkTrack?.shuffle !== undefined,
+    repeatKnown: vkTrack?.hasRepeat ? vkTrack.repeat !== undefined && !vkTrack.repeatUnconfirmed : undefined,
+    shuffleKnown: vkTrack?.hasShuffle ? vkTrack.shuffle !== undefined && !vkTrack.shuffleUnconfirmed : undefined,
     togglePlay: togglePlayback, previous: () => void vkAction('previous'), next: () => void vkAction('next'), seek: seekRemote,
     toggleRepeat: cycleVkRepeat, toggleShuffle: toggleVkShuffle, toggleMute: () => void vkAction('mute'), setVolume: (value) => void vkAction('volume', value),
     toggleLike: () => void vkAction('like'), toggleDislike: () => void vkAction('dislike'), toggleFavorite: () => void vkAction('favorite'),
@@ -1349,7 +1370,10 @@ export default function App() {
         setDropActive(false);
         handleFiles(Array.from(event.dataTransfer.files));
       }}>
-      {widgetPending && <div className="widget-transition-cover" aria-hidden="true" />}
+      {widgetPending && <div className="widget-transition-cover" aria-hidden="true">
+        <Artwork track={displayTrack} />
+        <div><strong>{displayTrack?.title || 'Luma'}</strong><span>{displayTrack?.artist}</span></div>
+      </div>}
       {!widget && <TitleBar glass={glass} openSettings={openSettings} settingsActive={page === 'settings'} addMusic={choose} busy={working || !ready}
         openRadio={openRadio} radioActive={radioActive} />}
       {!widget && (<Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
@@ -1428,9 +1452,9 @@ export default function App() {
             updateAvailable={updateAvailable} />
         </div>}
       </main>
-      {!widget && queueOpen && <>
+      {!widget && (queueOpen || queueExiting) && <>
         <button type="button" className="queue-scrim" onClick={closeQueue} tabIndex={-1} aria-hidden="true" />
-        <QueuePanel modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
+        <QueuePanel exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
       {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />

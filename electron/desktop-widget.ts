@@ -18,9 +18,12 @@ export function widgetController(owner: BrowserWindow) {
       owner.setMinimumSize(...WIDGET_SIZE);
       owner.setMaximizable(false);
       owner.setResizable(false);
-      owner.setAlwaysOnTop(true, 'floating');
       const [width, height] = WIDGET_SIZE;
       owner.setBounds({ x: Math.max(workArea.x, workArea.x + workArea.width - width - 18), y: Math.max(workArea.y, workArea.y + workArea.height - height - 18), width, height });
+      owner.setAlwaysOnTop(true, 'floating');
+      // Some Windows shells leave a floating window below other apps.
+      // Retry the native topmost flag at normal level after the resize.
+      if (process.platform === 'win32' && !owner.isAlwaysOnTop()) owner.setAlwaysOnTop(true, 'normal');
     } else if (!enabled && previous) {
       const wasFocused = owner.isFocused();
       const { bounds, maximized, onTop } = previous;

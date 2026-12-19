@@ -58,6 +58,7 @@ const lumaViewport = `
   /* Keep the native inline controls reachable instead of hiding the horizontal
      scrollbar over an over-wide toolbar. Limit the adaptation to the player
      itself; artwork cards and VK's internal carousels keep their own layout. */
+  :is(#page_header_cont, #page_header, #top_nav) :is(#top_audio_player, #top_audio_layer_place),
   #page_body :is(.audio_page_player_wrap, .audio_page_player2_wrap, .audio_page_player2,
     .audio_page_player, #audio_page_player, [data-testid="audio-player"], [data-testid="music-player"],
     [data-testid="MusicPlayer"], [class*="AudioPagePlayer__root"], [class*="AudioPlayer__root"],
@@ -65,8 +66,12 @@ const lumaViewport = `
     width: 100% !important; min-width: 0 !important; max-width: 100% !important;
     box-sizing: border-box !important; flex-wrap: wrap !important; height: auto !important;
     & > :not(button, a, input, svg), & :is([class*="__controls"], [class*="__actions"], [class*="__toolbar"],
-      .audio_page_player2_controls, .audio_page_player2_controls_wrap) {
+      .top_audio_player_controls, .top_audio_player_controls_wrap, .audio_page_player2_controls, .audio_page_player2_controls_wrap) {
       min-width: 0 !important; max-width: 100% !important; flex-wrap: wrap !important;
+      box-sizing: border-box !important;
+    }
+    & :is(.top_audio_player_title, .audio_page_player2_title, [class*="AudioInfo__title"]) {
+      min-width: 0 !important; overflow: hidden !important; white-space: nowrap; text-overflow: ellipsis;
     }
   }
 }
@@ -81,6 +86,14 @@ const lumaShell = `
   position: sticky !important; top: 0 !important; inset-inline: 0 auto !important; margin: 0 !important;
   background: none !important; border: 0 !important; box-shadow: none !important;
   opacity: 0 !important; pointer-events: none !important;
+}
+/* Wrapped controls can span multiple rows. Only the outer shell leaves the
+    document flow. Layered important rules outrank the shared extension's
+    sticky positioning without changing the extension itself. */
+@layer lumaVkShell {
+  :is(#page_header_cont, #page_header, #top_nav):not(:is(#page_header_cont, #page_header, #top_nav) *, #page_body *) {
+    position: fixed !important; top: 0 !important; margin: 0 !important;
+  }
 }
 /* Only the controls themselves stay hittable, so VK's delegated presses still land. */
 :is(#page_header_cont, #page_header, #top_nav) :is(button, a, input, [role="button"], [role="switch"], [tabindex]) {
