@@ -1576,9 +1576,20 @@ async function smoke() {
       await click('.music-link-dialog button[type="submit"]');
       await waitFor('Spotify links expose a guarded in-app destination', () => run(`!!document.querySelector('.music-link-target[data-provider="spotify"] .primary-button')`));
       await click('.music-link-target[data-provider="spotify"] .primary-button');
-      await waitFor('the existing Spotify guest navigates to the canonical playlist', () => !spotifyContents.isDestroyed() && spotifyContents.getURL() === spotifyPlaylist);
+      const spotifyArrived = async (url) => !spotifyContents.isDestroyed() && !spotifyContents.isLoadingMainFrame()
+        && spotifyContents.getURL() === url && await spotifyContents.executeJavaScript(`document.readyState === 'complete' && location.href === ${JSON.stringify(url)}`);
+      await waitFor('the existing Spotify guest finishes navigating to the canonical playlist', () => spotifyArrived(spotifyPlaylist));
       const handoff = spotifyPlaylist + '?go=1&sp_cid=discarded&fallback=getapp&app_open_trigger=user_action';
-      await spotifyContents.loadURL(handoff);
+      async function loadSpotifyHandoff() {
+        try { await spotifyContents.loadURL(handoff); }
+        catch (error) {
+          // A superseded main-frame navigation can reject loadURL. Only continue
+          // when the exact handoff nevertheless commits and fully loads.
+          if (error?.errno !== -3) throw error;
+          await waitFor('the Spotify handoff commits despite an aborted navigation', () => spotifyArrived(handoff));
+        }
+      }
+      await loadSpotifyHandoff();
       await waitFor('Spotify app handoff offers an honest fallback rather than a playable track', () => run(`
         document.querySelector('.web-site .vk-site-warning')?.textContent.includes('Воспроизведение внутри Luma не началось.')
         && !document.querySelector('${webDock}')`));
@@ -1590,8 +1601,8 @@ async function smoke() {
       await waitFor('browser fallback opens only the canonical public Spotify link', () => opened.includes(spotifyPlaylist));
       assert.deepEqual(opened.splice(0), [spotifyPlaylist]);
       await click(`${spotifyWarning} button.text-button`);
-      await waitFor('Spotify web retry navigates only to the clean URL', () => spotifyContents.getURL() === spotifyPlaylist);
-      await spotifyContents.loadURL(handoff);
+      await waitFor('Spotify web retry finishes loading only the clean URL', () => spotifyArrived(spotifyPlaylist));
+      await loadSpotifyHandoff();
       await waitFor('a repeated app handoff preserves browser fallback but cannot loop the web retry', () => run(`
         document.querySelector('${spotifyWarning}')?.textContent.includes('Spotify не запустил веб-плеер внутри Luma.')
         && !!document.querySelector('${spotifyWarning} button.primary-button:enabled')
