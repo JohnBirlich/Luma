@@ -166,6 +166,56 @@ test('VK mirrors repeat-all and shuffle from the native themed glyph when labels
   assert.deepEqual(f.counts, ['real-shuffle', 'real-shuffle', 'real-repeat', 'real-repeat', 'real-repeat']);
 });
 
+test('VK reads the scoped desktop hover and pressed icon palette including alpha colors', () => {
+  // Desktop token names/variants from the published vkComDark VKUI theme.
+  const palette = `<style>:root{
+    --vkui--color_icon_accent:#71AAEB;
+    --vkui--color_icon_accent--hover:#77ADEC;
+    --vkui--color_icon_accent--active:#7CB1ED;
+    --vkui--color_icon_medium_alpha:rgba(255,255,255,.48);
+    --vkui--color_icon_medium_alpha--hover:rgba(255,255,255,.52);
+  }</style>`;
+  const f = fixture(palette + player(`
+    <button id="s" aria-label="Слушать в случайном порядке">
+      <svg class="vkuiIcon--shuffle_24"><path style="fill:rgba(255,255,255,.52)"></path></svg></button>
+    <button id="r" aria-label="Повторять">
+      <svg class="vkuiIcon--repeat_24"><path style="stroke:rgba(255,255,255,.48)"></path></svg></button>`));
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.read().repeat, 'off');
+  f.doc.querySelector<SVGElement>('#s path')!.style.fill = 'rgb(119,173,236)';
+  f.doc.querySelector<SVGElement>('#r path')!.style.stroke = 'rgb(124,177,237)';
+  assert.equal(f.read().shuffle, true, 'unchanged tooltip is not an off signal over native hover paint');
+  assert.equal(f.read().repeat, 'all', 'pressed paint can use a distinct theme token');
+});
+
+test('VK recognizes a runtime accent without requiring an unused secondary palette token', () => {
+  const f = fixture('<style>:root{--icon_accent:#71aaeb}</style>' + player(
+    '<button aria-label="Повторять"><svg class="vkuiIcon--repeat_24"><path style="fill:rgb(113,170,235)"></path></svg></button>'));
+  assert.equal(f.read().repeat, 'all');
+  f.doc.querySelector<SVGElement>('path')!.style.fill = 'rgb(114,170,235)';
+  assert.equal(f.read().repeat, undefined, 'an unmatched color is not promoted to on or off');
+});
+
+test('VK reads scoped legacy desktop Appearance tokens without assuming a fixed blue', () => {
+  const f = fixture('<style>:root{--accent:#0077ff;--dynamic_blue:#2688eb;--icon_secondary_alpha:rgba(255,255,255,.4)}</style>' +
+    player('<button aria-label="Слушать в случайном порядке"><svg class="vkuiIcon--shuffle_24"><path style="fill:rgba(255,255,255,.4)"></path></svg></button>'));
+  const glyph = f.doc.querySelector<SVGElement>('path')!;
+  assert.equal(f.read().shuffle, false);
+  glyph.style.fill = 'rgb(38,136,235)';
+  assert.equal(f.read().shuffle, true);
+  glyph.style.fill = 'rgb(113,170,235)';
+  assert.equal(f.read().shuffle, undefined, 'old hard-coded blue is not an active signal');
+});
+
+test('VK reads currentColor consumed by a local SVG sprite rather than the black default fill of use', () => {
+  const f = fixture(`<style>:root{--vkui--color_icon_accent:#71aaeb;--vkui--color_icon_secondary:#828282}</style>
+    <svg><symbol id="repeat_24"><path fill="currentColor"></path></symbol></svg>` + player(
+    '<button aria-label="Повторять"><svg><use href="#repeat_24" style="fill:black;color:rgb(113,170,235)"></use></svg></button>'));
+  assert.equal(f.read().repeat, 'all');
+  f.doc.querySelector('symbol path')!.setAttribute('fill', 'black');
+  assert.equal(f.read().repeat, undefined, 'an unpainted color declaration is not treated as the glyph color');
+});
+
 test('VK does not treat arbitrary or shared theme colors as a definite toggle state', () => {
   const f = fixture('<style>:root{--vkui--color_icon_accent:#2688eb;--vkui--color_icon_secondary:#818c99}</style>' +
     player('<button aria-label="Слушать вперемешку"><svg class="vkuiIcon--shuffle_outline_24"><path style="fill:blue"></path></svg></button>'));

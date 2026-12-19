@@ -1589,6 +1589,7 @@ export const english: Record<string, string> = {
   "Ссылка откроется на официальном сайте сервиса внутри Luma. Воспроизведение зависит от доступности плеера сервиса.": "The link opens the service’s official website inside Luma. Playback depends on whether the service’s player is available.",
   "Сайт сервиса внутри Luma доступен в приложении для Windows.": "The service’s website inside Luma is available in the Windows app.",
   "Открыть сайт в Luma": "Open website in Luma",
+  "Страница Spotify загрузилась, но музыка не играет. Нажмите Play на странице или откройте её в браузере.": "The Spotify page loaded, but music is not playing. Press Play on the page or open it in your browser.",
   "Spotify не запустил веб-плеер внутри Luma. Откройте эту запись в обычном браузере.": "Spotify did not start its web player inside Luma. Open this item in your regular browser.",
   "Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.": "Spotify asked to open its app. Playback did not start inside Luma.",
   "Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.": "Spotify did not show its web player in this window. The site is accessible, but playback controls in Luma are currently unavailable.",

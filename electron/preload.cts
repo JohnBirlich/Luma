@@ -183,7 +183,6 @@ const bridge: DesktopBridge = {
     close: () => { void ipcRenderer.invoke('window:close'); },
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
     setWidget: (enabled) => ipcRenderer.invoke('window:widget', enabled),
-    widgetPainted: () => ipcRenderer.invoke('window:widget-painted'),
     setFullscreen: (fullscreen) => ipcRenderer.invoke('window:set-fullscreen', fullscreen),
     onResume: (callback) => {
       const listener = () => callback();

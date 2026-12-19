@@ -279,11 +279,18 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   };
   const rgbColor = (value: string) => {
     const text = value.trim().toLowerCase();
-    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/u.exec(text)?.[1];
-    if (hex) return hex.length === 3 ? [...hex].map(n => n + n).join('') : hex;
-    const rgb = /^rgba?\(\s*(\d{1,3})[,\s]+(\d{1,3})[,\s]+(\d{1,3})(?:\s*[,/]\s*1(?:\.0+)?)?\s*\)$/u.exec(text);
-    const channels = rgb?.slice(1).map(Number);
-    return channels?.every(n => n <= 255) ? channels.map(n => n.toString(16).padStart(2, '0')).join('') : undefined;
+    const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/u.exec(text)?.[1];
+    if (hex) {
+      const expanded = hex.length <= 4 ? [...hex].map(n => n + n).join('') : hex;
+      const alpha = expanded.length === 8 ? parseInt(expanded.slice(6), 16) : 255;
+      return alpha ? expanded.slice(0, 6) + alpha.toString(16).padStart(2, '0') : undefined;
+    }
+    const rgb = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:\s*[,/]\s*(\d+(?:\.\d+)?|\.\d+)(%)?)?\s*\)$/u.exec(text);
+    if (!rgb) return;
+    const alpha = rgb[4] === undefined ? 1 : Number(rgb[4]) / (rgb[5] ? 100 : 1);
+    const channels = rgb.slice(1, 4).map(Number);
+    if (alpha > 0 && alpha <= 1 && channels.every(n => n <= 255))
+      return [...channels, Math.round(alpha * 255)].map(n => n.toString(16).padStart(2, '0')).join('');
   };
   const themedQueueGlyph = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
     const glyphs = [...node.querySelectorAll('svg')].slice(0, 4).filter(readable);
@@ -294,29 +301,47 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     const styles = getComputedStyle(glyph);
     const vars = [styles, getComputedStyle(node), getComputedStyle(document.documentElement)];
     const colors = (names: readonly string[]) => new Set(names.flatMap(name => {
-      for (const style of vars) {
-        const color = rgbColor(style.getPropertyValue(name));
-        if (color) return [color];
-      }
-      return [];
+      // The public VKUI desktop palette gives the same icon a different paint
+      // when hovered or pressed; a play command must read back under the mouse too.
+      return ['', '--hover', '--active'].flatMap(suffix => {
+        for (const style of vars) {
+          const selected = style.getPropertyValue(name + suffix).trim();
+          if (!selected) continue;
+          const color = rgbColor(selected);
+          return color ? [color] : [];
+        }
+        return [];
+      });
     }));
-    const accented = colors(['--vkui--color_icon_accent', '--vkui--color_icon_accent_themed', '--icon_accent', '--accent']);
+    // Legacy desktop values are defined in VKCOM/Appearance scheme_web.json.
+    const accented = colors(['--vkui--color_icon_accent', '--vkui--color_icon_accent_themed', '--vkui--color_icon_accent_on_dark',
+      '--icon_accent', '--accent', '--dynamic_blue']);
     const neutral = colors(['--vkui--color_icon_secondary', '--vkui--color_icon_tertiary', '--vkui--color_icon_medium',
-      '--icon_secondary', '--icon_tertiary', '--icon_medium']);
-    // This is a match to the site's own accent/secondary palette, not a test of
-    // whether an icon "looks blue". No result for unthemed or conflicting colors.
-    if (!accented.size || !neutral.size) return;
+      '--vkui--color_icon_secondary_alpha', '--vkui--color_icon_tertiary_alpha', '--vkui--color_icon_medium_alpha',
+      '--icon_secondary', '--icon_tertiary', '--icon_medium', '--icon_outline_medium', '--icon_outline_secondary',
+      '--icon_secondary_alpha', '--icon_tertiary_alpha', '--icon_medium_alpha', '--dynamic_gray']);
+    // Match the site's own accent palette, never assume that anything blue is on.
+    // An unrecognized inactive color must not hide a matching known accent.
+    if (!accented.size && !neutral.size) return;
     const shapeColors = [...glyph.querySelectorAll('path, use, circle, line, polygon, polyline, rect')].slice(0, 12).flatMap(shape => {
       const paint = getComputedStyle(shape);
       if (paint.display === 'none' || paint.visibility === 'hidden' || paint.opacity === '0') return [];
-      return ['fill', 'stroke'].flatMap(prop => {
-        const value = paint.getPropertyValue(prop) || shape.getAttribute(prop) || '';
-        // Missing CSS can still inherit color/paint via the SVG node itself.
-        const token = value || styles.getPropertyValue(prop) || glyph.getAttribute(prop) || '';
+      // SVG sprite icons may have the actual currentColor fill on a local symbol
+      // while computed fill on <use> is merely the default black. Prove that the
+      // referenced glyph consumes currentColor before treating it as visible paint.
+      const href = shape.matches('use') && (shape.getAttribute('href') || shape.getAttribute('xlink:href'));
+      const symbol = href && /^#[a-zA-Z0-9_-]+$/.test(href) ? document.getElementById(href.slice(1)) : null;
+      const spriteColor = symbol?.matches('symbol') && (
+        symbol.matches('[fill="currentColor" i], [stroke="currentColor" i]') ||
+        symbol.querySelector('[fill="currentColor" i], [stroke="currentColor" i]')
+      ) ? rgbColor(paint.color || styles.color) : undefined;
+      return [...(spriteColor ? [spriteColor] : []), ...['fill', 'stroke'].flatMap(prop => {
+        if (paint.getPropertyValue(prop + '-opacity') === '0') return [];
+        const token = paint.getPropertyValue(prop) || shape.getAttribute(prop) || styles.getPropertyValue(prop) || glyph.getAttribute(prop) || '';
         if (!token || token === 'none') return [];
         const color = rgbColor(token.toLowerCase() === 'currentcolor' ? paint.color || styles.color : token);
         return color ? [color] : [];
-      });
+      })];
     });
     const paints = shapeColors.length ? shapeColors : [rgbColor(styles.color)];
     if (paints.some(color => color && accented.has(color) && neutral.has(color))) return null;

@@ -420,27 +420,29 @@ export default function App() {
     const desktop = window.luma?.window;
     if (!desktop || switchingWidget.current || presentationOpen) return;
     switchingWidget.current = true;
-    setWidgetPending(true);
+    const afterPaint = () => new Promise<void>((resolve) => {
+      let first = 0, second = 0;
+      const finish = () => {
+        window.clearTimeout(timeout);
+        cancelAnimationFrame(first);
+        cancelAnimationFrame(second);
+        resolve();
+      };
+      const timeout = window.setTimeout(finish, 100);
+      first = requestAnimationFrame(() => { second = requestAnimationFrame(finish); });
+    });
     try {
+      // Paint inside the still-opaque window before moving it. Lowering its
+      // native opacity reveals the desktop, especially on the way out of widget mode.
+      flushSync(() => setWidgetPending(true));
+      await afterPaint();
       const shown = await desktop.setWidget(enabled);
-      flushSync(() => { setWidget(shown); setWidgetPending(false); });
-      // One frame for the native resize and one for the new renderer layout.
-      await new Promise<void>((resolve) => {
-        let first = 0, second = 0;
-        const finish = () => {
-          window.clearTimeout(timeout);
-          cancelAnimationFrame(first);
-          cancelAnimationFrame(second);
-          resolve();
-        };
-        const timeout = window.setTimeout(finish, 180);
-        first = requestAnimationFrame(() => { second = requestAnimationFrame(finish); });
-      });
+      flushSync(() => setWidget(shown));
+      await afterPaint();
     } catch {
       setWidget(widget);
       setNotice({ message: "Не удалось переключить режим виджета.", error: true });
     } finally {
-      await desktop.widgetPainted?.().catch(() => {});
       switchingWidget.current = false;
       setWidgetPending(false);
     }
@@ -1347,6 +1349,7 @@ export default function App() {
         setDropActive(false);
         handleFiles(Array.from(event.dataTransfer.files));
       }}>
+      {widgetPending && <div className="widget-transition-cover" aria-hidden="true" />}
       {!widget && <TitleBar glass={glass} openSettings={openSettings} settingsActive={page === 'settings'} addMusic={choose} busy={working || !ready}
         openRadio={openRadio} radioActive={radioActive} />}
       {!widget && (<Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}

@@ -38,11 +38,15 @@ const lumaViewport = `
     --spa-layout-header-height: 0px !important;
   }
   :scope, :is(#page_wrap, #wrap, #spa_root, #layout_wrapper_root):has(#page_layout),
-  #page_layout, #page_layout #page_body, #page_body :is(#spa_layout_content,#content) {
+  #page_layout, #page_layout :has(#page_body), #page_layout #page_body,
+  #page_body :is(#spa_layout_content,#content) {
     width: 100% !important; min-width: 0 !important; max-width: 100% !important;
     margin-inline: 0 !important; box-sizing: border-box !important;
   }
-  :is(#page_header_cont, #page_header, #top_nav) #page_header_wrap:not(#page_body *) {
+  /* VK can retain the previous JS width on a collapsed fixed header. Keep the
+     shell and its wrapper within the viewport, including when a compact player
+     is attached or a signed-in menu briefly remounts. */
+  :is(#page_header_cont, #page_header, #top_nav, #page_header_wrap):not(#page_body *) {
     width: 100% !important; min-width: 0 !important; max-width: 100% !important;
     margin-inline: 0 !important; box-sizing: border-box !important;
   }
@@ -50,6 +54,21 @@ const lumaViewport = `
   #page_layout, #page_layout :has(#page_body) { display: block !important; padding-top: 0 !important; }
   #page_layout #page_body { float: none !important; }
   :is(#layout_sidebar, #side_bar):not(#page_body *) { display: none !important; }
+
+  /* Keep the native inline controls reachable instead of hiding the horizontal
+     scrollbar over an over-wide toolbar. Limit the adaptation to the player
+     itself; artwork cards and VK's internal carousels keep their own layout. */
+  #page_body :is(.audio_page_player_wrap, .audio_page_player2_wrap, .audio_page_player2,
+    .audio_page_player, #audio_page_player, [data-testid="audio-player"], [data-testid="music-player"],
+    [data-testid="MusicPlayer"], [class*="AudioPagePlayer__root"], [class*="AudioPlayer__root"],
+    [class*="MusicPlayer__root"]) {
+    width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+    box-sizing: border-box !important; flex-wrap: wrap !important; height: auto !important;
+    & > :not(button, a, input, svg), & :is([class*="__controls"], [class*="__actions"], [class*="__toolbar"],
+      .audio_page_player2_controls, .audio_page_player2_controls_wrap) {
+      min-width: 0 !important; max-width: 100% !important; flex-wrap: wrap !important;
+    }
+  }
 }
 `;
 

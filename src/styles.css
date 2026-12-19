@@ -1354,6 +1354,13 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .lyrics-plain { white-space: pre-wrap; }
 
 .app-shell.widget-mode { display: block; }
+.widget-transition-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: #101116;
+}
+
 .widget-mode > .main-pane { display: none; }
 .widget-mode > .notifications { bottom: 7px; }
 .desktop-widget { position: relative; isolation: isolate; display: grid; grid-template-rows: 33px minmax(36px, 1fr) auto 22px;
