@@ -190,6 +190,11 @@ const bridge: DesktopBridge = {
       ipcRenderer.on('player:resume', listener);
       return () => ipcRenderer.removeListener('player:resume', listener);
     },
+    onGlassMotion: (callback) => {
+      const listener = (_event: IpcRendererEvent, dx: number, dy: number) => callback(dx, dy);
+      ipcRenderer.on('window:glass-motion', listener);
+      return () => ipcRenderer.removeListener('window:glass-motion', listener);
+    },
     onWidgetShortcut: (callback) => {
       const listener = () => callback();
       ipcRenderer.on('window:widgetShortcut', listener);

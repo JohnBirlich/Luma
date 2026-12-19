@@ -48,6 +48,7 @@ import { useTrackDetails } from './data/track-details';
 import type { TrackDetails } from './data/track-details';
 import { useMediaSession } from './player/mediaSession';
 import { activeOnlineRefs, catalogQueueRefs, clearListeningHistory, listeningHistorySize, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
+import { useLiquidGlassMotion } from './player/useLiquidGlassMotion';
 import { useSleepTimer } from './player/useSleepTimer';
 import { useUpdateAvailable } from './player/useUpdateAvailable';
 import { verifiedLocalReplacement } from './shared/recording-match';
@@ -68,7 +69,7 @@ import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
 import type { CoverTarget } from './shared/artwork';
-import { defaultAppearance, defaultPlayback, scheduledTheme, shouldAdvanceAfterEnd, themeVariables } from './shared/customization';
+import { defaultAppearance, defaultPlayback, liquidGlassEnabled, scheduledTheme, shouldAdvanceAfterEnd, themeVariables } from './shared/customization';
 import type { Appearance, LibraryLayout } from './shared/customization';
 import { clamp } from './shared/equalizer';
 import { defaultAudioQuality, isMetered } from './shared/audio-quality';
@@ -224,6 +225,8 @@ export default function App() {
   }, [appearance.autoTheme]);
   const effectiveAppearance = useMemo(() => ({ ...appearance, theme: scheduledTheme(appearance, hour) }), [appearance, hour]);
   const glass = effectiveAppearance.theme === 'macos';
+  const liquid = liquidGlassEnabled(effectiveAppearance);
+  useLiquidGlassMotion(shellRef, liquid && appearance.motion, queueOpen, widget);
   useEffect(() => { void window.luma?.window?.setMacRounded?.(glass).catch(() => {}); }, [glass]);
   const metered = useSyncExternalStore(subscribeNetwork, dataSaving);
   const connected = useSyncExternalStore(subscribeConnection, connectionState);
@@ -1357,7 +1360,7 @@ export default function App() {
   }) : webEngaged ? webControls : localControls;
 
   return (
-    <UiText.Provider value={t}><div ref={shellRef} data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
+    <UiText.Provider value={t}><div ref={shellRef} data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-liquid-glass={liquid ? '' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
       onDragEnter={(event) => {
         if (modalOpen || presentationOpen || widget || !filesDragged(event)) return;
         event.preventDefault();

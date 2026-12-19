@@ -49,6 +49,7 @@ export type LibraryLayout = 'list' | 'grid';
 
 export interface Appearance {
   theme: ThemeName;
+  liquidGlass: Partial<Record<ThemeName, boolean>>;
   accent: string | null;
   hero: HeroStyle;
   effect: BackgroundEffect;
@@ -94,7 +95,7 @@ export interface PlaybackPreferences {
 }
 
 export const defaultAppearance: Appearance = {
-  theme: 'amber', accent: null, hero: 'cover', effect: 'aurora', effectStrength: 0.75, effectTempo: 'normal',
+  theme: 'amber', liquidGlass: {}, accent: null, hero: 'cover', effect: 'aurora', effectStrength: 0.75, effectTempo: 'normal',
   audioReactive: true, nativeFullscreen: true, fullscreenQueue: true, compactSidebar: false, coverColors: true, motion: true,
   tabMotion: true, fullNumbers: false, classicDock: false, dataLanguage: 'system', autoTheme: false, dayTheme: 'ocean',
   widgetBackground: 'blur', widgetEffect: 'aurora', libraryLayout: 'list',
@@ -107,12 +108,27 @@ export const defaultPlayback: PlaybackPreferences = {
 };
 export const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
+export function liquidGlassEnabled(appearance: Pick<Appearance, 'theme' | 'liquidGlass'>): boolean {
+  return appearance.liquidGlass[appearance.theme] ?? appearance.theme === 'macos';
+}
+
+function liquidGlassPreferences(value: unknown): Appearance['liquidGlass'] {
+  const result: Appearance['liquidGlass'] = {};
+  if (!value || typeof value !== 'object') return result;
+  for (const theme of Object.keys(THEMES) as ThemeName[]) {
+    const setting = Object.hasOwn(value, theme) ? (value as Record<string, unknown>)[theme] : undefined;
+    if (typeof setting === 'boolean') result[theme] = setting;
+  }
+  return result;
+}
+
 export function readAppearance(value: unknown): Appearance {
   const data = value as Partial<Appearance> | null | undefined;
   const effect: unknown = data?.effect;
   const oldAppearance = data && typeof data === 'object' && HERO_STYLES.includes(data.hero as HeroStyle) && !Object.hasOwn(data, 'effect');
   return {
     theme: typeof data?.theme === 'string' && Object.hasOwn(THEMES, data.theme) ? data.theme : defaultAppearance.theme,
+    liquidGlass: liquidGlassPreferences(data?.liquidGlass),
     accent: isHexColor(data?.accent) ? data.accent.toLowerCase() : null,
     hero: data?.hero && HERO_STYLES.includes(data.hero) ? data.hero : defaultAppearance.hero,
     // Old album backgrounds fall back to the existing layout, without selecting a new effect for the user.
