@@ -18,6 +18,41 @@ const minimal = readMusicOnlyStyle();
  * Luma's own additions to the shared sheet. They live outside its `@scope` block, which
  * only reaches descendants of the VK body, so the header shell itself stays reachable.
  */
+// VK's embedded music route is already vetted by the desktop adapter. The
+// standalone extension's profile-link gate is useful in a normal browser, but
+// in the guest the profile menu can disappear while VK remounts its SPA chrome.
+// Keep only geometry independent of that marker. Leave registration/password
+// layouts, and all non-music routes, to VK.
+const lumaViewport = `
+@scope (body:has(#page_layout #page_body :is(#spa_layout_content, #content)):not(:has(
+  input[type="password"],
+  :is(#page_header_cont, #page_header, #top_nav) a:is([href="/join"], [href^="/join?"], [href="https://vk.ru/join"], [href="https://vk.com/join"])
+))) {
+  :scope, #layout_wrapper_root {
+    --spa-layout-with-scrollbar-width: 100% !important;
+    --spa-layout-with-scrollbar-width-by-js: 100% !important;
+    --spa-layout-width: 100% !important;
+    --spa-layout-sidebar-width: 0px !important;
+    --spa-layout-contnet-width: 100% !important;
+    --spa-layout-content-width: 100% !important;
+    --spa-layout-header-height: 0px !important;
+  }
+  :scope, :is(#page_wrap, #wrap, #spa_root, #layout_wrapper_root):has(#page_layout),
+  #page_layout, #page_layout #page_body, #page_body :is(#spa_layout_content,#content) {
+    width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+    margin-inline: 0 !important; box-sizing: border-box !important;
+  }
+  :is(#page_header_cont, #page_header, #top_nav) #page_header_wrap:not(#page_body *) {
+    width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+    margin-inline: 0 !important; box-sizing: border-box !important;
+  }
+  #page_layout { padding-inline: clamp(6px, 1vw, 16px) !important; }
+  #page_layout, #page_layout :has(#page_body) { display: block !important; padding-top: 0 !important; }
+  #page_layout #page_body { float: none !important; }
+  :is(#layout_sidebar, #side_bar):not(#page_body *) { display: none !important; }
+}
+`;
+
 const lumaShell = `
 /* Luma draws its own transport: VK's header — including the compact player inside it —
    is never painted. It keeps its layout so its controls stay readable and clickable for
@@ -79,7 +114,7 @@ export function vkAppearanceScript(href: string, signIn: boolean) {
   const music = vk && vkMusicPage(href);
   // VK owns authentication layout. Never restyle its QR, fallback sign-in, or
   // dialog layers. On a same-document sign-out, remove our music sheet outright.
-  const css = music && !signIn ? `${minimal}${lumaShell}\n[data-luma-radio] { display: none !important; }`
+  const css = music && !signIn ? `${minimal}${lumaShell}${lumaViewport}\n[data-luma-radio] { display: none !important; }`
     : '';
   return `(${setAppearance.toString()})(...${JSON.stringify([css, page.origin + page.pathname])})`;
 }

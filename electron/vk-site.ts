@@ -26,7 +26,7 @@ import { ProviderCommandGate, commandLane, commandScript } from './provider-comm
 interface CurrentCover { key: string; id: string; cancel: AbortController; image?: VkArtwork }
 
 interface VkView {
-  id: number; owner: BrowserWindow; view: WebContentsView; entry: string; shown: boolean; foreground: boolean;
+  id: number; owner: BrowserWindow; view: WebContentsView; entry: string; slot?: Electron.Rectangle; layoutSerial: number; foreground: boolean;
   windowVisible: boolean; minimized: boolean;
   state: VkSiteState; revision: number; reading: boolean; confirming: boolean; qrStarted: boolean; returnToEntry: boolean; unbind(): void;
   cover?: CurrentCover;
@@ -88,9 +88,6 @@ export class VkSite {
       }
     }
     this.publish(active, { track, engaged, playbackReadAt: Date.now(), cover: active.cover?.image ? `luma://app/media/vk-cover/${active.cover.id}` : undefined });
-    // A page that starts playing outside its native slot is still silent until the
-    // audio is unmuted again, and only engagement can move it out of that state.
-    if (engaged) this.visibility(active);
   }
 
   private async loadCover(active: VkView, cover: CurrentCover, urls: string[]) {
@@ -191,34 +188,39 @@ export class VkSite {
   private layoutView(active: VkView, value: unknown) {
     if (active.view.webContents.isDestroyed()) return;
     const [w, h] = active.owner.getContentSize();
-    const bounds = vkViewBounds(value, active.owner.webContents.getZoomFactor(), w, h);
-    active.shown = !!bounds;
-    this.visibility(active, bounds);
+    active.slot = vkViewBounds(value, active.owner.webContents.getZoomFactor(), w, h);
+    this.visibility(active);
   }
 
   private inForeground(active: VkView) {
     return active.foreground && active.windowVisible && !active.minimized;
   }
 
-  private visibility(active: VkView, bounds?: Electron.Rectangle) {
-    const { owner, view } = active, contents = view.webContents;
+  private visibility(active: VkView) {
+    const { owner, view, slot } = active, contents = view.webContents;
     if (owner.isDestroyed() || contents.isDestroyed()) return;
-    const show = this.inForeground(active) && active.shown && !active.confirming && active.state.phase === 'ready';
+    const show = this.inForeground(active) && !!slot && !active.confirming && active.state.phase === 'ready';
+    const current = view.getBounds();
+    // Never use the native view as the source for remount: it may have retained
+    // an older width during navigation or a hidden catalogue/history operation.
+    const changed = slot && (slot.x !== current.x || slot.y !== current.y
+      || slot.width !== current.width || slot.height !== current.height);
     if (show) {
-      // Polling playback must not reparent the guest and disturb Chromium's viewport.
-      if (bounds || !owner.contentView.children.includes(view)) mountGuestSurface(owner, view, bounds ?? view.getBounds());
+      if (changed || !owner.contentView.children.includes(view)) mountGuestSurface(owner, view, slot);
     } else {
       parkGuestSurface(owner, view);
       // Loading still needs a nonzero viewport for the first player snapshot.
-      if (bounds) view.setBounds(bounds);
+      if (changed) view.setBounds(slot);
     }
     // Only the already-selected, verified music document can outlive its native slot.
     contents.setAudioMuted(!this.musicReady(active) || !(show || active.state.engaged));
   }
 
-  layout(owner: BrowserWindow, id: unknown, value: unknown, foreground: unknown) {
+  layout(owner: BrowserWindow, id: unknown, value: unknown, foreground: unknown, serial: unknown) {
     const active = this.active;
-    if (!active || active.id !== id || active.owner !== owner || typeof foreground !== 'boolean') return;
+    if (!active || active.id !== id || active.owner !== owner || typeof foreground !== 'boolean'
+      || typeof serial !== 'number' || !Number.isSafeInteger(serial) || serial <= active.layoutSerial) return;
+    active.layoutSerial = serial;
     if (!foreground && active.foreground) {
       // A page that has not finished loading keeps working in the background: dropping
       // it here meant every return to the tab started the whole VK catalogue again.
@@ -305,7 +307,7 @@ export class VkSite {
     const restore = () => { active.minimized = false; syncWindow(); };
     const hide = () => { active.windowVisible = false; syncWindow(); };
     const show = () => { active.windowVisible = true; syncWindow(); };
-    const active: VkView = { id, owner, view, entry, shown: false, foreground: true, revision: 0, reading: false, confirming: false, qrStarted: false, returnToEntry: false,
+    const active: VkView = { id, owner, view, entry, layoutSerial: 0, foreground: true, revision: 0, reading: false, confirming: false, qrStarted: false, returnToEntry: false,
       profileNameTries: 0,
       windowVisible: owner.isVisible(), minimized: false,
       state: { host: '', phase: 'loading', back: false, signIn: false }, unbind() {
@@ -499,9 +501,8 @@ export class VkSite {
       }
       const engaged = track?.playing ? true : active.state.engaged;
       if (!active.foreground && !engaged && !active.historyOperation) { this.dispose(active); return; }
-      const started = engaged !== active.state.engaged;
       this.publishTrack(active, track, engaged, snapshot?.artwork);
-      if (started) this.visibility(active);
+      this.visibility(active);
     } catch {
       // Navigation can replace the frame before the read finishes.
       if (this.isLive(active, revision) && !active.foreground && !active.state.engaged && !active.historyOperation) this.dispose(active);
@@ -539,7 +540,7 @@ export class VkSite {
       void task.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
     });
     try {
-      if (!active.shown) {
+      if (!active.slot) {
         const [width, height] = owner.getContentSize();
         active.view.setBounds({ x: 0, y: 0, width: Math.max(1024, width), height: Math.max(720, height) });
       }
@@ -621,7 +622,7 @@ export class VkSite {
     // A background start keeps Luma's own screen in front, so the guest was opened
     // without bounds. Its catalogue only lays out inside a real viewport, so give it
     // the window's size while it stays invisible.
-    if (!active.shown) {
+    if (!active.slot) {
       const [w, h] = active.owner.getContentSize();
       active.view.setBounds({ x: 0, y: 0, width: Math.max(1024, w), height: Math.max(720, h) });
       active.view.setVisible(false);
@@ -683,7 +684,7 @@ export class VkSite {
     const onPage = vkHistoryLink(contents.getURL()) === expected;
     const wasForeground = active.foreground;
     let started = false;
-    if (!active.shown) {
+    if (!active.slot) {
       const [w, h] = active.owner.getContentSize();
       active.view.setBounds({ x: 0, y: 0, width: Math.max(1024, w), height: Math.max(720, h) });
       active.view.setVisible(false);
@@ -790,7 +791,7 @@ export class VkSite {
     const active = this.active, contents = active?.view.webContents;
     if (this.resetting || !active || active.owner !== owner || active.id !== id || !contents || contents.isDestroyed()) return 'rejected';
     active.historyOperation?.abort();
-    const foreground = this.inForeground(active) && active.shown;
+    const foreground = this.inForeground(active) && !!active.slot;
     if (action === 'back' && foreground && contents.navigationHistory.canGoBack()) { contents.navigationHistory.goBack(); return 'applied'; }
     if (action === 'music' && foreground && !active.state.signIn) { this.navigate(active, vkMusicUrlFor(this.settings.vkDomain)); return 'applied'; }
     if (action === 'reload' && foreground) {
@@ -798,7 +799,7 @@ export class VkSite {
       else this.navigate(active, active.entry);
       return 'applied';
     }
-    const canControl = () => this.musicReady(active) && ((this.inForeground(active) && active.shown) || active.state.engaged === true);
+    const canControl = () => this.musicReady(active) && ((this.inForeground(active) && !!active.slot) || active.state.engaged === true);
     if (!canControl() || typeof action !== 'string') return 'rejected';
     const revision = active.revision, url = contents.getURL();
     const lease = this.commandGate(active).begin(commandLane(action), request,

@@ -131,3 +131,59 @@ test('VK understands modern state modifier classes and a repeat-one glyph, never
   f.doc.querySelector('[data-testid="audio-player-shuffle"]')!.className = 'AudioPlayer__shuffle';
   assert.equal(f.read().shuffle, undefined);
 });
+
+test('VK mirrors repeat-all and shuffle from the native themed glyph when labels and outlines stay unchanged', () => {
+  const palette = '<style>:root{--vkui--color_icon_accent:#2688eb;--vkui--color_icon_secondary:#818c99}</style>';
+  const f = fixture(palette + player(`
+    <button id="real-shuffle" aria-label="Слушать вперемешку" title="Слушать в случайном порядке">
+      <svg class="vkuiIcon--shuffle_outline_24"><path style="fill:rgb(129, 140, 153)"></path></svg></button>
+    <button id="real-repeat" aria-label="Повторять" title="Повторять">
+      <svg class="vkuiIcon--repeat_outline_24"><path style="stroke:rgb(129, 140, 153)"></path></svg></button>`));
+  const shuffle = f.doc.querySelector<SVGElement>('#real-shuffle path')!;
+  const repeat = f.doc.querySelector<SVGElement>('#real-repeat path')!;
+  const glyph = f.doc.querySelector('#real-repeat svg')!;
+  let shuffled = false, repeating = 0;
+  f.doc.querySelector('#real-shuffle')!.addEventListener('click', () => {
+    shuffled = !shuffled;
+    shuffle.style.fill = shuffled ? 'rgb(38, 136, 235)' : 'rgb(129, 140, 153)';
+  });
+  f.doc.querySelector('#real-repeat')!.addEventListener('click', () => {
+    repeating = (repeating + 1) % 3;
+    repeat.style.stroke = repeating ? 'rgb(38, 136, 235)' : 'rgb(129, 140, 153)';
+    glyph.setAttribute('class', repeating === 2 ? 'vkuiIcon--repeat_one_24' : 'vkuiIcon--repeat_outline_24');
+  });
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.probe('shuffle'), true);
+  assert.equal(f.read().shuffle, true);
+  assert.equal(f.probe('shuffle'), true);
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.read().repeat, 'off');
+  for (const mode of ['all', 'one', 'off']) {
+    assert.equal(f.probe('repeat'), true);
+    assert.equal(f.read().repeat, mode);
+    assert.equal(f.read().link, currentLink);
+  }
+  assert.deepEqual(f.counts, ['real-shuffle', 'real-shuffle', 'real-repeat', 'real-repeat', 'real-repeat']);
+});
+
+test('VK does not treat arbitrary or shared theme colors as a definite toggle state', () => {
+  const f = fixture('<style>:root{--vkui--color_icon_accent:#2688eb;--vkui--color_icon_secondary:#818c99}</style>' +
+    player('<button aria-label="Слушать вперемешку"><svg class="vkuiIcon--shuffle_outline_24"><path style="fill:blue"></path></svg></button>'));
+  assert.equal(f.read().shuffle, undefined);
+  assert.equal(f.probe('shuffle'), false);
+  f.doc.documentElement.style.setProperty('--vkui--color_icon_secondary', '#2688eb');
+  f.doc.querySelector<SVGElement>('path')!.style.fill = '#2688eb';
+  assert.equal(f.read().shuffle, undefined);
+  assert.equal(f.probe('shuffle'), false);
+  assert.deepEqual(f.counts, []);
+});
+
+test('VK reads the native enabled modifier on classic scoped queue buttons only', () => {
+  const f = fixture('<main><button class="audio_page_player_shuffle audio_page_player_btn_enabled">Catalogue</button></main>' +
+    player(`<button id="shuffle" class="audio_page_player_shuffle" aria-label="Слушать вперемешку"></button>
+      <button class="audio_page_player_repeat audio_page_player_btn_enabled" aria-label="Повторять"></button>`));
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.read().repeat, 'all');
+  f.doc.querySelector('#shuffle')!.classList.add('audio_page_player_btn_enabled');
+  assert.equal(f.read().shuffle, true);
+});

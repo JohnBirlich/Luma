@@ -365,54 +365,96 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const activeMedia = active.length > 0;
   const knownMedia = !!scopedMedia && (scopedMedia.currentTime > 0 || scopedMedia === detached);
   const sounding = activeMedia || (labelPlaying ?? (!knownMedia && sessionState === 'playing'));
-  const title = (meta && meta.title) || playerTitle;
-  const artist = (meta && meta.artist) || playerArtist;
-  // Only a link belonging to the now-playing title is evidence; the open album, playlist
-  // or unrelated track page can stay on screen while the queue changes songs.
   const key = (value: string) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
+  const normalizedArtist = (value: string) => key(value).replace(/\s*[,;&·]\s*/gu, ',');
+  const currentDesktopCard = () => {
+    const selectors = logic.desktopTrackCard;
+    if (!selectors) return undefined;
+    const roots = all([selectors.root]).filter((root) => laidOut(root) && usable(root));
+    const visible = roots.filter(onScreen);
+    const candidates = visible.length ? visible : roots;
+    if (candidates.length !== 1) return undefined;
+    const root = candidates[0];
+    const titles = [...root.querySelectorAll(selectors.title)].filter((el) => laidOut(el) && usable(el) && textFrom(el));
+    const covers = [...root.querySelectorAll(selectors.cover)].filter((el: any) => laidOut(el) && !el.closest('[hidden]'));
+    if (titles.length !== 1 || covers.length !== 1) return undefined;
+    const node: any = titles[0];
+    const anchor = node.closest('a[href]');
+    const path = anchor ? URL.parse(anchor.href, location.href) : null;
+    const link = path?.origin === location.origin && /^\/album\/[1-9]\d{0,14}\/track\/[1-9]\d{0,14}\/?$/u.test(path.pathname)
+      ? path.origin + path.pathname.replace(/\/$/u, '') : undefined;
+    const baseTitle = textFrom(node);
+    // Yandex renders the version beside the title and may put both in the link tooltip.
+    // These are slots of the same official card as the cover, not a document-wide search.
+    const tooltip = String(node.getAttribute('title') ?? '').replace(/\s+/gu, ' ').trim().slice(0, 200);
+    const title = key(tooltip).startsWith(key(baseTitle) + ' ') ? tooltip : baseTitle;
+    const artistLinks = [...root.querySelectorAll(selectors.artist)].filter((el) => laidOut(el) && usable(el)).map(textFrom).filter(Boolean);
+    const artist = [...new Set(artistLinks)].join(', ').slice(0, 200)
+      || textFrom(matchesInPlayer(logic.artist, false).find((el) => root.contains(el) && textFrom(el)));
+    return { root, cover: covers[0], title, baseTitle, artist, link };
+  };
+  const rendered = currentDesktopCard();
+  const title = rendered?.title || meta?.title || playerTitle;
+  const metaTitleMatches = Boolean(meta?.title) && (key(meta.title) === key(title)
+    || Boolean(rendered && key(meta.title) === key(rendered.baseTitle)));
+  const artist = rendered ? rendered.artist || (metaTitleMatches ? meta?.artist || '' : '') : meta?.artist || playerArtist;
+  // Share uses only a link belonging to the now-playing title, never the open catalogue.
   const links = titleNodes.flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
     .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
     .map((anchor) => anchor.href as string);
-  const titleLink = [...new Set(links)].length === 1 ? links[0] : undefined;
+  const titleLink = rendered ? rendered.link : [...new Set(links)].length === 1 ? links[0] : undefined;
   const artwork: string[] = [];
-  const addArtwork = (src: string) => {
-    if (!src || src.length > 2048 || artwork.length >= 6) return;
+  const artworkUrl = (src: string): string | undefined => {
+    if (!src || src.length > 2048) return undefined;
     try {
       const url = new URL(src, doc.baseURI);
-      if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !artwork.includes(url.href)) artwork.push(url.href);
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.port) return url.href;
     } catch { /* invalid image attribute */ }
+    return undefined;
   };
-  if (title && (!playerTitle || key(title) === key(playerTitle))) {
-    // When the two metadata sources disagree (for example during a track change), wait for
-    // them to converge instead of publishing either source's picture beside the other title.
-    const normalizedArtist = (value: string) => key(value).replace(/\s*[,;&·]\s*/gu, ',');
-    const artistsAgree = !meta?.artist || !playerArtist || normalizedArtist(meta.artist) === normalizedArtist(playerArtist);
-    if (artistsAgree) {
-      // Scope the image to the smallest usable player root containing the title and cover
-      // together. Decorative artwork is often aria-hidden; its dimensions matter, not its AX state.
-      const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root) && root.contains(playerTitleNode));
-      const covers = [...new Set(all(logic.cover))];
-      const root = roots.find((candidate) => covers.some((node) => candidate.contains(node) && laidOut(node))
-        && !roots.some((inner) => inner !== candidate && candidate.contains(inner)
-          && covers.some((node) => inner.contains(node) && laidOut(node))));
-      if (root) for (const cover of covers) {
-        if (!root.contains(cover) || !laidOut(cover) || cover.closest('[hidden]')) continue;
-        for (const node of [cover, ...cover.querySelectorAll('img, [style*="background"]')]) {
-          if (!laidOut(node) || node.closest('[hidden]')) continue;
-          const style = getComputedStyle(node);
-          if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
-          // src may already be on the new track while currentSrc still points at the
-          // browser's old decoded image. Prefer the selected track's declared URL.
-          if (node.matches('img')) addArtwork(node.getAttribute('src') || node.currentSrc || '');
-          const match = /url\((['"]?)([^'")]+)\1\)/u.exec(style.backgroundImage);
-          if (match) addArtwork(match[2]);
-          if (artwork.length >= 6) break;
+  const addArtwork = (src: string) => {
+    if (artwork.length >= 6) return;
+    const url = artworkUrl(src);
+    if (url && !artwork.includes(url)) artwork.push(url);
+  };
+  const artistsAgree = !meta?.artist || !artist || normalizedArtist(meta.artist) === normalizedArtist(artist);
+  const playerArtistAgrees = !meta?.artist || !playerArtist || normalizedArtist(meta.artist) === normalizedArtist(playerArtist);
+  if (title && (rendered || ((!playerTitle || key(title) === key(playerTitle)) && playerArtistAgrees))) {
+    // When the exact card is available, all its slots derive from the same track.
+    // In generic layouts keep the metadata agreement guard and scope to the player title.
+    const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root) && root.contains(playerTitleNode));
+    const covers = rendered ? [rendered.cover] : [...new Set(all(logic.cover))];
+    const root = rendered?.root ?? roots.find((candidate) => covers.some((node) => candidate.contains(node) && laidOut(node))
+      && !roots.some((inner) => inner !== candidate && candidate.contains(inner)
+        && covers.some((node) => inner.contains(node) && laidOut(node))));
+    if (root) for (const cover of covers) {
+      if (!root.contains(cover) || !laidOut(cover) || cover.closest('[hidden]')) continue;
+      for (const node of [cover, ...cover.querySelectorAll('img, [style*="background"]')]) {
+        if (!laidOut(node) || node.closest('[hidden]')) continue;
+        const style = getComputedStyle(node);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
+        if (node.matches('img')) {
+          const declared = node.getAttribute('src') || '';
+          const selected = artworkUrl(node.currentSrc);
+          // The official desktop uses 1x/2x variants. Use a decoded responsive URL
+          // only when it is still declared by the current IMG; reject stale currentSrc.
+          const sources = [node, ...(node.closest('picture')?.querySelectorAll('source[srcset]') ?? [])];
+          const srcset = sources.map((source) => String(source.getAttribute('srcset') ?? '')).join(',').slice(0, 4096);
+          if (selected && (selected === artworkUrl(declared) || srcset.split(',').some((item: string) =>
+            artworkUrl(item.trim().split(/\s+/u)[0]) === selected))) addArtwork(selected);
+          addArtwork(declared);
         }
+        const match = /url\((['"]?)([^'")]+)\1\)/u.exec(style.backgroundImage);
+        if (match) addArtwork(match[2]);
         if (artwork.length >= 6) break;
       }
-      if (meta?.title && key(meta.title) === key(title) && Array.isArray(meta.artwork)) {
-        for (const item of meta.artwork.slice(0, 4)) addArtwork(item?.src || '');
-      }
+      if (artwork.length >= 6) break;
+    }
+    // A previous Media Session can still have the same base title. Do not mix it
+    // into an exact DOM card that provides its own image or a distinct version.
+    if ((!rendered || !artwork.length) && metaTitleMatches && artistsAgree && Array.isArray(meta?.artwork)
+      && (!rendered || key(meta.title) === key(rendered.title))) {
+      for (const item of meta.artwork.slice(0, 4)) addArtwork(item?.src || '');
     }
   }
   const snapshot: any = {

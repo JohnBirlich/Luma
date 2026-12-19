@@ -33,9 +33,44 @@ test('Yandex publishes a CSS-only active player cover, not an earlier catalogue 
     assert.equal(inspect()?.titleLink, 'https://music.yandex.ru/album/1/track/40');
     // A guest may briefly keep Media Session metadata from its previous track.
     session.metadata = { title: 'Credo', artist: 'Other artist', artwork: [{ src: decoy }] };
-    assert.deepEqual(inspect()?.artwork, []);
+    assert.deepEqual(inspect()?.artwork, [yandexArt], 'the exact desktop card remains authoritative');
+    assert.equal(inspect()?.artist, 'Zivert');
     session.metadata = { title: 'Credo', artist: 'Zivert', artwork: [{ src: yandexArt }] };
     assert.deepEqual(inspect()?.artwork, [yandexArt]);
+  } finally { window.close(); }
+});
+
+test('Yandex desktop binds the rendered track version and credits to its responsive cover', () => {
+  const img1x = 'https://avatars.mds.yandex.net/get-music-content/42/track-b/100x100';
+  const img2x = img1x.replace('100x100', '200x200');
+  const { window, session, inspect } = probe('yandex', `
+    <main>
+      <a data-test-id="TRACK_TITLE" href="/album/1/track/40">Credo</a>
+      <div data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"><img src="${yandexArt}"></div>
+    </main>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <div data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER">
+        <img src="${img1x}" srcset="${img1x}, ${img2x} 2x">
+      </div>
+      <div class="TrackMeta_titleContainer_withVersion">
+        <a data-test-id="TRACK_TITLE" href="/album/41848530/track/150876627?from=player"
+          title="Credo (итальянская версия)"><span>Credo</span></a><span>(итальянская версия)</span>
+      </div>
+      <div class="TrackMeta_artists"><a href="/artist/42">Wiwo</a><a href="/artist/51">Zivert</a></div>
+    </section>`);
+  try {
+    const image = window.document.querySelector('section img')!;
+    Object.defineProperty(image, 'currentSrc', { configurable: true, value: img2x });
+    session.metadata = { title: 'Credo', artist: 'Zivert', artwork: [{ src: yandexArt }] };
+    assert.deepEqual(inspect()?.artwork, [img2x, img1x]);
+    assert.equal(inspect()?.title, 'Credo (итальянская версия)');
+    assert.equal(inspect()?.artist, 'Wiwo, Zivert');
+    assert.equal(inspect()?.titleLink, 'https://music.yandex.ru/album/41848530/track/150876627');
+
+    Object.defineProperty(image, 'currentSrc', { value: yandexArt });
+    assert.deepEqual(inspect()?.artwork, [img1x], 'a late image from the previous track is not declared by this card');
+    image.remove();
+    assert.deepEqual(inspect()?.artwork, [], 'base-title Media Session data from the previous recording cannot fill a versioned card');
   } finally { window.close(); }
 });
 

@@ -417,20 +417,33 @@ export default function App() {
   const lyrics = useTrackLyrics(canUseLyrics ? current : null, { enabled: !widget && (karaokeOpen || (!presentationOpen && page === 'player' && homeTab === 'home' && !homeQuery.trim())),
     auto: preferences.autoLyrics, connected, playing: player.playing, duration: player.duration });
   const changeWidget = useCallback(async (enabled: boolean) => {
-    if (!window.luma || switchingWidget.current || presentationOpen) return;
+    const desktop = window.luma?.window;
+    if (!desktop || switchingWidget.current || presentationOpen) return;
     switchingWidget.current = true;
-    // Remove the dock, queue (including modal focus) and native guest before shrinking.
-    // On restore, keep the widget until the native window is large enough for the shell.
-    if (enabled) flushSync(() => {
-      setWidgetPending(true);
-      setWidget(true);
-    });
-    else setWidgetPending(true);
-    try { setWidget(await window.luma.window.setWidget(enabled)); }
-    catch {
+    setWidgetPending(true);
+    try {
+      const shown = await desktop.setWidget(enabled);
+      flushSync(() => { setWidget(shown); setWidgetPending(false); });
+      // One frame for the native resize and one for the new renderer layout.
+      await new Promise<void>((resolve) => {
+        let first = 0, second = 0;
+        const finish = () => {
+          window.clearTimeout(timeout);
+          cancelAnimationFrame(first);
+          cancelAnimationFrame(second);
+          resolve();
+        };
+        const timeout = window.setTimeout(finish, 180);
+        first = requestAnimationFrame(() => { second = requestAnimationFrame(finish); });
+      });
+    } catch {
       setWidget(widget);
       setNotice({ message: "Не удалось переключить режим виджета.", error: true });
-    } finally { switchingWidget.current = false; setWidgetPending(false); }
+    } finally {
+      await desktop.widgetPainted?.().catch(() => {});
+      switchingWidget.current = false;
+      setWidgetPending(false);
+    }
   }, [presentationOpen, widget]);
   useEffect(() => {
     const links = window.luma?.musicLinks;

@@ -68,7 +68,7 @@ let window: BrowserWindow | null = null;
 let journal: DesktopDiagnostics | undefined;
 let updates: WindowsUpdates | undefined;
 let pendingMusicLink = musicLinkArgument(process.argv.slice(1));
-let changeWidget: ((enabled: boolean) => boolean) | undefined;
+let desktopWidget: ReturnType<typeof widgetController> | undefined;
 let changeFullscreen: ((fullscreen: boolean) => void) | undefined;
 const floatOutput = new DesktopFloatOutput(process.platform === 'win32' ? (app.isPackaged
   ? join(process.resourcesPath, 'audio', 'LumaFloat.exe') : join(app.getAppPath(), 'dist-native', 'LumaFloat.exe')) : undefined);
@@ -187,7 +187,7 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   // Luma's own playback (a local file or VK Music) took over: every web guest goes quiet.
   ipcMain.handle('web-site:pause', (event) => webSites.pause(appWindow(event)));
   ipcMain.handle('vk-site:open', (event, id, url, bounds) => vkSite.open(appWindow(event), id, url, bounds));
-  ipcMain.handle('vk-site:layout', (event, id, bounds, foreground) => vkSite.layout(appWindow(event), id, bounds, foreground));
+  ipcMain.handle('vk-site:layout', (event, id, bounds, foreground, serial) => vkSite.layout(appWindow(event), id, bounds, foreground, serial));
   ipcMain.handle('vk-site:close', (event, id) => vkSite.close(appWindow(event), id));
   ipcMain.handle('vk-site:command', (event, id, action, fraction) => vkSite.command(appWindow(event), id, action, fraction));
   ipcMain.handle('vk-site:command-tracked', (event, id, action, fraction, request) => vkSite.commandTracked(appWindow(event), id, action, fraction, request));
@@ -377,7 +377,11 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('window:widget', (event, enabled: unknown) => {
     appWindow(event);
     if (typeof enabled !== 'boolean') throw new TypeError('Expected widget state');
-    return changeWidget?.(enabled) ?? false;
+    return desktopWidget?.toggle(enabled) ?? false;
+  });
+  ipcMain.handle('window:widget-painted', (event) => {
+    appWindow(event);
+    desktopWidget?.painted();
   });
   ipcMain.handle('window:close', (event) => appWindow(event).close());
 }
@@ -399,7 +403,7 @@ async function createWindow() {
   owner.webContents.on('render-process-gone', () => { vkSite.close(); webSites.close(); discord.stop(); void floatOutput.stop(); });
   owner.once('closed', () => { discord.stop(); void floatOutput.stop(); });
   window = owner;
-  changeWidget = widgetController(owner);
+  desktopWidget = widgetController(owner);
   // Reserve the chord inside Luma only, before Chromium can handle Ctrl+Shift+R as reload.
   owner.webContents.on('before-input-event', (event, input) => {
     const shortcutKey = input.code === WIDGET_SHORTCUT.code || input.key.toLowerCase() === WIDGET_SHORTCUT.key;
@@ -455,7 +459,7 @@ async function createWindow() {
   owner.on('closed', () => {
     clearTimeout(settle);
     webSites.close();
-    if (window === owner) { window = null; changeFullscreen = undefined; changeWidget = undefined; }
+    if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; }
   });
   const sendMaximized = () => owner.webContents.send('window:maximized', owner.isMaximized());
   owner.on('maximize', sendMaximized);
