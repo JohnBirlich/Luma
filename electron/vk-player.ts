@@ -277,6 +277,52 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     const known = [...new Set(states.filter((state): state is T => state !== undefined))];
     return known.length === 1 ? known[0] : undefined;
   };
+  const rgbColor = (value: string) => {
+    const text = value.trim().toLowerCase();
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/u.exec(text)?.[1];
+    if (hex) return hex.length === 3 ? [...hex].map(n => n + n).join('') : hex;
+    const rgb = /^rgba?\(\s*(\d{1,3})[,\s]+(\d{1,3})[,\s]+(\d{1,3})(?:\s*[,/]\s*1(?:\.0+)?)?\s*\)$/u.exec(text);
+    const channels = rgb?.slice(1).map(Number);
+    return channels?.every(n => n <= 255) ? channels.map(n => n.toString(16).padStart(2, '0')).join('') : undefined;
+  };
+  const themedQueueGlyph = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
+    const glyphs = [...node.querySelectorAll('svg')].slice(0, 4).filter(readable);
+    const named = glyphs.filter(svg => new RegExp(`(?:^|[#_-])${icon}(?:[_-]|$)`, 'i')
+      .test([svg.getAttribute('class'), ...[...svg.querySelectorAll('use')].slice(0, 4).map(child => child.getAttribute('href') ?? child.getAttribute('xlink:href'))].join(' ')));
+    const glyph = named.length === 1 ? named[0] : !named.length && glyphs.length === 1 ? glyphs[0] : undefined;
+    if (!glyph) return;
+    const styles = getComputedStyle(glyph);
+    const vars = [styles, getComputedStyle(node), getComputedStyle(document.documentElement)];
+    const colors = (names: readonly string[]) => new Set(names.flatMap(name => {
+      for (const style of vars) {
+        const color = rgbColor(style.getPropertyValue(name));
+        if (color) return [color];
+      }
+      return [];
+    }));
+    const accented = colors(['--vkui--color_icon_accent', '--vkui--color_icon_accent_themed', '--icon_accent', '--accent']);
+    const neutral = colors(['--vkui--color_icon_secondary', '--vkui--color_icon_tertiary', '--vkui--color_icon_medium',
+      '--icon_secondary', '--icon_tertiary', '--icon_medium']);
+    // This is a match to the site's own accent/secondary palette, not a test of
+    // whether an icon "looks blue". No result for unthemed or conflicting colors.
+    if (!accented.size || !neutral.size) return;
+    const shapeColors = [...glyph.querySelectorAll('path, use, circle, line, polygon, polyline, rect')].slice(0, 12).flatMap(shape => {
+      const paint = getComputedStyle(shape);
+      if (paint.display === 'none' || paint.visibility === 'hidden' || paint.opacity === '0') return [];
+      return ['fill', 'stroke'].flatMap(prop => {
+        const value = paint.getPropertyValue(prop) || shape.getAttribute(prop) || '';
+        // Missing CSS can still inherit color/paint via the SVG node itself.
+        const token = value || styles.getPropertyValue(prop) || glyph.getAttribute(prop) || '';
+        if (!token || token === 'none') return [];
+        const color = rgbColor(token.toLowerCase() === 'currentcolor' ? paint.color || styles.color : token);
+        return color ? [color] : [];
+      });
+    });
+    const paints = shapeColors.length ? shapeColors : [rgbColor(styles.color)];
+    if (paints.some(color => color && accented.has(color) && neutral.has(color))) return null;
+    const readings = paints.flatMap(color => color && accented.has(color) ? [true] : color && neutral.has(color) ? [false] : []);
+    return agree(readings) ?? null;
+  };
   const queueSwitch = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
     const nodes = modeNodes(node);
     const explicit = nodes.flatMap(el => ['aria-pressed', 'aria-checked', 'data-state'].map(name => {
@@ -285,6 +331,10 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
         : /^(?:false|off|inactive|unchecked)$/.test(value ?? '') ? false : undefined;
     })).filter(value => value !== undefined);
     if (explicit.length) return agree(explicit);
+    const classic = icon === 'shuffle'
+      ? '.audio_page_player_shuffle, .audio_page_player2_shuffle, .top_audio_player_shuffle'
+      : '.audio_page_player_repeat, .audio_page_player2_repeat, .top_audio_player_repeat';
+    if (node.matches(classic) && node.matches('.audio_page_player_btn_enabled, .top_audio_player_btn_enabled')) return true;
     const stateClasses = nodes.flatMap(el => [...el.classList]);
     const isModeClass = new RegExp(`^${icon}$|(?:^|[_-])${icon}(?:[_-]|$)`, 'i');
     const on = (name: string) => /^(?:active|on|enabled|selected)$/i.test(name)
@@ -293,6 +343,8 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
       || (isModeClass.test(name) && /(?:[_-])(?:off|inactive)(?:[_-]|$)/i.test(name));
     const classes = stateClasses.flatMap(name => on(name) ? [true] : off(name) ? [false] : []);
     if (classes.length) return agree(classes);
+    const painted = themedQueueGlyph(node, icon);
+    if (painted !== undefined) return painted ?? undefined;
     const drawn = nodes.filter(el => el.matches('svg, use'))
       .map(el => [el.getAttribute('class'), el.getAttribute('href'), el.getAttribute('xlink:href')].filter(Boolean).join(' ')).join(' ');
     if (new RegExp(`vkuiIcon--${icon}_(?:filled|active)_`, 'i').test(drawn)) return true;

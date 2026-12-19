@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { VkBounds, VkCollection, VkHistoryFeedback, VkHistoryFeedbackResult, VkSiteAction, VkSiteState } from '../shared/vk-site';
 
 const initial: VkSiteState = { phase: 'loading', host: '', back: false, signIn: false };
-let nextView = 0;
+let nextView = 0, nextLayout = 0;
 
 interface Session {
   id: number;
@@ -61,7 +61,7 @@ export function useVkSite(onClosed: () => void) {
   }, [api, onClosed, store]);
 
   const layout = useCallback((id: number, bounds: VkBounds | null, foreground: boolean) => {
-    void api?.layout(id, bounds, foreground).catch(() => {});
+    void api?.layout(id, bounds, foreground, ++nextLayout).catch(() => {});
   }, [api]);
 
   const command = useCallback((action: VkSiteAction, ratio?: number) => {

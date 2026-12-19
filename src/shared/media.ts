@@ -124,7 +124,7 @@ export interface DesktopBridge {
   };
   vkSite: {
     open(id: number, url: string, bounds: VkBounds | null): Promise<void>;
-    layout(id: number, bounds: VkBounds | null, foreground: boolean): Promise<void>;
+    layout(id: number, bounds: VkBounds | null, foreground: boolean, serial: number): Promise<void>;
     close(id: number): Promise<void>;
     command(id: number, action: VkSiteAction, fraction?: number): Promise<boolean>;
     commandTracked(id: number, action: VkSiteAction, fraction: number | undefined, request: ProviderCommandRequest): Promise<ProviderCommandResult>;
@@ -219,6 +219,7 @@ export interface DesktopBridge {
     isMaximized(): Promise<boolean>;
     setFullscreen(fullscreen: boolean): Promise<void>;
     setWidget(enabled: boolean): Promise<boolean>;
+    widgetPainted(): Promise<void>;
     onWidgetShortcut(callback: () => void): () => void;
     onResume(callback: () => void): () => void;
     onFullscreen(callback: (fullscreen: boolean) => void): () => void;

@@ -64,7 +64,7 @@ const bridge: DesktopBridge = {
   },
   vkSite: {
     open: (id, url, bounds) => ipcRenderer.invoke('vk-site:open', id, url, bounds),
-    layout: (id, bounds, foreground) => ipcRenderer.invoke('vk-site:layout', id, bounds, foreground),
+    layout: (id, bounds, foreground, serial) => ipcRenderer.invoke('vk-site:layout', id, bounds, foreground, serial),
     close: (id) => ipcRenderer.invoke('vk-site:close', id),
     command: (id, action, fraction) => ipcRenderer.invoke('vk-site:command', id, action, fraction),
     commandTracked: (id, action, fraction, request) => ipcRenderer.invoke('vk-site:command-tracked', id, action, fraction, request),
@@ -183,6 +183,7 @@ const bridge: DesktopBridge = {
     close: () => { void ipcRenderer.invoke('window:close'); },
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
     setWidget: (enabled) => ipcRenderer.invoke('window:widget', enabled),
+    widgetPainted: () => ipcRenderer.invoke('window:widget-painted'),
     setFullscreen: (fullscreen) => ipcRenderer.invoke('window:set-fullscreen', fullscreen),
     onResume: (callback) => {
       const listener = () => callback();

@@ -400,8 +400,9 @@
 }
 /* Keep the internal macOS edge soft without changing native hit testing. */
 .app-shell[data-layout='glass'].widget-mode > .desktop-widget {
-  border-color: transparent;
-  box-shadow: inset 0 1px 5px color-mix(in srgb, var(--widget-rim) 58%, transparent), inset 0 -1px 6px #10192b31;
+  border: 0;
+  background-clip: border-box;
+  box-shadow: inset 0 1px 5px color-mix(in srgb, var(--widget-rim) 24%, transparent), inset 0 -1px 8px #10192b45;
 }
 .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper']) {
   --widget-rim: #ffffffc4; --widget-button: #ffffffad; --widget-button-hover: #fffffff0;

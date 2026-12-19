@@ -695,7 +695,7 @@ async function smoke() {
   const widgetBounds = window.getBounds();
   const widgetTime = await run('document.querySelector("audio").currentTime');
   await click('[aria-label="Виджеты рабочего стола"] button');
-  await waitFor('floating widget opens without replacing the renderer', async () => window.isAlwaysOnTop() && window.getBounds().width < widgetBounds.width
+  await waitFor('floating widget opens without replacing the renderer', async () => window.isAlwaysOnTop() && window.getOpacity() === 1 && window.getBounds().width < widgetBounds.width
     && await run(`document.querySelector('.widget-mode > .desktop-widget')?.dataset.effect === 'liquid' && window.testAudio === document.querySelector('audio')
       && !document.querySelector('#play-queue') && !document.querySelector('.main-pane').inert`));
   assert.equal(BrowserWindow.getAllWindows().length, 1);
@@ -703,7 +703,7 @@ async function smoke() {
     document.querySelector('audio').paused && !!document.querySelector('.widget-mode > .desktop-widget .scene-liquid.scene-moving')
     && !document.querySelector('.main-pane .scene-moving')`));
   await click('.widget-window-buttons [aria-label="Вернуться в плеер"]');
-  await waitFor('widget restores the old window', async () => !window.isAlwaysOnTop() && !await run(`!!document.querySelector('.widget-mode > .desktop-widget')`));
+  await waitFor('widget restores the old window', async () => !window.isAlwaysOnTop() && window.getOpacity() === 1 && !await run(`!!document.querySelector('.widget-mode > .desktop-widget')`));
   assert.deepEqual(window.getBounds(), widgetBounds);
   assert.equal(await run('document.querySelector("audio").currentTime'), widgetTime);
   assert.equal(await run(`document.querySelector('[aria-label="Виджеты рабочего стола"] button').getAttribute('aria-keyshortcuts')`), 'Control+Shift+R');
@@ -713,8 +713,8 @@ async function smoke() {
     window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'R', modifiers: ['control', 'shift'] });
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'R', modifiers: ['control', 'shift'] });
   };
-  const widgetOpen = async () => window.isAlwaysOnTop() && await run(`!!document.querySelector('.widget-mode') && window.testAudio === document.querySelector('audio')`);
-  const widgetClosed = async () => !window.isAlwaysOnTop() && await run(`!document.querySelector('.widget-mode') && window.testAudio === document.querySelector('audio')`);
+  const widgetOpen = async () => window.isAlwaysOnTop() && window.getOpacity() === 1 && await run(`!!document.querySelector('.widget-mode') && window.testAudio === document.querySelector('audio')`);
+  const widgetClosed = async () => !window.isAlwaysOnTop() && window.getOpacity() === 1 && await run(`!document.querySelector('.widget-mode') && window.testAudio === document.querySelector('audio')`);
   let navigations = 0;
   const watchReload = ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) navigations++; };
   window.webContents.on('did-start-navigation', watchReload);
@@ -920,10 +920,10 @@ async function smoke() {
   yandexSession.protocol.handle('https', (request) => fixtureCover('yandex', request.url) ?? (new URL(request.url).origin === 'https://music.yandex.ru'
     ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a>
       <button id="outside-resume" aria-label="Продолжить воспроизведение" onclick="this.dataset.clicked = 'true'">Unrelated catalogue resume</button></main>
-      <section aria-labelledby="player-region">
+      <section aria-labelledby="player-region" data-test-id="PLAYERBAR_DESKTOP">
       <h3 id="player-region">Плеер</h3>
       <audio id="yandex-fixture-level"></audio>
-      <a aria-label="Трек Yandex Fixture Track" href="/album/42/track/51">Yandex Fixture Track</a>
+      <a aria-label="Трек Yandex Fixture Track" data-test-id="TRACK_TITLE" href="/album/42/track/51">Yandex Fixture Track</a>
       <a aria-label="Артист Fixture Artist" href="/artist/51">Fixture Artist</a>
       <span data-test-id="TIMECODE_TIME_START">0:27</span><span data-test-id="TIMECODE_TIME_END">4:00</span>
       <input type="range" min="0" max="240" value="27" data-test-id="TIMECODE_SLIDER" aria-label="Управление таймкодом">
@@ -1491,15 +1491,26 @@ async function smoke() {
         player.prepend(art);
         if (!${changeTrack}) return;
         const title = player.querySelector('a[href*="/track/"]');
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: 'Yandex Fixture Track', artist: 'Fixture Artist',
+          artwork: [{ src: ${JSON.stringify(webCoverFixture.yandex[0])}, sizes: '100x100' }],
+        });
         title.href = '/album/42/track/52';
-        title.textContent = 'Yandex Second Track';
-        title.setAttribute('aria-label', 'Трек Yandex Second Track');
+        title.title = 'Yandex Fixture Track (alternate version)';
+        title.setAttribute('aria-label', 'Трек Yandex Fixture Track (alternate version)');
+        const secondArtist = document.createElement('a');
+        secondArtist.href = '/artist/52';
+        secondArtist.textContent = 'Second Fixture Artist';
+        player.append(secondArtist);
       })()`);
       const homeArt = `${webNow} .hero img.artwork-in`;
       await setYandexArt(0, false);
       const yandexFirst = await checkWebCover('Yandex renders CSS art on dock and Home while parked', 0, [homeArt]);
       await setYandexArt(1, true);
       const yandexSecond = await checkWebCover('Yandex renders different artwork after the track changes', 1, [homeArt]);
+      await waitFor('Yandex mirrors the rendered alternate version and both current credits', () => run(`
+        document.querySelector('${webNow} .hero h2')?.textContent === 'Yandex Fixture Track (alternate version)'
+          && document.querySelector('${webNow} .hero-meta')?.textContent.includes('Fixture Artist, Second Fixture Artist')`));
       assert.notEqual(yandexFirst, yandexSecond);
       await click(`${webNow} [aria-label="Развернуть текущий трек"]`);
       await waitFor('Yandex fullscreen artwork is decoded', () => coverAtWeb(`${webStage} .immersive-art img.artwork-in`, yandexSecond));
@@ -1525,7 +1536,7 @@ async function smoke() {
       await run(`window.lastYandexFixtureState = undefined; void window.luma.webSite.onState((id, state) => {
         if (state.host === 'music.yandex.ru') window.lastYandexFixtureState = state;
       })`);
-      await yandexGuest(`document.querySelector('section a[href*="/track/"]').remove()`);
+      await yandexGuest(`document.querySelector('section a[href*="/track/"]').remove(); navigator.mediaSession.metadata = null`);
       await waitFor('Yandex transport is still known without a title', () => run(`
         window.lastYandexFixtureState?.playbackPlaying === true && !window.lastYandexFixtureState.track`));
       await spotifyContents.executeJavaScript('fixturePlay()', true);
@@ -2012,13 +2023,47 @@ async function smoke() {
         if (!originalQueueOpen) await click(queueToggle);
         await waitFor('VK shrinks to the slot beside an open queue', async () =>
           await run("!!document.querySelector('#play-queue')") && await alignVkGuest());
-        const withQueue = nativeView.getBounds().width;
+        const withQueue = nativeView.getBounds();
         await click(queueToggle);
         await waitFor('closing the queue expands the same VK renderer and native view without a gap', async () =>
-          await run("!document.querySelector('#play-queue')") && await alignVkGuest() && nativeView.getBounds().width > withQueue + 180);
+          await run("!document.querySelector('#play-queue')") && await alignVkGuest() && nativeView.getBounds().width > withQueue.width + 180);
+        const wide = nativeView.getBounds();
+        const zoom = window.webContents.getZoomFactor();
+        const oldCss = Object.fromEntries(Object.entries(withQueue).map(([key, px]) => [key, px / zoom]));
+        await run(`window.luma.vkSite.layout(window.vkFixtureStates.at(-1).id, ${JSON.stringify(oldCss)}, true, 1)`);
+        assert.equal(nativeView.getBounds().width, wide.width, 'a stale layout IPC cannot undo an expanded queue slot');
+
+        // A VK click can rebuild its signed-in chrome and write its last JS-computed width.
+        // Check the catalogue's scroll root, not just the native bounds / window.innerWidth.
+        await guestRun(`(() => {
+          const content = document.querySelector('#page_body'), profile = document.querySelector('#l_pr a');
+          const shell = document.querySelector('#layout_wrapper_root'), toggle = document.createElement('button');
+          if (!content || !profile || !shell) throw new Error('fixture shell is missing');
+          toggle.textContent = 'VK catalogue remount';
+          toggle.addEventListener('click', () => {
+            profile.remove();
+            shell.style.setProperty('--spa-layout-with-scrollbar-width-by-js', '${Math.round(withQueue.width / guest.getZoomFactor())}px');
+          });
+          content.prepend(toggle);
+          toggle.click();
+          toggle.remove();
+          window.restoreVkProfileFixture = () => document.querySelector('#l_pr').prepend(profile);
+        })()`);
+        try {
+          await waitFor('the VK catalogue fills the current viewport after its account menu remounts', async () =>
+            await alignVkGuest() && await guestRun(`(() => {
+              const root = document.documentElement, shell = document.querySelector('#layout_wrapper_root'), page = document.querySelector('#page_body');
+              return !document.querySelector('#l_pr a') && Math.abs(shell.getBoundingClientRect().width - root.clientWidth) <= 2
+                && root.clientWidth - page.getBoundingClientRect().width < 33 && root.scrollWidth <= root.clientWidth + 2;
+            })()`));
+        } finally { await guestRun('window.restoreVkProfileFixture()'); }
+        nativeView.setBounds(withQueue);
+        await waitFor('a native bounds regression is reconciled to the latest slot while VK stays open', async () =>
+          await alignVkGuest() && nativeView.getBounds().width === wide.width);
+
         await click(queueToggle);
         await waitFor('reopening the queue shrinks VK without clipping', async () =>
-          await run("!!document.querySelector('#play-queue')") && await alignVkGuest() && Math.abs(nativeView.getBounds().width - withQueue) <= 1);
+          await run("!!document.querySelector('#play-queue')") && await alignVkGuest() && Math.abs(nativeView.getBounds().width - withQueue.width) <= 1);
       } finally {
         if (!originalQueueOpen && await run("!!document.querySelector('#play-queue')")) await click(queueToggle);
         window.setBounds(vkBounds);
@@ -2778,7 +2823,7 @@ async function smoke() {
     await run(`void (window.macWidgetAudio = document.querySelector('audio'))`);
     const macWidget = '.widget-mode > .desktop-widget[data-widget-layout="macos"]';
     await click('[aria-label="Виджеты рабочего стола"] button');
-    await waitFor('MacOS mini-player keeps the original deck', async () => window.isAlwaysOnTop()
+    await waitFor('MacOS mini-player keeps the original deck', async () => window.isAlwaysOnTop() && window.getOpacity() === 1
       && await run(`!!document.querySelector('${macWidget}') && document.querySelector('audio') === window.macWidgetAudio`));
     assert.deepEqual(await run(`[...document.querySelectorAll('${macWidget} [data-widget-window]')].map(button => button.dataset.widgetWindow)`), ['close', 'minimize', 'restore']);
     assert.ok(await run(`(() => {
