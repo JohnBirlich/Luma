@@ -98,18 +98,20 @@ export function WebSitePanel({ controller, connected, close }: {
       <div><strong>{t('Войдите в {0}', config.label)}</strong><p>{t('Вход проходит на официальном сайте внутри Luma. Luma не читает и не отправляет данные входа — их обрабатывает сам сервис, а сессия хранится отдельно от обычного браузера.')}</p></div>
     </div>}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
-    {(state.warn === 'player-missing' || state.appHandoff) && !state.signIn && <div className="vk-site-warning" role="status">
+    {(state.warn === 'player-missing' || state.appHandoff || state.spotifyWebRetryAwaitingPlayback) && !state.signIn && <div className="vk-site-warning" role="status">
       <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
         : state.appHandoff ? state.appHandoffRetryUsed
           ? 'Spotify не запустил веб-плеер внутри Luma. Откройте эту запись в обычном браузере.'
           : 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
-          : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
-      {site === 'spotify' && <button className={state.appHandoff ? 'button primary-button' : 'text-button'} type="button"
+          : state.spotifyWebRetryAwaitingPlayback
+            ? 'Страница Spotify загрузилась, но музыка не играет. Нажмите Play на странице или откройте её в браузере.'
+            : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
+      {site === 'spotify' && <button className={state.appHandoff || state.spotifyWebRetryAwaitingPlayback ? 'button primary-button' : 'text-button'} type="button"
         disabled={resetting || state.phase !== 'ready'} onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
       {state.appHandoff
         ? (!state.appHandoffRetryUsed && <button className="text-button" type="button" disabled={resetting || state.phase !== 'ready'}
           onClick={() => send('retry-web')}>{t('Попробовать веб-плеер в Luma')}</button>)
-        : <button className="text-button" type="button" disabled={resetting} onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
+        : !state.spotifyWebRetryAwaitingPlayback && <button className="text-button" type="button" disabled={resetting} onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
     </div>}
     {site === 'yandex' && state.track?.playing && (!state.track.canRepeat || !state.track.canShuffle)
       && !state.signIn && !state.warn && <div className="vk-site-warning web-compact-help">

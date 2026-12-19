@@ -41,6 +41,7 @@ interface Guest {
   loaded: string;
   documentGeneration: number;
   spotifyWebRetries: Set<string>;
+  spotifyWebRetryTarget?: string;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -293,11 +294,13 @@ export class WebSites {
     const url = webGuestUrl(guest.site, guest.view.webContents.getURL());
     const host = url?.hostname ?? '';
     const handoffItem = guest.site === 'spotify' ? spotifyWebRetryUrl(url?.href) : undefined;
+    const retryItem = guest.spotifyWebRetryTarget;
+    const retryOnItem = !!retryItem && webItemUrl('spotify', url?.href) === retryItem;
     this.publish(guest, {
       host,
       back: !!this.backEntry(guest),
       signIn: WEB_SITE_CONFIG[guest.site].auth.includes(host),
-      ...(guest.site === 'spotify' ? { appHandoff: !!handoffItem, appHandoffRetryUsed: !!handoffItem && guest.spotifyWebRetries.has(handoffItem) } : {}),
+      ...(guest.site === 'spotify' ? { appHandoff: !!handoffItem, appHandoffRetryUsed: !!handoffItem && guest.spotifyWebRetries.has(handoffItem), spotifyWebRetryAwaitingPlayback: retryOnItem && !handoffItem } : {}),
     });
   }
 
@@ -430,7 +433,12 @@ export class WebSites {
       const current = contents.getURL();
       const target = guest.site === 'spotify' && guest.loaded === current && guest.state.phase === 'ready'
         ? spotifyWebRetryUrl(current, guest.spotifyWebRetries) : undefined;
-      if (!target || !this.load(guest, target)) return false;
+      if (!target) return false;
+      guest.spotifyWebRetryTarget = target;
+      if (!this.load(guest, target)) {
+        guest.spotifyWebRetryTarget = undefined;
+        return false;
+      }
       rememberSpotifyWebRetry(guest.spotifyWebRetries, target);
       this.publish(guest, { appHandoffRetryUsed: true });
       return true;
@@ -614,6 +622,11 @@ export class WebSites {
       if (!this.playerPage(guest)) return;
       const audible = !contents.isAudioMuted() && contents.isCurrentlyAudible();
       const sample = { guest: contents.id, at: performance.now(), audible };
+      if (guest.spotifyWebRetryTarget && (audible || result?.playing)
+        && webItemUrl('spotify', contents.getURL()) === guest.spotifyWebRetryTarget) {
+        guest.spotifyWebRetryTarget = undefined;
+        this.publishSite(guest);
+      }
       if (!result) {
         // A missing DOM probe is not a newer track read. Keep host listening time
         // independent, but do not extend stale metadata while the page is silent.

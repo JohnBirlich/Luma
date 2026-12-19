@@ -219,7 +219,6 @@ export interface DesktopBridge {
     isMaximized(): Promise<boolean>;
     setFullscreen(fullscreen: boolean): Promise<void>;
     setWidget(enabled: boolean): Promise<boolean>;
-    widgetPainted(): Promise<void>;
     onWidgetShortcut(callback: () => void): () => void;
     onResume(callback: () => void): () => void;
     onFullscreen(callback: (fullscreen: boolean) => void): () => void;

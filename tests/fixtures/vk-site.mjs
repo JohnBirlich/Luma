@@ -73,6 +73,19 @@ export function vkDesktopPage(content, { player = '', signedOut = false, legacy 
     <section id="fastchat-reforged-modals"></section>`;
 }
 
+// Models a wide desktop toolbar with a separately sized trailing group. Root
+// native bounds can be correct even though this inline content still clips.
+export const vkWideToolbar = `<div id="fixture-wide-vk-player" class="AudioPagePlayer__root--layout-fixture"
+    style="display:flex; width:1060px; min-width:1060px; height:56px; box-sizing:border-box; align-items:center; gap:0 12px; padding:4px">
+  <div style="display:flex; flex:0 0 530px; min-width:530px; align-items:center; height:44px; gap:8px">
+    <strong>Artist · track and progress</strong><input type="range" aria-label="Wide fixture progress">
+  </div>
+  <div class="AudioPagePlayer__actions--layout-fixture"
+      style="display:flex; flex:0 0 480px; min-width:480px; align-items:center; gap:8px">
+    ${Array.from({ length: 10 }, (_, n) => `<button style="flex:0 0 40px" type="button" aria-label="Fixture action ${n + 1}">⋯</button>`).join('')}
+  </div>
+</div>`;
+
 export const vkPublicPage = vkDesktopPage('<h1>Публичный каталог до входа</h1>', { signedOut: true });
 export const vkQrPage = `<!doctype html><meta charset="utf-8"><div id="box_layer_wrap" style="display:none"><div id="box_layer"><div>Hidden provider dialog shell</div></div></div>
   <h1 id="fixture-qr">Вход ВКонтакте по QR-коду</h1>

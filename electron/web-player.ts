@@ -367,33 +367,37 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const sounding = activeMedia || (labelPlaying ?? (!knownMedia && sessionState === 'playing'));
   const key = (value: string) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
   const normalizedArtist = (value: string) => key(value).replace(/\s*[,;&·]\s*/gu, ',');
-  const currentDesktopCard = () => {
-    const selectors = logic.desktopTrackCard;
+  const currentTrackCard = () => {
+    const selectors = logic.trackCard;
     if (!selectors) return undefined;
-    const roots = all([selectors.root]).filter((root) => laidOut(root) && usable(root));
-    const visible = roots.filter(onScreen);
+    const cards: { root: any; coverSelector: string }[] = selectors.layouts.flatMap(
+      ({ root, cover }: { root: string; cover: string }) => all([root]).map((element) => ({ root: element, coverSelector: cover })));
+    const roots = cards.filter(({ root }) => laidOut(root) && usable(root));
+    const visible = roots.filter(({ root }) => onScreen(root));
     const candidates = visible.length ? visible : roots;
     if (candidates.length !== 1) return undefined;
-    const root = candidates[0];
+    const { root, coverSelector } = candidates[0];
     const titles = [...root.querySelectorAll(selectors.title)].filter((el) => laidOut(el) && usable(el) && textFrom(el));
-    const covers = [...root.querySelectorAll(selectors.cover)].filter((el: any) => laidOut(el) && !el.closest('[hidden]'));
-    if (titles.length !== 1 || covers.length !== 1) return undefined;
+    if (titles.length !== 1) return undefined;
+    const covers = [...root.querySelectorAll(coverSelector)].filter((el: any) => laidOut(el) && !el.closest('[hidden]'));
     const node: any = titles[0];
     const anchor = node.closest('a[href]');
     const path = anchor ? URL.parse(anchor.href, location.href) : null;
     const link = path?.origin === location.origin && /^\/album\/[1-9]\d{0,14}\/track\/[1-9]\d{0,14}\/?$/u.test(path.pathname)
       ? path.origin + path.pathname.replace(/\/$/u, '') : undefined;
     const baseTitle = textFrom(node);
-    // Yandex renders the version beside the title and may put both in the link tooltip.
-    // These are slots of the same official card as the cover, not a document-wide search.
+    // The provider renders the version in a sibling slot. The tooltip can contain only the base title.
+    const versions = [...root.querySelectorAll(selectors.version)].filter((el) => laidOut(el) && usable(el)).map(textFrom).filter(Boolean);
+    const version = versions.length === 1 ? versions[0] : '';
     const tooltip = String(node.getAttribute('title') ?? '').replace(/\s+/gu, ' ').trim().slice(0, 200);
-    const title = key(tooltip).startsWith(key(baseTitle) + ' ') ? tooltip : baseTitle;
+    const title = version && !key(baseTitle).endsWith(' ' + key(version)) ? (baseTitle + ' ' + version).slice(0, 200)
+      : key(tooltip).startsWith(key(baseTitle) + ' ') ? tooltip : baseTitle;
     const artistLinks = [...root.querySelectorAll(selectors.artist)].filter((el) => laidOut(el) && usable(el)).map(textFrom).filter(Boolean);
     const artist = [...new Set(artistLinks)].join(', ').slice(0, 200)
       || textFrom(matchesInPlayer(logic.artist, false).find((el) => root.contains(el) && textFrom(el)));
-    return { root, cover: covers[0], title, baseTitle, artist, link };
+    return { root, cover: covers.length === 1 ? covers[0] : undefined, title, baseTitle, artist, link };
   };
-  const rendered = currentDesktopCard();
+  const rendered = currentTrackCard();
   const title = rendered?.title || meta?.title || playerTitle;
   const metaTitleMatches = Boolean(meta?.title) && (key(meta.title) === key(title)
     || Boolean(rendered && key(meta.title) === key(rendered.baseTitle)));
@@ -423,7 +427,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     // When the exact card is available, all its slots derive from the same track.
     // In generic layouts keep the metadata agreement guard and scope to the player title.
     const roots = all(logic.roots).filter((root) => laidOut(root) && usable(root) && root.contains(playerTitleNode));
-    const covers = rendered ? [rendered.cover] : [...new Set(all(logic.cover))];
+    const covers = rendered ? rendered.cover ? [rendered.cover] : [] : [...new Set(all(logic.cover))];
     const root = rendered?.root ?? roots.find((candidate) => covers.some((node) => candidate.contains(node) && laidOut(node))
       && !roots.some((inner) => inner !== candidate && candidate.contains(inner)
         && covers.some((node) => inner.contains(node) && laidOut(node))));
@@ -440,8 +444,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
           // only when it is still declared by the current IMG; reject stale currentSrc.
           const sources = [node, ...(node.closest('picture')?.querySelectorAll('source[srcset]') ?? [])];
           const srcset = sources.map((source) => String(source.getAttribute('srcset') ?? '')).join(',').slice(0, 4096);
-          if (selected && (selected === artworkUrl(declared) || srcset.split(',').some((item: string) =>
-            artworkUrl(item.trim().split(/\s+/u)[0]) === selected))) addArtwork(selected);
+          const candidates = srcset.split(',').slice(0, 12).map((item: string) => item.trim().split(/\s+/u)[0]);
+          if (selected && (selected === artworkUrl(declared) || candidates.some((src: string) => artworkUrl(src) === selected))) addArtwork(selected);
+          // A parked guest or a just-mutated IMG may not yet expose its new currentSrc.
+          // Only the exact current card may contribute still-declared responsive sources.
+          if (rendered) for (const src of candidates) addArtwork(src);
           addArtwork(declared);
         }
         const match = /url\((['"]?)([^'")]+)\1\)/u.exec(style.backgroundImage);
@@ -450,10 +457,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       }
       if (artwork.length >= 6) break;
     }
-    // A previous Media Session can still have the same base title. Do not mix it
-    // into an exact DOM card that provides its own image or a distinct version.
-    if ((!rendered || !artwork.length) && metaTitleMatches && artistsAgree && Array.isArray(meta?.artwork)
-      && (!rendered || key(meta.title) === key(rendered.title))) {
+    // The previous Media Session can have the exact same title and credits.
+    // An identified first-party card without its own art must remain a placeholder.
+    if (!rendered && metaTitleMatches && artistsAgree && Array.isArray(meta?.artwork)) {
       for (const item of meta.artwork.slice(0, 4)) addArtwork(item?.src || '');
     }
   }

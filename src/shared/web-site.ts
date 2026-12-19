@@ -111,6 +111,8 @@ export interface WebSiteState {
   appHandoff?: boolean;
   /** This guest has already tried the public web address for the same Spotify item. */
   appHandoffRetryUsed?: boolean;
+  /** The retried Spotify page loaded, but playback has not started yet. */
+  spotifyWebRetryAwaitingPlayback?: boolean;
 }
 
 export type WebSiteWarning = 'player-missing';

@@ -379,10 +379,6 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     if (typeof enabled !== 'boolean') throw new TypeError('Expected widget state');
     return desktopWidget?.toggle(enabled) ?? false;
   });
-  ipcMain.handle('window:widget-painted', (event) => {
-    appWindow(event);
-    desktopWidget?.painted();
-  });
   ipcMain.handle('window:close', (event) => appWindow(event).close());
 }
 

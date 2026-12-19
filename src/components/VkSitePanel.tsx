@@ -36,28 +36,21 @@ function SiteView({ view, layout: layoutView, command: send, retry, reset, close
     if (!node || !section || !pane) return;
     pane.scrollTop = 0;
     const shell = pane.closest('.app-shell');
-    let frame = 0, settledFrame = 0;
+    let settledFrame = 0;
     let last = '';
     const sync = (force = false) => {
       const bounds = showBounds(node, pane);
       const key = JSON.stringify(bounds);
       if (force || key !== last) { last = key; layoutView(id, bounds, true); }
     };
-    const layout = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; sync(); });
-    };
-    // Docking/undocking the queue changes the grid, not the native window. A
-    // shell change also gets a post-layout acknowledgement, even if an earlier
-    // measurement for this frame happened to have identical rounded bounds.
+    // Send from the ResizeObserver delivery, before the next paint, rather than
+    // enqueueing another frame with the old width still painted by the native view.
     const reflow = () => {
-      layout();
+      sync();
       cancelAnimationFrame(settledFrame);
-      settledFrame = requestAnimationFrame(() => {
-        settledFrame = requestAnimationFrame(() => { settledFrame = 0; sync(true); });
-      });
+      settledFrame = requestAnimationFrame(() => { settledFrame = 0; sync(true); });
     };
-    const resize = new ResizeObserver(layout);
+    const resize = new ResizeObserver(() => sync());
     resize.observe(node); resize.observe(section); resize.observe(pane);
     const shellLayout = new MutationObserver(reflow);
     if (shell) shellLayout.observe(shell, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-layout', 'data-sidebar'] });
@@ -68,7 +61,6 @@ function SiteView({ view, layout: layoutView, command: send, retry, reset, close
     window.addEventListener('resize', reflow);
     reflow();
     return () => {
-      cancelAnimationFrame(frame);
       cancelAnimationFrame(settledFrame);
       resize.disconnect();
       shellLayout.disconnect();

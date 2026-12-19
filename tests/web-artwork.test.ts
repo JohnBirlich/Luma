@@ -68,9 +68,29 @@ test('Yandex desktop binds the rendered track version and credits to its respons
     assert.equal(inspect()?.titleLink, 'https://music.yandex.ru/album/41848530/track/150876627');
 
     Object.defineProperty(image, 'currentSrc', { value: yandexArt });
-    assert.deepEqual(inspect()?.artwork, [img1x], 'a late image from the previous track is not declared by this card');
+    assert.deepEqual(inspect()?.artwork, [img1x, img2x], 'only the current card’s declared sources survive a late previous image');
     image.remove();
     assert.deepEqual(inspect()?.artwork, [], 'base-title Media Session data from the previous recording cannot fill a versioned card');
+  } finally { window.close(); }
+});
+
+test('Yandex compact card accepts current srcset before Chromium replaces a stale decoded image', () => {
+  const alternate = 'https://avatars.mds.yandex.net/get-music-content/42/track-c/200x200';
+  const { window, session, inspect } = probe('yandex', `
+    <section data-test-id="MOBILE_PLAYERBAR">
+      <div class="PlayerBarMobile_coverContainer__a3JDF"><img srcset="${alternate} 2x"></div>
+      <a data-test-id="TRACK_TITLE" href="/album/1/track/41" title="Credo">Credo</a>
+      <span data-test-id="TRACK_VERSION"> (live)</span><a href="/artist/51">Zivert</a>
+    </section>`);
+  try {
+    const image = window.document.querySelector('img')!;
+    Object.defineProperty(image, 'currentSrc', { value: yandexArt });
+    session.metadata = { title: 'Credo (live)', artist: 'Zivert', artwork: [{ src: yandexArt }] };
+    assert.deepEqual(inspect()?.artwork, [alternate]);
+    assert.equal(inspect()?.title, 'Credo (live)');
+    assert.equal(inspect()?.titleLink, 'https://music.yandex.ru/album/1/track/41');
+    image.remove();
+    assert.deepEqual(inspect()?.artwork, [], 'even same-title stale Media Session artwork cannot fill an authoritative card');
   } finally { window.close(); }
 });
 

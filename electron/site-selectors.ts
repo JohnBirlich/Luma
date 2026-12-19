@@ -51,8 +51,8 @@ export interface SiteLogic {
   /** Time labels, for the builds whose progress bar is not an <audio> element. */
   elapsed: string[];
   remaining: string[];
-  /** Exact card slots rendered together for the current desktop track. */
-  desktopTrackCard?: { root: string; title: string; cover: string; artist: string };
+  /** Exact card slots rendered together for the current track in each responsive layout. */
+  trackCard?: { layouts: { root: string; cover: string }[]; title: string; version: string; artist: string };
   /** Cover containers of the *current* player, never images from the catalogue. */
   cover: string[];
 }
@@ -120,10 +120,19 @@ const YANDEX: SiteLogic = {
   artist: ['[class*="artists"]', 'a[href^="/artist/"][aria-label^="Артист "]', '[class*="PlayerBarTrack"] [class*="artist"]', '[class*="PlayerBar"] [class*="artist"]', '[class*="track__artists"]', '[class*="Meta"] [class*="artist"]'],
   elapsed: ['[data-test-id="TIMECODE_TIME_START"]', '[class*="PlayerBar"] [class*="time"] span', '[class*="PlayerBar"] [class*="time"]', '[class*="progress"] [class*="time"] span'],
   remaining: ['[data-test-id="TIMECODE_TIME_END"]', '[class*="PlayerBar"] [class*="duration"]', '[class*="PlayerBar"] [class*="time"] span:last-child', '[class*="progress"] [class*="duration"]'],
-  desktopTrackCard: {
-    root: '[data-test-id="PLAYERBAR_DESKTOP"]',
+  trackCard: {
+    layouts: [
+      {
+        root: '[data-test-id="PLAYERBAR_DESKTOP"], section[class*="PlayerBarDesktopWithBackgroundProgressBar_root__"]',
+        cover: ':is([data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"], [class*="PlayerBarDesktopWithBackgroundProgressBar_coverContainer__"])',
+      },
+      {
+        root: '[data-test-id="MOBILE_PLAYERBAR"], section[class*="PlayerBarMobile_root__"]',
+        cover: '[class*="PlayerBarMobile_coverContainer__"]',
+      },
+    ],
     title: '[data-test-id="TRACK_TITLE"]',
-    cover: '[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]',
+    version: '[data-test-id="TRACK_VERSION"]',
     artist: 'a[href^="/artist/"]',
   },
   cover: ['[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]',
