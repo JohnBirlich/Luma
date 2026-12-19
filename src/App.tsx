@@ -224,6 +224,7 @@ export default function App() {
   }, [appearance.autoTheme]);
   const effectiveAppearance = useMemo(() => ({ ...appearance, theme: scheduledTheme(appearance, hour) }), [appearance, hour]);
   const glass = effectiveAppearance.theme === 'macos';
+  useEffect(() => { void window.luma?.window?.setMacRounded?.(glass).catch(() => {}); }, [glass]);
   const metered = useSyncExternalStore(subscribeNetwork, dataSaving);
   const connected = useSyncExternalStore(subscribeConnection, connectionState);
   const theme = useMemo(() => themeVariables(effectiveAppearance), [effectiveAppearance]);

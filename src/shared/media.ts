@@ -218,6 +218,7 @@ export interface DesktopBridge {
     close(): void;
     isMaximized(): Promise<boolean>;
     setFullscreen(fullscreen: boolean): Promise<void>;
+    setMacRounded(enabled: boolean): Promise<void>;
     setWidget(enabled: boolean): Promise<boolean>;
     onWidgetShortcut(callback: () => void): () => void;
     onResume(callback: () => void): () => void;
