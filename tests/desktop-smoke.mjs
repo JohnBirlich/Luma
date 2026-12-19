@@ -1792,7 +1792,19 @@ async function smoke() {
           && (!player || (displayed(player) && Math.abs(bar.top) < 1));
       })()`);
       assert.equal(await noLayoutChoice(), true);
-      await waitFor('signed-in VK opens without the general panels by default', () => shellIs('minimal'));
+      try {
+        await waitFor('signed-in VK opens without the general panels by default', () => shellIs('minimal'));
+      } catch (error) {
+        const geometry = await guestRun(`['html', 'body', '#page_layout', '#page_body', '#page_header_cont',
+          '#layout_sidebar', '#fixture-chat', '#top_audio_layer_place'].map(selector => {
+            const node = document.querySelector(selector);
+            if (!node) return [selector, null];
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [selector, x, y, width, height, node.clientWidth, node.scrollWidth, getComputedStyle(node).opacity];
+          })`);
+        console.error('VK shell geometry', JSON.stringify(geometry));
+        throw error;
+      }
       await waitFor('the profile name comes from VK’s own block, not from a link', () => run(`window.vkFixtureStates.at(-1)?.state.user === 'Даниил Ефремов'`));
       assert.equal(await guestRun(`(() => {
         const search = document.querySelector('#fixture-vk-search'); search.focus(); return document.activeElement === search;
