@@ -2868,7 +2868,12 @@ async function smoke() {
         window.setSize(width, 520);
         await waitFor(`MacOS viewport resizes to ${width}×520`, () => run(`innerWidth === ${width} && innerHeight === 520`));
         for (const opened of [false, true]) {
-          if (opened) await click('.player-bar .queue-toggle');
+          if (opened) {
+            // DOM click() does not focus the trigger as a real mouse or keyboard activation does.
+            // Settings now legitimately focuses its heading on entry; don't use that as the opener.
+            await run(`document.querySelector('.player-bar .queue-toggle').focus({ preventScroll: true })`);
+            await click('.player-bar .queue-toggle');
+          }
           await waitFor(`MacOS queue visibility matches ${opened}`, () => run(`!!document.querySelector('#play-queue') === ${opened}`));
           const widthGeometry = await run(`(() => {
             const shell = document.querySelector('.app-shell').getBoundingClientRect();
