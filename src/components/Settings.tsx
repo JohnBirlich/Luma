@@ -1,6 +1,6 @@
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpCircle, AudioLines, Bell, Bug, Check, Globe2, HardDrive, Headphones, Keyboard, Monitor, Music2, Palette, Play, Plug, RotateCcw, Settings2, SlidersHorizontal } from 'lucide-react';
 import { ACCENTS, accentFor, BACKGROUND_EFFECTS, CROSSFADE_TIMES, DATA_LANGUAGES, EFFECT_LABELS, EFFECT_TEMPOS, formatCount, SEEK_STEPS, THEMES, WIDGET_SHORTCUT } from '../shared/customization';
@@ -247,6 +247,8 @@ export function SettingsPage(props: SettingsProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const { labs, update: updateLabs, saving: savingLabs, error: labsError } = useLabSettings();
   const root = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnTo = useRef<{ id: SettingsSectionId; top: number }>(null);
   const formatId = section?.id === 'sound' && props.previewTrack && !props.previewTrack.format && !props.previewTrack.online && !props.previewTrack.demo ? props.previewTrack.id : undefined;
   const [formatProbe, setFormatProbe] = useState<{ id: string; result: Awaited<ReturnType<typeof localLibrary.audioFormat>> }>();
   useEffect(() => {
@@ -259,7 +261,29 @@ export function SettingsPage(props: SettingsProps) {
   }, [formatId]);
   const color = appearance.accent ?? THEMES[appearance.theme].accent;
   const accent = accentFor(appearance);
-  useEffect(() => { root.current?.closest('main')?.scrollTo({ top: 0 }); }, [section]);
+  function openSection(id: SettingsSectionId) {
+    returnTo.current = { id, top: root.current?.closest('main')?.scrollTop ?? 0 };
+    setConfirmClear(false);
+    props.selectSection(id);
+  }
+
+  useLayoutEffect(() => {
+    const main = root.current?.closest('main');
+    if (!main) return;
+
+    if (section) {
+      // A section can also be opened from elsewhere (e.g. the sleep timer).
+      if (returnTo.current?.id !== section.id) returnTo.current = null;
+      main.scrollTo({ top: 0, behavior: 'instant' });
+      heading.current?.focus({ preventScroll: true });
+    } else {
+      const previous = returnTo.current;
+      returnTo.current = null;
+      const entry = previous && root.current?.querySelector<HTMLButtonElement>(`[data-menu-section="${previous.id}"]`);
+      main.scrollTo({ top: previous?.top ?? 0, behavior: 'instant' });
+      (entry || heading.current)?.focus({ preventScroll: true });
+    }
+  }, [section]);
   const back = () => {
     setConfirmClear(false);
     if (section) props.selectSection();
@@ -269,7 +293,7 @@ export function SettingsPage(props: SettingsProps) {
     <div className="page settings-page" ref={root}>
       <header className="page-header settings-header">
         <button type="button" className="icon-button settings-back" aria-label={section ? t("Назад к настройкам") : t("Вернуться на вкладку")} title={t("Назад")} onClick={back}><ArrowLeft size={19} /></button>
-        <div><p className="overline page-kicker"><span />{section ? t("Настройки") : t("Ваш плеер")}</p><h1>{t(section?.label ?? "Настройки")}</h1></div>
+        <div><p className="overline page-kicker"><span />{section ? t("Настройки") : t("Ваш плеер")}</p><h1 ref={heading} tabIndex={-1}>{t(section?.label ?? "Настройки")}</h1></div>
         {!section && <button type="button" className="button outline-button settings-reset" aria-label={t("Сбросить настройки")} onClick={props.reset} disabled={!props.libraryReady} title={t("Вернуть настройки по умолчанию")}><RotateCcw size={16} /> <span>{t("Сбросить настройки")}</span></button>}
       </header>
       <p className="settings-intro">{t(section?.detail ?? "Выберите раздел, чтобы настроить Luma под себя.")}</p>
@@ -277,9 +301,9 @@ export function SettingsPage(props: SettingsProps) {
       <div className="settings-layout">
         <div className="settings-stack">
           {!section && <>
-            <MenuGroup label={t("Плеер")}>{SECTIONS.map((item) => <MenuItem key={item.id} icon={item.icon} title={t(item.label)} detail={t(item.detail)} select={() => { setConfirmClear(false); props.selectSection(item.id); }} />)}</MenuGroup>
-            <MenuGroup label={t("Приложение")}>{APP_SECTIONS.map((item) => <MenuItem key={item.id} icon={item.icon} title={t(item.label)} detail={t(item.detail)}
-              flag={item.id === 'updates' && props.updateAvailable ? 'update-dot' : undefined} select={() => { setConfirmClear(false); props.selectSection(item.id); }} />)}</MenuGroup>
+            <MenuGroup label={t("Плеер")}>{SECTIONS.map((item) => <MenuItem key={item.id} icon={item.icon} title={t(item.label)} detail={t(item.detail)} section={item.id} select={() => openSection(item.id)} />)}</MenuGroup>
+            <MenuGroup label={t("Приложение")}>{APP_SECTIONS.map((item) => <MenuItem key={item.id} icon={item.icon} title={t(item.label)} detail={t(item.detail)} section={item.id}
+              flag={item.id === 'updates' && props.updateAvailable ? 'update-dot' : undefined} select={() => openSection(item.id)} />)}</MenuGroup>
           </>}
           {section?.id === 'look' && <>
             <SettingCard title={t("Темы")} detail={t("Тема применяется ко всему окну. MacOS меняет компоновку: стеклянная навигация и плавающий плеер.")}>

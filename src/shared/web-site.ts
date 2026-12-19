@@ -331,6 +331,8 @@ export interface WebListen {
   artist: string;
   /** Optional Luma-protocol cover of this session; older entries simply have none. */
   cover?: string;
+  /** Canonical provider track page, if the live player identified one. */
+  link?: string;
   at: number;
 }
 
@@ -343,8 +345,10 @@ export const readWebListens = (value: unknown): WebListen[] => {
     const site = readWebSite(data.site);
     const title = text(data.title);
     if (!site || !title) continue;
+    const link = webTrackLink(site, data.link);
     items.push({
       site, title, artist: text(data.artist, 120),
+      ...(link ? { link } : {}),
       ...(typeof data.cover === 'string' && /^luma:\/\/app\/media\/web-cover\/[a-f0-9-]{36}$/u.test(data.cover) ? { cover: data.cover } : {}),
       at: typeof data.at === 'number' && Number.isFinite(data.at) && data.at > 0 ? data.at : 0,
     });
@@ -354,11 +358,20 @@ export const readWebListens = (value: unknown): WebListen[] => {
 
 /** Same listen is not recorded twice in a row; the newest entry stays first. */
 export const rememberWebListen = (list: readonly WebListen[], entry: WebListen): WebListen[] => {
+  const link = webTrackLink(entry.site, entry.link);
+  const current = entry.link === link ? entry : { ...entry, link };
   const same = (other: WebListen) => other.site === entry.site
     && other.title.toLocaleLowerCase() === entry.title.toLocaleLowerCase()
-    && other.artist.toLocaleLowerCase() === entry.artist.toLocaleLowerCase();
-  // The guest is polled while it plays: an unchanged head returns the very same list so
-  // the caller can skip a state update.
-  if (list[0] && same(list[0])) return list as WebListen[];
-  return [entry, ...list.filter((other) => !same(other))].slice(0, 60);
+    && other.artist.toLocaleLowerCase() === entry.artist.toLocaleLowerCase()
+    && (!other.link || !link || other.link === link);
+  const [head, ...tail] = list;
+  // Metadata may arrive after playback starts. Enrich the same listen in place,
+  // but leave its timestamp and list identity alone when nothing new was learned.
+  if (head && same(head)) {
+    const nextLink = head.link ?? link;
+    const nextCover = head.cover ?? entry.cover;
+    if (nextLink === head.link && nextCover === head.cover) return list as WebListen[];
+    return [{ ...head, ...(nextLink ? { link: nextLink } : {}), ...(nextCover ? { cover: nextCover } : {}) }, ...tail];
+  }
+  return [current, ...list.filter((other) => !same(other))].slice(0, 60);
 };

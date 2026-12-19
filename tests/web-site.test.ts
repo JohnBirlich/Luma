@@ -239,3 +239,30 @@ test('a reload clears the warning and starts the count over', () => {
   assert.equal(nextPlayerWarning(watch, { found: false }, 90_000).warn, 'player-missing');
   assert.equal(watch.silent, 3);
 });
+
+test('web history only retains sanitized links to the listed provider’s specific track', () => {
+  const spotify = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
+  const yandex = 'https://music.yandex.ru/album/42/track/51';
+  const from = (link: string) => ({ site: 'yandex', artist: 'Artist', title: 'Track', at: 5, link });
+  const result = readWebListens([
+    from(yandex + '?tracking=private#fragment'),
+    from('https://music.yandex.ru/album/42'),
+    from(spotify),
+    from('https://music.yandex.ru.evil.invalid/album/42/track/51'),
+    { ...from(spotify + '?si=private'), site: 'spotify' },
+  ]);
+  assert.deepEqual(result.map(({ link }) => link), [yandex, undefined, undefined, undefined, spotify]);
+});
+
+test('late link and cover enrich a listen without adding a duplicate or resetting its time', () => {
+  const first = { site: 'yandex' as const, title: 'Credo', artist: 'Zivert', at: 5 };
+  const link = 'https://music.yandex.ru/album/42/track/51';
+  const cover = webCoverUrl('2f1c1b30-3a6e-4a53-9d09-8a3b50f0a1c1');
+  const list = [first];
+  const updated = rememberWebListen(list, { ...first, at: 8, link: link + '?utm_source=fixture', cover });
+  assert.deepEqual(updated, [{ ...first, link, cover }]);
+  assert.equal(rememberWebListen(updated, { ...first, at: 9 }), updated, 'missing later samples do not erase metadata');
+  const other = rememberWebListen(updated, { ...first, at: 11, link: 'https://music.yandex.ru/album/42/track/53' });
+  assert.equal(other.length, 2, 'distinct track links can distinguish recordings with the same displayed name');
+  assert.equal(other[0].at, 11);
+});
