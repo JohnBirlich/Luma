@@ -386,7 +386,7 @@
 [data-layout='glass'] .hub-shelf :is(.topic-detail,.playlist-editor,.hub-chips > button:not([aria-pressed='true'])) { background: var(--glass-lens); }
 /* The macOS mini-player uses desktop window chrome, not a reduced copy of the main player. */
 .app-shell[data-layout='glass'].widget-mode { background: #e3e7ee; }
-.app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:not([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper'])) { background: #1b1d28; }
+.app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-effect], :not([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper']))) { background: #1b1d28; }
 .desktop-widget[data-widget-layout='macos'] {
   --widget-rim: #ffffff33;
   --widget-button: #ffffff12;
@@ -397,6 +397,11 @@
   border: 1px solid var(--widget-rim); border-radius: 20px;
   box-shadow: inset 0 1px 0 var(--widget-rim), inset 0 -1px 0 #12172626;
   font-family: var(--display);
+}
+/* Keep the internal macOS edge soft without changing native hit testing. */
+.app-shell[data-layout='glass'].widget-mode > .desktop-widget {
+  border-color: transparent;
+  box-shadow: inset 0 1px 5px color-mix(in srgb, var(--widget-rim) 58%, transparent), inset 0 -1px 6px #10192b31;
 }
 .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper']) {
   --widget-rim: #ffffffc4; --widget-button: #ffffffad; --widget-button-hover: #fffffff0;

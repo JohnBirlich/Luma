@@ -25,7 +25,7 @@ import { isGeniusPage } from '../src/shared/genius.js';
 import { isOpenwhydSourceLink } from '../src/shared/openwhyd.js';
 import { isRadioBrowserPage } from '../src/shared/radio-browser.js';
 import { LISTENBRAINZ_ABOUT, MUSIC_SERVICE_GUIDES } from '../src/shared/music-services.js';
-import { probeNetwork } from './system.js';
+import { probeNetwork, systemName } from './system.js';
 import { DesktopLabs } from './labs.js';
 import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
@@ -485,7 +485,7 @@ if (!app.requestSingleInstanceLock()) {
     updates = new WindowsUpdates(info.version, !supported ? 'development' : portable ? 'portable' : signer ? 'signed' : 'manual',
       signer, app.getPath('temp'), (input, init) => input === LATEST_RELEASE_API ? net.fetch(input, init) : globalThis.fetch(input, init),
       (path, pin) => verifyWindowsSigner(helper, path, pin));
-    journal = await DesktopDiagnostics.open(app.getPath('userData'), info);
+    journal = await DesktopDiagnostics.open(app.getPath('userData'), info, await systemName(), () => net.isOnline());
     journal.main('desktop.start');
     Menu.setApplicationMenu(null);
     session.defaultSession.setUserAgent(session.defaultSession.getUserAgent(), `${RUSSIAN_LOCALE},ru`);

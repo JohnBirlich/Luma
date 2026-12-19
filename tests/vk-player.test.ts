@@ -90,3 +90,44 @@ test('VK does not click a catalogue repeat button or an unreadable player repeat
   assert.equal(unknown.probe('repeat'), true);
   assert.deepEqual(unknown.counts, ['inside']);
 });
+
+test('VK reads current nested UI state across the shuffle and repeat cycle, not stale labels', () => {
+  const f = fixture(player(`
+    <button id="shuffle" aria-label="Слушать вперемешку"><span data-state="unchecked"><svg class="vkuiIcon--shuffle_24"></svg></span></button>
+    <button id="repeat" aria-label="Повторять"><span data-mode="off"><svg class="vkuiIcon--repeat_24"></svg></span></button>
+  `));
+  const shuffle = f.doc.querySelector('#shuffle span')!;
+  const repeat = f.doc.querySelector('#repeat span')!;
+  f.doc.querySelector('#shuffle')!.addEventListener('click', () =>
+    shuffle.setAttribute('data-state', shuffle.getAttribute('data-state') === 'checked' ? 'unchecked' : 'checked'));
+  f.doc.querySelector('#repeat')!.addEventListener('click', () => repeat.setAttribute('data-mode',
+    repeat.getAttribute('data-mode') === 'off' ? 'all' : repeat.getAttribute('data-mode') === 'all' ? 'one' : 'off'));
+  assert.equal(f.read().shuffle, false);
+  f.probe('shuffle');
+  assert.equal(f.read().shuffle, true);
+  f.probe('shuffle');
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.read().repeat, 'off');
+  for (const mode of ['all', 'one', 'off']) {
+    assert.equal(f.probe('repeat'), true);
+    assert.equal(f.read().repeat, mode);
+    assert.equal(f.read().link, currentLink);
+  }
+  shuffle.removeAttribute('data-state');
+  f.doc.querySelector('#shuffle')!.setAttribute('aria-label', 'Перемешивание');
+  assert.equal(f.read().shuffle, undefined);
+  assert.equal(f.probe('shuffle'), false);
+  assert.equal(f.counts.length, 5);
+});
+
+test('VK understands modern state modifier classes and a repeat-one glyph, never a generic icon', () => {
+  const f = fixture(player(`
+    <button data-testid="audio-player-shuffle" class="AudioPlayer__shuffle--selected__k2">
+      <svg class="vkuiIcon--shuffle_24"></svg></button>
+    <button data-testid="audio-player-repeat" aria-pressed="true"><svg><use href="#vkuiIcon--repeat_1_24"></use></svg></button>
+  `));
+  assert.equal(f.read().shuffle, true);
+  assert.equal(f.read().repeat, 'one');
+  f.doc.querySelector('[data-testid="audio-player-shuffle"]')!.className = 'AudioPlayer__shuffle';
+  assert.equal(f.read().shuffle, undefined);
+});

@@ -552,3 +552,100 @@ test('Yandex never clicks ambiguous, conflicting, or inert resume controls', () 
     } finally { window.close(); }
   }
 });
+
+test('Yandex desktop timecode is itself a native range and commits a deferred seek on release', () => {
+  const { window } = probe('yandex', `
+    <main><input id="catalogue" type="range" min="0" max="294" value="15"></main>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <span data-test-id="TRACK_TITLE">Native range</span>
+      <span id="current" data-test-id="TIMECODE_TIME_START">0:15</span>
+      <span data-test-id="TIMECODE_TIME_END">4:54</span>
+      <input id="seek" data-test-id="TIMECODE_SLIDER" type="range" max="294" value="15">
+    </section>`, 'https://music.yandex.ru/home');
+  try {
+    const slider = window.document.querySelector<HTMLInputElement>('#seek')!;
+    const events: string[] = [];
+    let scrubbing = false, committed = 15, observed = 15;
+    slider.addEventListener('mousedown', () => { events.push('down'); scrubbing = true; });
+    slider.addEventListener('input', () => {
+      events.push('input');
+      if (scrubbing) observed = slider.valueAsNumber;
+    });
+    slider.addEventListener('mouseup', () => {
+      events.push('up');
+      if (scrubbing) committed = observed;
+      scrubbing = false;
+    });
+    const read = () => readWebProbe(window.eval(webInspectScript('yandex')))!;
+    const before = read();
+    assert.equal(before.mediaSeekable, true);
+    assert.equal(window.eval(webSeekScript('yandex', .5)), true);
+    assert.deepEqual(events, ['down', 'input', 'up']);
+    assert.equal(committed, 147);
+    assert.equal(window.document.querySelector<HTMLInputElement>('#catalogue')!.valueAsNumber, 15);
+    assert.equal(webCommandConfirmed('seek', before, read(), .5), false, 'a value set by us is not independent confirmation');
+    window.document.querySelector('#current')!.textContent = '2:27';
+    assert.equal(webCommandConfirmed('seek', before, read(), .5), true);
+    window.document.querySelector('#current')!.remove();
+    assert.equal(read().positionFromInputOnly, true);
+    assert.equal(webCommandConfirmed('seek', before, read(), .5), false);
+    slider.disabled = true;
+    assert.equal(read().mediaSeekable, undefined);
+    assert.equal(window.eval(webSeekScript('yandex', .75)), false);
+  } finally { window.close(); }
+});
+
+test('Yandex resumes via the stable desktop button, not loose PlayerBar or auxiliary buttons', () => {
+  const { window } = probe('yandex', `
+    <aside class="PlayerBarPromo"><button id="outside" aria-label="Слушать"></button></aside>
+    <section data-test-id="PLAYERBAR_DESKTOP">
+      <span data-test-id="TRACK_TITLE">Paused track</span>
+      <button id="aux" aria-label="Слушать"></button>
+      <button id="native" data-test-id="PLAY_BUTTON" aria-label="Возобновить воспроизведение"></button>
+    </section>`, 'https://music.yandex.ru/home');
+  try {
+    const clicks: string[] = [];
+    window.document.addEventListener('click', event => clicks.push((event.target as Element).id));
+    const native = window.document.querySelector<HTMLButtonElement>('#native')!;
+    native.addEventListener('click', () => {
+      native.setAttribute('data-test-id', 'PAUSE_BUTTON');
+      native.setAttribute('aria-label', 'Поставить на паузу');
+    });
+    const read = () => readWebProbe(window.eval(webInspectScript('yandex')))!;
+    const before = read();
+    assert.ok(before.controls.toggle);
+    assert.equal(window.eval(webActionScript('yandex', 'play')), true);
+    assert.equal(webCommandConfirmed('play', before, read()), true);
+    assert.deepEqual(clicks, ['native']);
+    native.disabled = true;
+    assert.equal(window.eval(webActionScript('yandex', 'play')), false);
+    assert.deepEqual(clicks, ['native']);
+  } finally { window.close(); }
+});
+
+test('Yandex explicit resume uses only a site-registered Media Session action when the button is absent', () => {
+  const { window } = probe('yandex', `
+    <section data-test-id="MOBILE_PLAYERBAR"><span data-test-id="TRACK_TITLE">Compact track</span></section>
+    <button id="outside" aria-label="Воспроизвести"></button>`, 'https://music.yandex.ru/home');
+  try {
+    const mediaSession = { playbackState: 'paused' };
+    const calls: string[] = [];
+    Object.defineProperty(window.navigator, 'mediaSession', { value: mediaSession });
+    Object.defineProperty(window, '__lumaWebTransport', { value: (action?: string) => {
+      if (!action) return { play: true };
+      calls.push(action);
+      mediaSession.playbackState = 'playing';
+      return true;
+    } });
+    const read = () => readWebProbe(window.eval(webInspectScript('yandex')))!;
+    const before = read();
+    assert.equal(before.mediaResume, true);
+    assert.equal(before.controls.toggle, undefined);
+    assert.equal(window.eval(webActionScript('yandex', 'play')), true);
+    assert.equal(webCommandConfirmed('play', before, read()), true);
+    assert.deepEqual(calls, ['play']);
+    window.document.querySelector('section')!.insertAdjacentHTML('beforeend', '<button disabled data-test-id="PLAY_BUTTON"></button>');
+    assert.equal(read().mediaResume, undefined);
+    assert.equal(window.eval(webActionScript('yandex', 'play')), false);
+  } finally { window.close(); }
+});

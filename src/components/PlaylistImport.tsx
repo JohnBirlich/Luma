@@ -68,7 +68,7 @@ function MatchOptions({ title, choices, candidates, match, choice, change }: {
 }
 
 export function PlaylistImport({ collection, save, close }: {
-  collection: readonly Track[]; save(title: string, tracks: readonly Track[]): boolean; close(): void;
+  collection: readonly Track[]; save(title: string, tracks: readonly Track[]): 'saved' | 'invalid' | 'playlist-limit' | 'online-limit'; close(): void;
 }) {
   const t = useText();
   const id = useId();
@@ -240,7 +240,11 @@ export function PlaylistImport({ collection, save, close }: {
           <button type="button" className="icon-button" aria-label={t('Следующая страница')} disabled={(page + 1) * PAGE_SIZE >= preview.rows.length} onClick={() => { setPage(page + 1); body.current?.scrollTo({ top: 0 }); }}><ChevronRight size={18} /></button>
         </div>}
       {preview && <button type="button" className="button primary-button" disabled={!playlistTitle(title) || !preview.items.length} onClick={() => {
-        if (!save(title, preview.items)) setError('Не удалось сохранить плейлист. Проверьте лимит плейлистов.');
+        const result = save(title, preview.items);
+        if (result !== 'saved') setError(result === 'playlist-limit'
+          ? 'Не удалось сохранить плейлист. Достигнут лимит плейлистов.'
+          : result === 'online-limit' ? 'Достигнут лимит онлайн-ссылок. Пропустите часть онлайн-треков или освободите место в коллекции.'
+            : 'Не удалось сохранить плейлист. Проверьте название и выбранные треки.');
       }}>{t('Сохранить плейлист')}</button>}
     </footer>
   </dialog>;

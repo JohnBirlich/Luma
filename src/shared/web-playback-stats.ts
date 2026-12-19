@@ -15,7 +15,7 @@ export interface WebPlaybackClock {
 export const initialWebPlaybackClock: WebPlaybackClock = { counted: false };
 
 const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase();
-const sameTrack = (a: Identity, b: Identity) => (a.link && b.link ? a.link === b.link
+export const sameWebTrack = (a: Identity, b: Identity) => (a.link && b.link ? a.link === b.link
   : normalize(a.title) === normalize(b.title) && (!a.artist || !b.artist || normalize(a.artist) === normalize(b.artist)));
 
 /**
@@ -36,7 +36,7 @@ export function observeWebPlayback(clock: WebPlaybackClock, sample?: WebPlayback
   const milliseconds = continuous && last.sample.audible && sample.audible ? gap : 0;
   if (!track?.title) return { clock: { ...clock, marker: sample, previous: { sample } }, starts: 0, milliseconds };
 
-  const same = !!clock.identity && sameTrack(clock.identity, track);
+  const same = !!clock.identity && sameWebTrack(clock.identity, track);
   const position = track.position;
   const previousTrack = last?.track;
   const previousPosition = previousTrack?.position;

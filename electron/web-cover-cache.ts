@@ -1,3 +1,4 @@
+import { WEB_SITE_CONFIG } from '../src/shared/web-site.js';
 import type { WebSiteId } from '../src/shared/web-site.js';
 
 export const MAX_WEB_COVER_BYTES = 3_000_000;
@@ -45,9 +46,15 @@ export class WebCoverCache {
   }
 }
 
-export function allowedWebCoverUrl(value: string, hosts: readonly string[]): boolean {
+export function allowedWebCoverUrl(value: string, site: WebSiteId): boolean {
   const url = URL.parse(value);
-  return !!url && url.protocol === 'https:' && !url.port && !url.username && !url.password && hosts.includes(url.hostname);
+  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+  // Yandex's modern first-party CDN serves player covers. Accept only music artwork
+  // namespaces on this additional hostname, not arbitrary avatar/proxy endpoints.
+  if (site === 'yandex' && url.hostname === 'avatars.mds.yandex.net') {
+    return !url.search && /^\/get-music-(?:content|misc)\/[\w.-]+\/[\w.-]+\/[\w.-]+$/u.test(url.pathname);
+  }
+  return WEB_SITE_CONFIG[site].artwork.includes(url.hostname);
 }
 
 export async function readWebCover(response: Response, maxBytes = MAX_WEB_COVER_BYTES): Promise<WebCover | undefined> {

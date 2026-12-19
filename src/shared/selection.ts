@@ -34,3 +34,15 @@ export function pruneSelection(selected: Selection, ids: readonly string[]): Sel
   if ([...selected].every((id) => alive.has(id))) return selected;
   return new Set([...selected].filter((id) => alive.has(id)));
 }
+
+export async function removeLibrarySelection(ids: readonly string[], remove: (id: string) => Promise<boolean>) {
+  let removed = 0;
+  let failed = 0;
+  for (const id of new Set(ids)) {
+    try {
+      if (await remove(id)) { removed++; continue; }
+    } catch { /* Continue with the remaining selection. */ }
+    failed++;
+  }
+  return { removed, failed };
+}

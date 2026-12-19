@@ -1,7 +1,7 @@
 // Run with Electron after `npm run build`. Uses a temporary profile, not the user's library.
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rmdir, writeFile } from 'node:fs/promises';
 import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -248,10 +248,25 @@ async function smoke() {
   await waitFor('Ctrl+, opens settings from the player', () => run(`!!document.querySelector('.settings-reset')`));
   await key('Comma', { ctrlKey: true });
   await waitFor('Ctrl+, restores the player', () => run(`!!document.querySelector('.hero-action')`));
+  const beforeShortPlayback = (await preferences()).stats;
   await key('Space');
   await waitFor('Space starts local audio', () => run(`!document.querySelector('audio').paused`));
+  await delay(350);
   await key('Space');
   await waitFor('Space pauses local audio', () => run(`document.querySelector('audio').paused`));
+  const shortPlayback = await waitFor('a short local segment is written on pause', async () => {
+    const stats = (await preferences()).stats;
+    return stats.seconds > beforeShortPlayback.seconds + .1 ? stats : false;
+  });
+  assert.ok(shortPlayback.seconds - beforeShortPlayback.seconds < 5, 'the short segment is not rounded up to a five-second tick');
+  await key('Space');
+  await waitFor('Space resumes the same track', () => run(`!document.querySelector('audio').paused`));
+  await delay(350);
+  await key('Space');
+  await waitFor('the resumed segment adds only duration, not a listen', async () => {
+    const { stats } = await preferences();
+    return stats.seconds > shortPlayback.seconds + .1 && stats.localListens === shortPlayback.localListens;
+  });
   await click('.hero-action');
   await waitFor('audio is playing before the sleep timer', () => run(`!document.querySelector('audio').paused`));
   await click('.sleep-timer-open');
@@ -641,6 +656,26 @@ async function smoke() {
           && [...page.querySelectorAll('.menu-item')].every(row => row.scrollWidth <= row.clientWidth + 1);
       })()`), 'the menu stays centered and its rows fit');
     }
+    for (const [section, title] of [['about', 'О приложении'], ['statistics', 'Статистика']]) {
+      const row = `[data-menu-section="${section}"]`;
+      const top = await run(`(() => {
+        const main = document.querySelector('.main-pane');
+        const row = main.querySelector('${row}');
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        row.focus({ preventScroll: true });
+        return main.scrollTop;
+      })()`);
+      assert.ok(top > 0, 'minimum-sized menu uses a scrolled trigger');
+      await click(row);
+      assert.ok(await run(`(() => {
+        const heading = document.querySelector('.menu-page h1');
+        const main = heading.closest('main');
+        return main.scrollTop === 0 && document.activeElement === heading && heading.textContent === ${JSON.stringify(title)};
+      })()`), 'subpage starts at its focused heading');
+      await click('.menu-page .hub-back');
+      assert.ok(await run(`document.activeElement?.matches('${row}') && Math.abs(document.querySelector('.main-pane').scrollTop - ${top}) < 1`),
+        'returning to the menu restores focus and scroll');
+    }
   } finally { window.setBounds(menuBounds); }
   await run(`document.querySelector('[aria-label="О приложении"]').click()`);
   await waitFor('About has package version', () => run(`document.querySelector('.about-build strong')?.textContent === ${JSON.stringify(`Версия ${version}`)}`));
@@ -661,7 +696,8 @@ async function smoke() {
   const widgetTime = await run('document.querySelector("audio").currentTime');
   await click('[aria-label="Виджеты рабочего стола"] button');
   await waitFor('floating widget opens without replacing the renderer', async () => window.isAlwaysOnTop() && window.getBounds().width < widgetBounds.width
-    && await run(`document.querySelector('.widget-mode > .desktop-widget')?.dataset.effect === 'liquid' && window.testAudio === document.querySelector('audio')`));
+    && await run(`document.querySelector('.widget-mode > .desktop-widget')?.dataset.effect === 'liquid' && window.testAudio === document.querySelector('audio')
+      && !document.querySelector('#play-queue') && !document.querySelector('.main-pane').inert`));
   assert.equal(BrowserWindow.getAllWindows().length, 1);
   if (!await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`)) await waitFor('widget scene keeps moving at idle', () => run(`
     document.querySelector('audio').paused && !!document.querySelector('.widget-mode > .desktop-widget .scene-liquid.scene-moving')
@@ -868,8 +904,20 @@ async function smoke() {
   const vkCoverRequests = [];
   const vkInlineImage = await readFile(join(root, 'public/artwork/blue-cafe.webp'));
   const playerHeaders = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+  const webCoverBytes = [cover, vkInlineImage];
+  assert.notEqual(webCoverBytes[0].length, webCoverBytes[1].length);
+  const webCoverFixture = {
+    yandex: ['https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-a/100x100', 'https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-b/100x100'],
+    spotify: ['https://i.scdn.co/image/luma-fixture-a', 'https://i.scdn.co/image/luma-fixture-b'],
+  };
+  const fixtureCover = (site, url) => {
+    const index = webCoverFixture[site].indexOf(url);
+    return index < 0 ? undefined : new Response(webCoverBytes[index], {
+      headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' },
+    });
+  };
   const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
-  yandexSession.protocol.handle('https', (request) => new URL(request.url).origin === 'https://music.yandex.ru'
+  yandexSession.protocol.handle('https', (request) => fixtureCover('yandex', request.url) ?? (new URL(request.url).origin === 'https://music.yandex.ru'
     ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a>
       <button id="outside-resume" aria-label="Продолжить воспроизведение" onclick="this.dataset.clicked = 'true'">Unrelated catalogue resume</button></main>
       <section aria-labelledby="player-region">
@@ -877,12 +925,24 @@ async function smoke() {
       <audio id="yandex-fixture-level"></audio>
       <a aria-label="Трек Yandex Fixture Track" href="/album/42/track/51">Yandex Fixture Track</a>
       <a aria-label="Артист Fixture Artist" href="/artist/51">Fixture Artist</a>
-      <div role="slider" aria-label="Управление таймкодом" aria-valuenow="27" aria-valuemax="240"></div>
+      <span data-test-id="TIMECODE_TIME_START">0:27</span><span data-test-id="TIMECODE_TIME_END">4:00</span>
+      <input type="range" min="0" max="240" value="27" data-test-id="TIMECODE_SLIDER" aria-label="Управление таймкодом">
       <button id="transport" data-test-id="PLAY_BUTTON" onclick="fixturePlay()">Play</button>
       <button id="shuffle" data-test-id="SHUFFLE_BUTTON" onclick="this.dataset.testId = 'SHUFFLE_BUTTON_ON'">Shuffle</button>
       <button id="repeat" data-test-id="REPEAT_BUTTON_NO_REPEAT" onclick="this.dataset.testId =
         this.dataset.testId === 'REPEAT_BUTTON_NO_REPEAT' ? 'REPEAT_BUTTON_REPEAT_CONTEXT' : 'REPEAT_BUTTON_REPEAT_ONE'">Repeat</button>
     </section><script>
+      const seek = document.querySelector('[data-test-id="TIMECODE_SLIDER"]');
+      let scrubbing = false, seekValue;
+      seek.addEventListener('mousedown', () => { scrubbing = true; seekValue = undefined; });
+      seek.addEventListener('input', () => { if (scrubbing) seekValue = seek.valueAsNumber; });
+      seek.addEventListener('mouseup', () => {
+        scrubbing = false;
+        if (seekValue === undefined) return;
+        const seconds = String(seekValue % 60).padStart(2, '0');
+        document.querySelector('[data-test-id="TIMECODE_TIME_START"]').textContent = Math.floor(seekValue / 60) + ':' + seconds;
+        seek.dataset.committed = String(seekValue);
+      });
       function fixturePlay() {
         const playing = navigator.mediaSession.playbackState !== 'playing';
         navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -898,10 +958,12 @@ async function smoke() {
         }
       }
     </script>`, { headers: playerHeaders })
-    : new Response(null, { status: 404 }));
+    : new Response(null, { status: 404 })));
   const spotifySession = session.fromPartition(WEB_SITE_CONFIG.spotify.partition);
-  spotifySession.protocol.handle('https', (request) => new URL(request.url).origin === 'https://open.spotify.com'
-    ? new Response(`<!doctype html><meta charset="utf-8"><footer data-testid="now-playing-bar">
+  spotifySession.protocol.handle('https', (request) => fixtureCover('spotify', request.url) ?? (new URL(request.url).origin === 'https://open.spotify.com'
+    ? new Response(`<!doctype html><meta charset="utf-8">
+      <main><img data-testid="cover-art-image" src="${webCoverFixture.spotify[0]}"></main>
+      <footer data-testid="now-playing-bar">
       <div data-testid="context-item-info-title"><a href="/track/1234567890123456789012">Spotify Fixture Track</a></div>
       <span data-testid="context-item-info-artist">Spotify Fixture Artist</span>
       <button id="transport" data-testid="control-button-playpause" aria-label="Play" onclick="fixturePlay()">Play</button>
@@ -921,7 +983,7 @@ async function smoke() {
         repeat.setAttribute('aria-label', all ? 'Enable repeat one' : 'Disable repeat one');
       }
     </script>`, { headers: playerHeaders })
-    : new Response(null, { status: 404 }));
+    : new Response(null, { status: 404 })));
   const fakeQr = (entry) => `https://vk.ru/?${new URLSearchParams({ to: new URL(entry).pathname + new URL(entry).search })}`;
   isolatedVk.protocol.handle('https', async (request) => {
     const url = new URL(request.url);
@@ -1314,6 +1376,8 @@ async function smoke() {
         document.querySelector('[data-catalog="southern_city"]').dataset.state === 'done' && document.querySelectorAll('.online-results li').length === 2`));
       assert.equal(catalogCalls.length, homeSearchStart + 1, 'Openverse was not searched again');
       assert.equal(audiusCalls.length, homeAudiusStart + 1, 'Audius was not searched again');
+      const parkedGuest = (view) => !!view.webContents && !view.webContents.isDestroyed() && !view.getVisible()
+        && !window.contentView.children.includes(view);
       const vkView = () => window.contentView.children.find((view) => view.webContents?.session === isolatedVk && !view.webContents.isDestroyed());
       const waitVk = (url) => waitFor('VK native view at official destination', () => {
         const view = vkView();
@@ -1352,6 +1416,31 @@ async function smoke() {
       const yandexGuest = (code) => yandexContents.executeJavaScript(code, true);
       await yandexGuest('fixturePlay()');
       const webDock = '.player-bar[data-playback-source="web"]';
+      const webNow = '.home-now[data-playback-source="web"]';
+      const webStage = '.immersive-player[open][data-playback-source="web"]';
+      const coverAtWeb = (selector, src) => run(`(() => {
+        const image = document.querySelector(${JSON.stringify(selector)});
+        return image?.src === ${JSON.stringify(src)} && image.naturalWidth > 0;
+      })()`);
+      const checkWebCover = async (label, index, surfaces) => {
+        const selector = `${webDock} .playing-mini img.artwork-in`;
+        const url = await waitFor(label, async () => {
+          const src = await run(`document.querySelector(${JSON.stringify(selector)})?.src`);
+          if (!src?.startsWith('luma://app/media/web-cover/')) return false;
+          const bytes = await run(`fetch(${JSON.stringify(src)}).then(async response =>
+            response.ok ? (await response.arrayBuffer()).byteLength : 0)`);
+          if (bytes !== webCoverBytes[index].length) return false;
+          return (await Promise.all([selector, ...surfaces].map((current) => coverAtWeb(current, src)))).every(Boolean) && src;
+        });
+        return url;
+      };
+      const checkWebWidget = async (site, src) => {
+        await sendWidgetChord();
+        await waitFor(`${site} artwork is decoded in desktop widget`, async () => await widgetOpen()
+          && await coverAtWeb('.desktop-widget .widget-track img.artwork-in', src));
+        await click('.widget-window-buttons [aria-label="Вернуться в плеер"]');
+        await waitFor(`${site} widget restores the home player`, widgetClosed);
+      };
       await waitFor('Yandex claims the common player after the site starts playing', () => run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
       await click(`${webDock} .play-button`);
       await waitFor('Yandex pauses and Luma keeps resume enabled for the scoped accessible name', async () =>
@@ -1362,7 +1451,7 @@ async function smoke() {
       await waitFor('the Luma dock resumes the same Yandex track without clicking catalogue controls', async () =>
         await yandexGuest(`navigator.mediaSession.playbackState === 'playing'
           && !document.querySelector('#outside-resume').dataset.clicked
-          && document.querySelector('[aria-label="Управление таймкодом"]').getAttribute('aria-valuenow') === '27'`)
+          && document.querySelector('[aria-label="Управление таймкодом"]').valueAsNumber === 27`)
         && await run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
       if (process.platform === 'win32') {
         // Send native keys to the Luma chrome, not to the separate provider web contents.
@@ -1381,14 +1470,41 @@ async function smoke() {
       }
       await click('[data-home-tab="home"]');
       await waitFor('the home feed comes back after the guest tab', () => run(`!!document.querySelector('.home-page .hub-hero') && !document.querySelector('.home-page .web-site')`));
-      const webNow = '.home-now[data-playback-source="web"]';
       await waitFor('Now Playing mirrors the Yandex guest while its view is parked', () => run(`
         document.querySelector('${webNow} .hero h2')?.textContent === 'Yandex Fixture Track'
           && document.querySelector('${webNow} .hero-meta')?.textContent.includes('Fixture Artist')`));
       await waitFor('a missing Yandex cover does not borrow the VK logo', () => run(`
         document.querySelector('${webDock} .playing-mini img')?.src.endsWith('/headphones.webp')`));
-      await waitFor('Parking Yandex keeps the desktop controls laid out', () => !yandexView.getVisible()
-        && yandexGuest('innerWidth > 320 && innerHeight > 200'));
+      await waitFor('Parking Yandex detaches the native focus surface without shrinking or stopping the player', async () =>
+        parkedGuest(yandexView) && await yandexGuest("innerWidth > 320 && innerHeight > 200 && navigator.mediaSession.playbackState === 'playing'"));
+      const yandexSeek = webDock + ' input[aria-label="Позиция воспроизведения"]';
+      await waitFor('Yandex offers the native timeline in the dock', () => run(`!!document.querySelector('${yandexSeek}:not(:disabled)')`));
+      await fill(yandexSeek, '120');
+      await waitFor('Yandex dock seeking commits the native range while the guest is parked', async () =>
+        await yandexGuest(`document.querySelector('[data-test-id="TIMECODE_SLIDER"]').dataset.committed === '120'`)
+        && await run(`document.querySelector('${yandexSeek}')?.getAttribute('aria-valuetext')?.startsWith('2:00')`));
+      const setYandexArt = (index, changeTrack) => yandexGuest(`(() => {
+        const player = document.querySelector('section[aria-labelledby="player-region"]');
+        const art = player.querySelector('[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]') || document.createElement('div');
+        art.dataset.testId = 'PLAYERBAR_DESKTOP_COVER_CONTAINER';
+        art.style.cssText = 'width:60px;height:60px;background-image:url(' + ${JSON.stringify(webCoverFixture.yandex[index])} + ')';
+        player.prepend(art);
+        if (!${changeTrack}) return;
+        const title = player.querySelector('a[href*="/track/"]');
+        title.href = '/album/42/track/52';
+        title.textContent = 'Yandex Second Track';
+        title.setAttribute('aria-label', 'Трек Yandex Second Track');
+      })()`);
+      const homeArt = `${webNow} .hero img.artwork-in`;
+      await setYandexArt(0, false);
+      const yandexFirst = await checkWebCover('Yandex renders CSS art on dock and Home while parked', 0, [homeArt]);
+      await setYandexArt(1, true);
+      const yandexSecond = await checkWebCover('Yandex renders different artwork after the track changes', 1, [homeArt]);
+      assert.notEqual(yandexFirst, yandexSecond);
+      await click(`${webNow} [aria-label="Развернуть текущий трек"]`);
+      await waitFor('Yandex fullscreen artwork is decoded', () => coverAtWeb(`${webStage} .immersive-art img.artwork-in`, yandexSecond));
+      await click(`${webStage} [aria-label="Свернуть полноэкранный плеер"]`);
+      await checkWebWidget('Yandex', yandexSecond);
       await click(`${webNow} [aria-label="Перемешать треки сервиса"]`);
       await waitFor('Yandex shuffle is read back in Now Playing', () => run(`
         !!document.querySelector('${webNow} [aria-label="Перемешать треки сервиса"][aria-pressed="true"]')`));
@@ -1418,6 +1534,25 @@ async function smoke() {
       await waitFor('Now Playing mirrors Spotify after the handoff', () => run(`
         document.querySelector('${webNow} .hero h2')?.textContent === 'Spotify Fixture Track'
           && document.querySelector('${webNow} .hero-meta')?.textContent.includes('Spotify Fixture Artist')`));
+      await waitFor('Spotify ignores the cover outside its active player', () => run(`
+        document.querySelector('${webDock} .playing-mini img.artwork-in')?.src.endsWith('/headphones.webp')`));
+      const setSpotifyArt = (index, changeTrack) => spotifyContents.executeJavaScript(`(() => {
+        const player = document.querySelector('[data-testid="now-playing-bar"]');
+        const art = player.querySelector('[data-testid="cover-art-image"]') || new Image(60, 60);
+        art.dataset.testid = 'cover-art-image';
+        art.src = ${JSON.stringify(webCoverFixture.spotify[index])};
+        player.prepend(art);
+        if (!${changeTrack}) return;
+        const title = player.querySelector('[data-testid="context-item-info-title"] a');
+        title.href = '/track/1234567890123456789013';
+        title.textContent = 'Spotify Second Track';
+      })()`, true);
+      // The outside catalogue has fixture A; selecting B first proves the guest scopes its cover.
+      await setSpotifyArt(1, false);
+      const spotifyFirst = await checkWebCover('Spotify publishes the in-player picture, not catalogue art', 1, [homeArt]);
+      await setSpotifyArt(0, true);
+      const spotifySecond = await checkWebCover('Spotify updates both dock and Home on the next track', 0, [homeArt]);
+      assert.notEqual(spotifyFirst, spotifySecond);
       await click(`${webNow} [aria-label="Перемешать треки сервиса"]`);
       await waitFor('Spotify confirms shuffle in Now Playing', () => run(`
         !!document.querySelector('${webNow} [aria-label="Перемешать треки сервиса"][aria-pressed="true"]')`));
@@ -1425,13 +1560,15 @@ async function smoke() {
       await waitFor('Spotify confirms repeat-all in Now Playing', () => run(`
         !!document.querySelector('${webNow} [aria-label="Повтор: все треки сервиса"]')`));
       await click(`${webNow} [aria-label="Развернуть текущий трек"]`);
-      const spotifyStage = '.immersive-player[open][data-playback-source="web"]';
+      const spotifyStage = webStage;
+      await waitFor('Spotify fullscreen artwork is decoded', () => coverAtWeb(`${spotifyStage} .immersive-art img.artwork-in`, spotifySecond));
       await waitFor('Spotify transport is present in fullscreen, not the local queue', () => run(`
         !!document.querySelector('${spotifyStage} .play-button') && !document.querySelector('${spotifyStage} #immersive-upcoming')`));
       await click(`${spotifyStage} [aria-label="Повтор: все треки сервиса"]`);
       await waitFor('Spotify confirms repeat-one in fullscreen', () => run(`
         !!document.querySelector('${spotifyStage} [aria-label="Повтор: один трек"]')`));
       await click(`${spotifyStage} [aria-label="Свернуть полноэкранный плеер"]`);
+      await checkWebWidget('Spotify', spotifySecond);
       const spotifyPlaylist = 'https://open.spotify.com/playlist/37i9dQZF1DZ06evO21tBya';
       await click('[data-home-tab="home"]');
       await click('[data-open-music-link]');
@@ -1731,8 +1868,7 @@ async function smoke() {
       await click(`${vkDock} [aria-label="Предыдущий трек"]`);
       await waitFor('MediaSession previous delegates without rendered VK buttons', async () => await titleIs(0) && await guestRun(`window.fixtureAction === 'previoustrack'`));
       await click(`${vkDock} .playing-mini`);
-      await waitFor('the same signed-in guest is hidden but retained on Now Playing', async () => vkView() === nativeView
-        && !nativeView.getVisible() && !guest.isAudioMuted() && await mirrored('.home-now[data-playback-source="vk"] .hero h2', 0)
+      await waitFor('the same signed-in guest is hidden but retained on Now Playing', async () => parkedGuest(nativeView) && !guest.isAudioMuted() && await mirrored('.home-now[data-playback-source="vk"] .hero h2', 0)
         && await run(`document.querySelector('.home-now .hero-meta').textContent === ${JSON.stringify(vkFixtureArtist)}`));
       // The guest owns the system session and Luma's own deck stays silent. A VK
       // track now carries VK's own like pair in the local feedback slots, while the
@@ -1770,8 +1906,7 @@ async function smoke() {
         && await run(`!!document.querySelector('${vkStage} [aria-label="Включить звук"]')`));
       await click(`${vkStage} [aria-label="Включить звук"]`);
       await waitFor('unmute restores VK volume', () => guestRun(`!fixtureAudio.muted && Math.abs(fixtureAudio.volume - .42) < .01`));
-      assert.equal(vkView(), nativeView);
-      assert.equal(nativeView.getVisible(), false);
+      assert.ok(parkedGuest(nativeView), 'VK fullscreen does not expose a background native focus surface');
       await click(`${vkStage} .play-button`);
       await waitFor('fullscreen pause reaches the website', () => guestRun('fixtureAudio.paused && fixtureAction === "pause"'));
       await fill(`${vkStage} .timeline input`, '4');
@@ -1791,7 +1926,7 @@ async function smoke() {
       await click(`${vkDock} .playing-mini`);
       await sendWidgetChord();
       await waitFor('desktop widget retains the same VK playback', async () => await widgetOpen() && await mirrored('.desktop-widget .widget-copy strong', 0)
-        && vkView() === nativeView && !nativeView.getVisible());
+        && parkedGuest(nativeView));
       await waitFor('the widget decodes the current VK artwork', async () => {
         const src = await guestCover();
         return src && await coverAt('.desktop-widget .widget-track img', src);
@@ -1842,6 +1977,41 @@ async function smoke() {
       assert.ok(vkRequests.every((value) => ['vk.ru', 'id.vk.ru'].includes(new URL(value).hostname)));
       assert.equal(BrowserWindow.getAllWindows().length, 1);
       const vkBounds = window.getBounds();
+      const queueToggle = '.player-bar .queue-toggle';
+      const originalQueueOpen = await run("!!document.querySelector('#play-queue')");
+      const alignVkGuest = async () => {
+        if (vkView() !== nativeView || !nativeView.getVisible()) return false;
+        const { x, y, width, height } = nativeView.getBounds();
+        const zoom = window.webContents.getZoomFactor();
+        const guestZoom = guest.getZoomFactor();
+        return await run(`(() => {
+          const slot = document.querySelector('.vk-site-slot')?.getBoundingClientRect();
+          const pane = document.querySelector('.main-pane')?.getBoundingClientRect();
+          if (!slot || !pane) return false;
+          const inset = (a, b) => Math.abs(a - b) <= 1;
+          return inset(${x}, Math.ceil(Math.max(slot.left, pane.left, 0) * ${zoom}))
+            && inset(${y}, Math.ceil(Math.max(slot.top, pane.top, 0) * ${zoom}))
+            && inset(${x + width}, Math.floor(Math.min(slot.right, pane.right, innerWidth) * ${zoom}))
+            && inset(${y + height}, Math.floor(Math.min(slot.bottom, pane.bottom, innerHeight) * ${zoom}));
+        })()`) && await guestRun(`Math.abs(innerWidth * ${guestZoom} - ${width}) <= 2`);
+      };
+      try {
+        window.setSize(1440, 900);
+        await waitFor('VK fills the dockable desktop viewport', alignVkGuest);
+        if (!originalQueueOpen) await click(queueToggle);
+        await waitFor('VK shrinks to the slot beside an open queue', async () =>
+          await run("!!document.querySelector('#play-queue')") && await alignVkGuest());
+        const withQueue = nativeView.getBounds().width;
+        await click(queueToggle);
+        await waitFor('closing the queue expands the same VK renderer and native view without a gap', async () =>
+          await run("!document.querySelector('#play-queue')") && await alignVkGuest() && nativeView.getBounds().width > withQueue + 180);
+        await click(queueToggle);
+        await waitFor('reopening the queue shrinks VK without clipping', async () =>
+          await run("!!document.querySelector('#play-queue')") && await alignVkGuest() && Math.abs(nativeView.getBounds().width - withQueue) <= 1);
+      } finally {
+        if (!originalQueueOpen && await run("!!document.querySelector('#play-queue')")) await click(queueToggle);
+        window.setBounds(vkBounds);
+      }
       window.setSize(620, 520);
       await waitFor('narrow native view is contained in the visible clipped slot', async () => {
         if (!vkView()) return false;
@@ -1860,20 +2030,21 @@ async function smoke() {
       window.minimize();
       try {
         await waitFor('minimizing hides the selected VK guest without stopping its session', async () => window.isMinimized()
-          && vkView() === nativeView && !nativeView.getVisible() && !guest.isAudioMuted()
+          && parkedGuest(nativeView) && !guest.isAudioMuted()
           && await guestRun(`!fixtureAudio.paused && fixtureAudio.currentTime > ${beforeMinimize + .1}`));
       } catch (error) {
-        const sameGuest = vkView() === nativeView;
+        const sameGuest = !guest.isDestroyed();
         throw new Error(`VK minimize: window=${window.isMinimized()} guest=${sameGuest ? `visible=${nativeView.getVisible()}, muted=${guest.isAudioMuted()}` : 'closed or replaced'}`, { cause: error });
       }
       window.restore();
       await waitFor('restoring shows the existing VK guest', async () => nativeView.getVisible() && await titleIs(0));
       await click(`${vkDock} .playing-mini`);
       await click('.home-now [aria-label="Закрыть сайт VK и остановить воспроизведение"]');
-      await waitFor('explicit stop disposes a hidden guest and clears the mirror', async () => !vkView() && await run(`!document.querySelector('${vkDock}')`));
+      await waitFor('explicit stop disposes a hidden guest and clears the mirror', async () => guest.isDestroyed() && await run(`!document.querySelector('${vkDock}')`));
 
       await click('[data-home-tab="vk"]');
       const backgroundView = await waitVk(VK_MUSIC_URL);
+      const backgroundContents = backgroundView.webContents;
       await waitFor('authorized guest can play again after explicit stop', () => titleIs(0));
       await backgroundView.webContents.executeJavaScript(`document.querySelector('#fixture-toggle').click()`);
       await waitPauseVk();
@@ -1882,7 +2053,7 @@ async function smoke() {
       await click(`${vkDock} [aria-label="Следующий трек"]`);
       await waitFor('the hidden guest can also use the website button fallback', () => mirrored('.home-now[data-playback-source="vk"] .hero h2', 1));
       await backgroundView.webContents.executeJavaScript(`void setTimeout(() => history.pushState(null, '', ${JSON.stringify(profileUrl)}), 0)`);
-      await waitFor('a hidden departure from VK Music ends the background session', async () => !vkView() && await run(`!document.querySelector('${vkDock}')`));
+      await waitFor('a hidden departure from VK Music ends the background session', async () => backgroundContents.isDestroyed() && await run(`!document.querySelector('${vkDock}')`));
       assert.equal((await isolatedVk.cookies.get({ name: authCookie.name })).length, 1);
 
       const trackUrl = 'https://vk.ru/audio123_456';
@@ -1936,7 +2107,7 @@ async function smoke() {
         return src && vkCoverRequests.includes(vkFixturePhoto) && await coverAt('.home-now .hero-featured-cover img', src)
           && await run(`!!document.querySelector('${mainFavorite}:enabled')`);
       });
-      assert.equal(lastView.getVisible(), false, 'Now Playing retains the original VK viewport without showing it');
+      assert.ok(parkedGuest(lastView), 'Now Playing retains the original VK viewport outside the native focus tree');
       assert.equal(await vkCommand('shuffle'), true, 'shuffle also reaches the retained VK guest');
       assert.equal(await vkCommand('repeat'), true, 'repeat also reaches the retained VK guest');
       assert.deepEqual(await lastGuest.executeJavaScript(`['fixture-shuffle', 'fixture-repeat'].map(id =>
@@ -2304,8 +2475,7 @@ async function smoke() {
       })()`));
       await fill('.radio-search input', 'Русское радио');
       await waitFor('Russian Radio tile returns after filtering', () => hasRusskoeCover(`${russkoeTile} .station-logo img`));
-      assert.equal(vkView(), guestBeforeRadio, 'opening Radio alone does not stop VK');
-      assert.equal(guestBeforeRadio.getVisible(), false);
+      assert.ok(parkedGuest(guestBeforeRadio), 'opening Radio parks the same VK session without an offscreen native focus surface');
       await click(`${russkoeTile} .station-play`);
       await waitForStation(russkoeStation);
       assert.equal(guestBeforeRadio.webContents.isDestroyed(), false, 'radio handoff preserves the VK session');
@@ -2355,6 +2525,11 @@ async function smoke() {
         return result?.naturalWidth === 360 && player?.naturalWidth === 360 && result.src === player.src;
       })()`));
       assert.ok(!(await preferences()).queue.order.includes(`radio-browser-${discoveryStation.stationuuid}`));
+      assert.equal(await run(`document.querySelector('${nextStation}').disabled && document.querySelector('${previousStation}').disabled`), true);
+      await key('ArrowRight');
+      await waitForStation({ name: discoveryStation.name, stream: discoveryStation.url_resolved });
+      await key('ArrowLeft');
+      await waitForStation({ name: discoveryStation.name, stream: discoveryStation.url_resolved });
       await click(`${direct} .station-play`);
       await waitFor('stopping a discovered station also unloads its source', () => run(`!document.querySelector('${onlineAudio}').hasAttribute('src')`));
     } finally { shell.openExternal = openExternal; }
@@ -2780,11 +2955,53 @@ async function smoke() {
   assert.match(report, /Система: .*Electron/s);
   assert.match(report, /audio\.error/u);
   assert.doesNotMatch(report, /private-test/u);
-  assert.deepEqual((await run('window.luma.diagnostics.clear()')).entries, []);
+  const journalBackup = join(profile, 'diagnostics-before-denied-clear.json');
+  await rename(journalFile, journalBackup);
+  await mkdir(journalFile);
+  try {
+    await click('.journal-actions [aria-label="Очистить журнал"]');
+    await click('.journal-confirm button:first-of-type');
+    await waitFor('failed clear retains journal entries and reports that it could not save', () => run(`document.querySelector('.diagnostic-action-status')?.textContent?.includes('Не удалось очистить журнал')
+      && !!document.querySelector('.journal-entry.level-error')`));
+    assert.match(await readFile(journalBackup, 'utf8'), /"code":4/u);
+  } finally {
+    await rmdir(journalFile);
+    await rename(journalBackup, journalFile);
+  }
+  await click('.journal-confirm button:first-of-type');
+  await waitFor('retry shows that the journal is cleared', () => run(`document.querySelector('.diagnostic-action-status')?.textContent === 'Журнал очищен.'`));
+  assert.deepEqual((await run('window.luma.diagnostics.snapshot()')).entries, []);
   assert.deepEqual(JSON.parse(await readFile(journalFile, 'utf8')), []);
   assert.deepEqual(warnings, []);
   console.log('Desktop smoke: native diagnostics recorded, persisted, exported, and cleared.');
   console.log('Desktop smoke: Cyrillic and embedded/fallback artwork published from luma:// with production CSP.');
+  if (!liveCatalog && !liveServices && !liveRadio) {
+    await run(`(() => {
+      const key = 'luma-player:v1';
+      const p = JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key, JSON.stringify({ ...p, recent: [], vkRecent: [],
+        webRecent: ['spotify', 'yandex'].map(site => ({ site, title: 'History fixture', artist: '', at: Date.now() })),
+        stats: { ...p.stats, spotifySeconds: 30, yandexSeconds: 22 } }));
+    })()`);
+    const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
+    window.webContents.reload();
+    await reloaded;
+    await waitFor('renderer loads saved web-only history', async () => (await preferences())?.webRecent?.length === 2
+      && await run(`!!document.querySelector('.title-settings')`));
+    await settings('Хранилище');
+    const historyToggle = '.settings-page .settings-actions [aria-expanded]';
+    await waitFor('web-only history enables the clear button', () => run(`document.querySelector('${historyToggle}')?.disabled === false`));
+    await click(historyToggle);
+    await click('.settings-confirm button:first-of-type');
+    await waitFor('settings action saves cleared histories for all sources', async () => {
+      const p = await preferences();
+      return p.recent.length === 0 && p.vkRecent.length === 0 && p.webRecent.length === 0;
+    });
+    const data = await preferences();
+    assert.equal(data.stats.spotifySeconds, 30);
+    assert.equal(data.stats.yandexSeconds, 22);
+    await closeSettings();
+  }
   if (liveRadio) {
     await session.defaultSession.clearCache();
     const results = await probeRadio(run, session.defaultSession.webRequest, STATIONS);

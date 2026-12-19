@@ -160,12 +160,12 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
       {tab === 'home' && <>
         <div className="hub-lead">{props.nowPlaying}<section className="hub-hero" aria-labelledby="hub-mix-title">
           <SceneBackground effect="mix-flow" strength={1} animate={props.motion} visible={visible && props.motion} />
-          <div className="hub-hero-inner"><p className="overline hub-hero-kicker"><AudioLines size={14} /> {t('Музыка Luma')} <span /> {demoMix ? t('Демоколлекция') : t('На этом устройстве')}</p>
+          <div className="hub-hero-inner"><p className="overline hub-hero-kicker"><AudioLines size={14} /> {t('Музыка Luma')} <span /> {demoMix ? t('Демоколлекция') : t('В вашей медиатеке')}</p>
             <h2 id="hub-mix-title">{t('Слушать микс Luma')}</h2>
-            <p>{props.playVkCollection ? t('Микс VK по вашим вкусам — играет здесь, в Luma.')
-              : demoMix ? t('Попробуйте плеер на встроенной коллекции.') : t('Подборка из вашей музыки, избранного и истории.')}</p>
+            <p>{demoMix ? t('Попробуйте плеер на встроенной коллекции.') : t('Подборка из вашей музыки, избранного и истории.')}</p>
             <div className="hub-hero-controls">
-              <button type="button" className="hub-hero-play" onClick={() => playVkOr('mix', () => mix(mixType))} disabled={props.busy || (!props.playVkCollection && !mixReady)} aria-label={t('Слушать микс Luma')}><Play size={22} fill="currentColor" /></button>
+              <button type="button" className="hub-hero-play" onClick={() => mix(mixType)} disabled={props.busy || !mixReady} aria-label={t('Слушать микс Luma')}><Play size={22} fill="currentColor" /></button>
+              {props.playVkCollection && <button type="button" className="button outline-button" disabled={props.busy} onClick={() => { void props.playVkCollection?.('mix'); }}><Play size={15} />{t('Слушать микс VK')}</button>}
               <button type="button" className="button outline-button" aria-expanded={tune} aria-controls="hub-mix-tune" onClick={() => setTune(!tune)}><Settings2 size={16} />{t('Настроить')}</button>
               {!sources.length && <button type="button" className="button primary-button" disabled={props.busy} onClick={addMusic}>{t('Добавить музыку')}</button>}
             </div>

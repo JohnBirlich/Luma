@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { parseFile } from 'music-metadata';
+import { writeProfileFile } from './atomic-write.js';
 import { lyricsFromTags, MAX_LYRIC_FILE, readLocalLyrics } from '../src/shared/lyrics.js';
 import { audioMime, emptyImport, readGenres, trackInfo, usableArtwork } from '../src/shared/media.js';
 import { readIsrc } from '../src/shared/recording-match.js';
@@ -41,7 +42,7 @@ export class DesktopLibrary {
   private entries: Entry[];
   private mutations: Promise<unknown> = Promise.resolve();
 
-  private constructor(private directory: string, entries: Entry[]) {
+  private constructor(private directory: string, entries: Entry[], private recoverySource?: Buffer) {
     this.entries = entries;
   }
 
@@ -49,9 +50,11 @@ export class DesktopLibrary {
     await mkdir(join(directory, 'covers'), { recursive: true });
     const index = join(directory, 'library.json');
     try {
-      const data: unknown = JSON.parse(await readFile(index, 'utf8'));
+      const source = await readFile(index);
+      const data: unknown = JSON.parse(source.toString('utf8'));
       if (!Array.isArray(data)) throw new SyntaxError('Invalid library index');
-      return new DesktopLibrary(directory, data.filter(isEntry));
+      const entries = data.filter(isEntry);
+      return new DesktopLibrary(directory, entries, entries.length < data.length ? source : undefined);
     } catch (error) {
       if (error instanceof SyntaxError) {
         await rename(index, `${index}.invalid-${Date.now()}`);
@@ -190,9 +193,14 @@ export class DesktopLibrary {
 
   private async save(entries: Entry[]) {
     const path = join(this.directory, 'library.json');
-    const temporary = `${path}.tmp`;
-    await writeFile(temporary, JSON.stringify(entries, null, 2), 'utf8');
-    await rename(temporary, path);
+    if (this.recoverySource) {
+      if (!(await readFile(path)).equals(this.recoverySource)) throw new Error('Library index changed before recovery');
+      await writeFile(`${path}.recovery-${Date.now()}-${randomUUID()}`, this.recoverySource, {
+        flag: 'wx', mode: 0o600, flush: true,
+      });
+      this.recoverySource = undefined;
+    }
+    await writeProfileFile(path, JSON.stringify(entries, null, 2));
     this.entries = entries;
   }
 }

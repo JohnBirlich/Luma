@@ -13,6 +13,29 @@ function rememberGuestAudio() {
     return location.hostname !== 'open.spotify.com' || params.get('fallback') !== 'getapp' || params.get('app_open_trigger') !== 'user_action';
   };
   if (!playerPage()) return;
+  const session = navigator.mediaSession;
+  if (session && typeof session.setActionHandler === 'function') {
+    // Listen only to actions the site itself has registered for OS media controls.
+    // The guest never gets an Electron API, session data, or any extra privileges.
+    const handlers = new Map<'play' | 'seekto', MediaSessionActionHandler>();
+    const setActionHandler = session.setActionHandler;
+    session.setActionHandler = function (action, handler) {
+      setActionHandler.call(this, action, handler);
+      if (this !== session || (action !== 'play' && action !== 'seekto')) return;
+      if (handler) handlers.set(action, handler);
+      else handlers.delete(action);
+    };
+    Object.defineProperty(globalThis, '__lumaWebTransport', { value(action?: 'play' | 'seekto', seekTime?: number) {
+      if (!playerPage()) return;
+      if (!action) return { play: handlers.has('play'), seekto: handlers.has('seekto') };
+      if (action !== 'play' && action !== 'seekto') return false;
+      const handler = handlers.get(action);
+      if (!handler) return false;
+      if (action === 'seekto' && (typeof seekTime !== 'number' || !Number.isFinite(seekTime) || seekTime < 0 || seekTime >= 86_400)) return false;
+      handler(action === 'seekto' ? { action, seekTime } : { action });
+      return true;
+    } });
+  }
   let remembered: WeakRef<HTMLAudioElement> | undefined;
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {

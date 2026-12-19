@@ -262,34 +262,68 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     if (active(node)) return true;
     return /(?:выключить|отключить|убрать|disable|remove)/i.test(label(node));
   };
+  // Read actual state from the active player control, including VKUI renders
+  // where the state, tooltip and glyph live on different descendants.
+  const modeNodes = (node: HTMLElement) => [node, ...[...node.querySelectorAll(
+    '[aria-pressed], [aria-checked], [data-state], [data-repeat], [data-mode], [aria-label], [title], [data-tooltip], [data-tooltip-content], svg, use, span',
+  )].slice(0, 20)];
+  const modeLabels = (nodes: Element[]) => [...new Set(nodes.flatMap(el => {
+    const referenced = (el.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/u)
+      .map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+    return [referenced, ...['aria-label', 'title', 'data-tooltip', 'data-tooltip-content'].map(name => el.getAttribute(name) ?? '')]
+      .map(value => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()).filter(Boolean);
+  }))];
+  const agree = <T>(states: readonly (T | undefined)[]): T | undefined => {
+    const known = [...new Set(states.filter((state): state is T => state !== undefined))];
+    return known.length === 1 ? known[0] : undefined;
+  };
   const queueSwitch = (node: HTMLElement, icon: 'shuffle' | 'repeat') => {
-    const explicit = node.getAttribute('aria-pressed') ?? node.getAttribute('aria-checked');
-    if (explicit === 'true' || explicit === 'false') return explicit === 'true';
-    const state = node.getAttribute('data-state');
-    if (/^(?:off|inactive|false|unchecked)$/i.test(state ?? '')) return false;
-    if (active(node)) return true;
-    const value = label(node);
-    if (icon === 'shuffle' && /(?:по порядку|disable shuffle|turn off shuffle|выключить перемеш|отключить перемеш)/i.test(value)) return true;
-    if (icon === 'repeat' && /(?:без повтора|не повторять|disable repeat|turn off repeat|выключить повтор|отключить повтор)/i.test(value)) return true;
-    if (icon === 'shuffle' && /(?:слушать вперемешку|случайном порядке|enable shuffle|turn on shuffle|включить перемеш)/i.test(value)) return false;
-    if (icon === 'repeat' && /^(?:повторять|enable repeat|turn on repeat|включить повтор)$/i.test(value)) return false;
-    const drawn = [...node.querySelectorAll('svg')].map(svg => svg.getAttribute('class') ?? '').join(' ');
+    const nodes = modeNodes(node);
+    const explicit = nodes.flatMap(el => ['aria-pressed', 'aria-checked', 'data-state'].map(name => {
+      const value = el.getAttribute(name)?.toLowerCase();
+      return /^(?:true|on|active|checked)$/.test(value ?? '') ? true
+        : /^(?:false|off|inactive|unchecked)$/.test(value ?? '') ? false : undefined;
+    })).filter(value => value !== undefined);
+    if (explicit.length) return agree(explicit);
+    const stateClasses = nodes.flatMap(el => [...el.classList]);
+    const isModeClass = new RegExp(`^${icon}$|(?:^|[_-])${icon}(?:[_-]|$)`, 'i');
+    const on = (name: string) => /^(?:active|on|enabled|selected)$/i.test(name)
+      || (isModeClass.test(name) && /(?:[_-])(?:on|active|enabled|selected)(?:[_-]|$)/i.test(name) && !/(?:[_-])(?:off|inactive|disabled)(?:[_-]|$)/i.test(name));
+    const off = (name: string) => /^(?:inactive|off)$/i.test(name)
+      || (isModeClass.test(name) && /(?:[_-])(?:off|inactive)(?:[_-]|$)/i.test(name));
+    const classes = stateClasses.flatMap(name => on(name) ? [true] : off(name) ? [false] : []);
+    if (classes.length) return agree(classes);
+    const drawn = nodes.filter(el => el.matches('svg, use'))
+      .map(el => [el.getAttribute('class'), el.getAttribute('href'), el.getAttribute('xlink:href')].filter(Boolean).join(' ')).join(' ');
     if (new RegExp(`vkuiIcon--${icon}_(?:filled|active)_`, 'i').test(drawn)) return true;
     if (new RegExp(`vkuiIcon--${icon}_outline_`, 'i').test(drawn)) return false;
-    // A generic glyph is often reused for both states.
-    return undefined;
+    return agree(modeLabels(nodes).map(value => {
+      if (icon === 'shuffle' && /(?:по порядку|disable shuffle|turn off shuffle|выключить перемеш|отключить перемеш)/i.test(value)) return true;
+      if (icon === 'repeat' && /(?:без повтора|не повторять|disable repeat|turn off repeat|выключить повтор|отключить повтор)/i.test(value)) return true;
+      if (icon === 'shuffle' && /^(?:(?:слушать|играть|воспроизводить) (?:вперемешку|в случайном порядке)|enable shuffle|turn on shuffle|включить перемешивание)$/i.test(value)) return false;
+      if (icon === 'repeat' && /^(?:повторять|повторять все треки|enable repeat|turn on repeat|включить повтор)$/i.test(value)) return false;
+      return undefined;
+    }));
   };
   const repeatMode = (): Repeat | undefined => {
     const node = controls.repeat;
     if (!node) return;
-    const mode = node.getAttribute('data-repeat');
-    if (mode === 'all' || mode === 'one' || mode === 'off') return mode;
-    const value = label(node);
-    if (/^(?:enable|turn on|включить)\s+(?:repeat one|повтор одного)/i.test(value)) return 'all';
-    if (/^(?:повтор: (?:один|одного)|repeat one(?: track)?|выключить повтор одного)/i.test(value)
-      || node.matches('.audio_page_player_repeat_one, .top_audio_player_repeat_one')
-      || node.querySelector('svg[class*="vkuiIcon--repeat_one_"]')) return 'one';
-    if (/^(?:повтор (?:всех|очеред)|repeat all)$/i.test(value)) return 'all';
+    const nodes = modeNodes(node);
+    const explicit = nodes.flatMap(el => [el.getAttribute('data-repeat'), el.getAttribute('data-mode')])
+      .filter((mode): mode is Repeat => mode === 'all' || mode === 'one' || mode === 'off');
+    if (explicit.length) return agree(explicit);
+    // Exact glyph/entity for one track is stronger than the generic button
+    // tooltip or pressed state reused for both queue/track repeat.
+    if (nodes.some(el => [...el.classList, el.getAttribute('href'), el.getAttribute('xlink:href')]
+      .some(value => /(?:^|[#_-])repeat[_-](?:one|1)(?:[_-]|$)/i.test(value ?? '')))) return 'one';
+    const named = modeLabels(nodes).flatMap((value): Repeat[] => {
+      if (/^(?:enable|turn on|включить)\s+(?:repeat one|повтор одного)/i.test(value)) return ['all'];
+      if (/^(?:повтор\s*:\s*(?:один|одного|трек)|repeat one(?: track)?|выключить повтор (?:одного трека|трека))$/i.test(value)) return ['one'];
+      if (/^(?:повтор\s*:?\s*(?:всех(?: треков)?|очереди|списка воспроизведения)|repeat all)$/i.test(value)) return ['all'];
+      if (/^(?:повтор выключен|repeat off)$/i.test(value)) return ['off'];
+      return [];
+    });
+    if (named.length) return agree(named);
     const on = queueSwitch(node, 'repeat');
     return on === undefined ? undefined : on ? 'all' : 'off';
   };

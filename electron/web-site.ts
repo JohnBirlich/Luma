@@ -6,6 +6,7 @@ import { clearWebSession, WebSessionResetMarkers } from './web-session.js';
 import { WEB_SITE_CONFIG, nextPlayerWarning, readWebAction, readWebBounds, readWebFailure, readWebSite, rememberSpotifyWebRetry, spotifyAppHandoff, spotifyBrowserUrl, spotifyWebRetryUrl, webCoverUrl, webGuestUrl, webItemUrl, webPlayerUrl, webSiteHome, webSiteUrl, webTrackLink } from '../src/shared/web-site.js';
 import type { PlayerWatch } from '../src/shared/web-site.js';
 import type { WebBounds, WebSiteId, WebSiteState, WebSiteAction } from '../src/shared/web-site.js';
+import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
 import type { WebControls, WebProbeResult } from './web-player.js';
@@ -32,8 +33,6 @@ interface Guest {
   watch: PlayerWatch;
   /** Where the site's own transport was last seen, so a command can press it. */
   controls?: WebControls;
-  /** A guest that is playing stays attached to the window even with its pane closed. */
-  attached: boolean;
   /** The page has been told its pane is away and must keep playing. */
   parked: boolean;
   /** A failed pane is reloaded once by itself before it is ever reported as broken. */
@@ -152,7 +151,7 @@ export class WebSites {
       },
     });
     const guest: Guest = {
-      id, site, owner, view, shown: false, reading: false, attached: false, parked: false, retried: false, loaded: '', documentGeneration: 0,
+      id, site, owner, view, shown: false, reading: false, parked: false, retried: false, loaded: '', documentGeneration: 0,
       watch: { silent: 0 }, spotifyWebRetries: new Set(),
       state: { host: '', phase: 'loading', back: false, signIn: false },
     };
@@ -264,7 +263,7 @@ export class WebSites {
     if (!url) {
       guest.loaded = '';
       guest.controls = undefined;
-      guest.view.setVisible(false);
+      parkGuestSurface(guest.owner, guest.view);
       contents.setAudioMuted(true);
       this.publish(guest, { phase: 'failed', host: '', back: false, signIn: false, track: undefined, cover: undefined });
       return false;
@@ -275,7 +274,9 @@ export class WebSites {
       guest.controls = undefined;
       this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, playbackCanPause: undefined, cover: undefined });
     }
-    if (guest.shown && guest.attached) guest.view.setVisible(true);
+    if (guest.shown && !guest.owner.isDestroyed()) {
+      mountGuestSurface(guest.owner, guest.view, guest.view.getBounds());
+    }
     contents.setAudioMuted(!player);
     return true;
   }
@@ -304,8 +305,7 @@ export class WebSites {
     const guest = this.find(owner, id);
     if (!guest || guest.view.webContents.isDestroyed()) return false;
     const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
-    void foreground;
-    if (!box) {
+    if (foreground === false || !box) {
       guest.shown = false;
       // Leaving the pane is not a pause: the service keeps its sound until the user stops it.
       this.park(guest);
@@ -348,48 +348,28 @@ export class WebSites {
   private mount(guest: Guest, box: WebBounds) {
     const owner = guest.owner;
     if (owner.isDestroyed() || guest.view.webContents.isDestroyed()) return;
-    guest.view.setBounds(box);
-    // Re-adding an attached child raises it, so the visible guest is always on top.
-    try { owner.contentView.addChildView(guest.view); guest.attached = true; } catch { /* window gone */ }
-    guest.view.setVisible(!guest.view.webContents.getURL() || !!webGuestUrl(guest.site, guest.view.webContents.getURL()));
-    guest.view.webContents.setAudioMuted(!this.playerPage(guest));
-    if (this.playerPage(guest)) void guest.view.webContents.executeJavaScript(webParkScript(false), true).catch(() => {});
+    const contents = guest.view.webContents;
+    if (!contents.getURL() || webGuestUrl(guest.site, contents.getURL())) mountGuestSurface(owner, guest.view, box);
+    else { parkGuestSurface(owner, guest.view); guest.view.setBounds(box); }
+    const player = this.playerPage(guest);
+    contents.setAudioMuted(!player);
+    if (guest.parked && player) void contents.executeJavaScript(webParkScript(false), true).catch(() => {});
     guest.parked = false;
   }
 
-  /**
-   * The pane is closed: the view stops painting, but a guest that owns the sound stays
-   * attached to the window so the page keeps running exactly as it did.
-   */
+  /** Keep the playback document alive without exposing its offscreen controls. */
   private park(guest: Guest) {
     const contents = guest.view.webContents;
     if (contents.isDestroyed()) return;
-    contents.setAudioMuted(!this.playerPage(guest));
-    guest.view.setVisible(false);
-    // Keep the last viewport while hidden: a zero-sized page drops its desktop controls.
-    // The page is told it is still on screen, so a player that stops on a hidden tab
-    // never notices that its pane was closed.
+    const player = this.playerPage(guest);
+    contents.setAudioMuted(!player);
+    // Keep the last viewport while hidden: a zero-sized page drops desktop controls.
+    // Mark parking before removal; the site must not deliberately pause on hiding.
     if (!guest.parked) {
       guest.parked = true;
-      if (this.playerPage(guest)) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
+      if (player) void contents.executeJavaScript(webParkScript(true), true).catch(() => {});
     }
-    if (guest.state.playbackPlaying === true) {
-      if (!guest.attached && !guest.owner.isDestroyed()) {
-        try { guest.owner.contentView.addChildView(guest.view); guest.attached = true; } catch { /* window gone */ }
-      }
-      return;
-    }
-    if (guest.attached) {
-      try { guest.owner.contentView.removeChildView(guest.view); } catch { /* not attached */ }
-      guest.attached = false;
-    }
-  }
-
-  /** A parked guest is re-checked whenever it starts or stops playing on its own. */
-  private settle(guest: Guest) {
-    if (guest.shown || guest.view.webContents.isDestroyed()) return;
-    const playing = guest.state.playbackPlaying === true;
-    if (playing !== guest.attached) this.park(guest);
+    parkGuestSurface(guest.owner, guest.view);
   }
 
   close(owner?: BrowserWindow, id?: unknown) {
@@ -407,10 +387,7 @@ export class WebSites {
     if (this.bySite.get(key) === guest) this.bySite.delete(key);
     if (guest.poll) clearInterval(guest.poll);
     guest.cover = undefined;
-    guest.attached = false;
-    try {
-      guest.owner.contentView.removeChildView(guest.view);
-    } catch { /* the window may already be gone */ }
+    if (!guest.owner.isDestroyed()) parkGuestSurface(guest.owner, guest.view);
     if (!guest.view.webContents.isDestroyed()) {
       guest.view.webContents.setAudioMuted(true);
       guest.view.webContents.close({ waitForBeforeUnload: false });
@@ -483,7 +460,7 @@ export class WebSites {
       if (!lease.live()) return 'cancelled';
       const before = readWebProbe(first?.probe);
       if (!before || (!before.title && command !== 'pause') || typeof first?.originTime !== 'number' || !Number.isFinite(first.originTime)) return 'unconfirmed';
-      if ((command === 'pause' || command === 'play' || command === 'toggle') && !before.playbackKnown) return 'unconfirmed';
+      if ((command === 'pause' || command === 'toggle' || (command === 'play' && !before.mediaResume)) && !before.playbackKnown) return 'unconfirmed';
       if (command === 'pause' && !before.playing) {
         return !contents.isAudioMuted() && contents.isCurrentlyAudible() ? 'unconfirmed' : 'applied';
       }
@@ -501,9 +478,10 @@ export class WebSites {
       const checkTrack = !!mark || command === 'seek' || command === 'play' || command === 'toggle';
       const checkPlaying = command === 'play' || command === 'pause' || command === 'toggle';
       const script = `(() => { const live = (${snapshotScript}); if (!live) return false;
-        if (${checkTrack} && (live.title !== ${JSON.stringify(rawTrack.title)} || live.artist !== ${JSON.stringify(rawTrack.artist)})) return false;
+        if (${checkTrack} && (live.title !== ${JSON.stringify(rawTrack.title)} || live.artist !== ${JSON.stringify(rawTrack.artist)}
+          || live.titleLink !== ${JSON.stringify(rawTrack.titleLink)})) return false;
         if (${mode} && live[${JSON.stringify(mark)}] !== ${JSON.stringify(mark ? before[mark] : undefined)}) return false;
-        if (${checkPlaying} && !live.playbackKnown) return false;
+        if (${checkPlaying} && !live.playbackKnown && !(${command === 'play'} && live.mediaResume)) return false;
         if (${command === 'toggle'} && live.playing !== ${before.playing}) return false;
         if (${command === 'play' || command === 'pause'} && live.playing === ${command === 'play'}) return true;
         return (${press}); })()`;
@@ -639,8 +617,8 @@ export class WebSites {
       if (!result) {
         // A missing DOM probe is not a newer track read. Keep host listening time
         // independent, but do not extend stale metadata while the page is silent.
-        this.publish(guest, { sample, ...(audible ? { playbackPlaying: true, playbackReadAt: Date.now(), track: undefined } : {}) });
-        this.settle(guest);
+        if (audible) guest.cover = undefined;
+        this.publish(guest, { sample, ...(audible ? { playbackPlaying: true, playbackReadAt: Date.now(), track: undefined, cover: undefined } : {}) });
         return;
       }
       // A page that answers with no player bar for long enough is a service that changed its
@@ -654,6 +632,7 @@ export class WebSites {
       const credit = splitCredit(result.title, result.artist);
       const playbackPlaying = result.playing || audible;
       const canPause = result.mediaTransport === true || !!result.controls.toggle;
+      const canPlay = result.mediaResume === true || !!result.controls.toggle;
       const track = credit.title ? {
         title: credit.title,
         artist: credit.artist,
@@ -669,7 +648,7 @@ export class WebSites {
         ...(result.controls.repeat && result.repeat !== undefined ? { canRepeat: true } : {}),
         ...(result.controls.shuffle && result.shuffle !== undefined ? { canShuffle: true } : {}),
         transport: {
-          toggle: canPause,
+          toggle: playbackPlaying ? canPause : canPlay,
           previous: !!result.controls.previous,
           next: !!result.controls.next,
           seek: !!result.controls.progress || result.mediaSeekable === true,
@@ -679,11 +658,11 @@ export class WebSites {
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
-      this.publish(guest, { track, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
+      const cover = this.prepareCover(guest, result, track ? link : undefined);
+      // A new track and its placeholder or validated cover travel in the same IPC state.
+      this.publish(guest, { track, cover, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
       if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });
-      this.settle(guest);
-      void this.syncCover(guest, result).catch(() => {});
       return result;
     } catch {
       // A page that answers nothing keeps its last known state instead of breaking the poll.
@@ -706,29 +685,25 @@ export class WebSites {
     return this.playerPage(guest) && guest.documentGeneration === document ? readWebProbe(raw) : undefined;
   }
 
-  /** Mirrors the page's artwork through Luma's own protocol, one image per track. */
-  private async syncCover(guest: Guest, result: WebProbeResult) {
-    const allowed = WEB_SITE_CONFIG[guest.site].artwork;
-    const urls = result.artwork.filter((value) => allowedWebCoverUrl(value, allowed));
-    if (!urls.length) {
-      if (guest.cover) { guest.cover = undefined; this.publish(guest, { cover: undefined }); }
-      return;
-    }
-    const key = JSON.stringify([result.title, result.artist, urls]);
+  /** Return only cached artwork for the exact snapshot; fetch asynchronously on a miss. */
+  private prepareCover(guest: Guest, result: WebProbeResult, link: string | undefined) {
+    const urls = result.title ? result.artwork.filter((value) => allowedWebCoverUrl(value, guest.site)) : [];
+    if (!urls.length) { guest.cover = undefined; return undefined; }
+    const key = JSON.stringify([link, result.title, result.artist, urls]);
     if (guest.cover?.key === key) {
-      if (this.covers.get(guest.cover.id)) {
-        const url = webCoverUrl(guest.cover.id);
-        if (guest.state.cover !== url) this.publish(guest, { cover: url });
-        return;
-      }
-      if (guest.cover.pending || (guest.cover.retryAt ?? 0) > Date.now()) return;
+      if (this.covers.get(guest.cover.id)) return webCoverUrl(guest.cover.id);
+      if (guest.cover.pending || (guest.cover.retryAt ?? 0) > Date.now()) return undefined;
     }
     const cover: NonNullable<Guest['cover']> = { key, id: randomUUID(), pending: true };
     guest.cover = cover;
-    this.publish(guest, { cover: undefined });
+    void this.loadCover(guest, cover, urls).catch(() => {});
+    return undefined;
+  }
+
+  private async loadCover(guest: Guest, cover: NonNullable<Guest['cover']>, urls: string[]) {
     for (const url of urls) {
       const image = await this.fetchCover(guest.site, url);
-      if (this.guests.get(guest.id) !== guest || guest.cover !== cover) return;
+      if (this.guests.get(guest.id) !== guest || guest.cover !== cover || !this.playerPage(guest)) return;
       if (!image || !this.covers.put(guest.site, cover.id, image)) continue;
       cover.pending = false;
       this.publish(guest, { cover: webCoverUrl(cover.id) });

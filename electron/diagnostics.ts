@@ -1,7 +1,6 @@
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { net } from 'electron';
-import { systemName } from './system.js';
+import { writeProfileFile } from './atomic-write.js';
 import type { AppInfo } from '../src/shared/app-info.js';
 import { appendLog, logEntry, MAX_LOG_FILE_BYTES, readLog } from '../src/shared/diagnostics.js';
 import type { DiagnosticSnapshot, LogEntry, LogValues, MainLogEvent } from '../src/shared/diagnostics.js';
@@ -14,10 +13,10 @@ export class DesktopDiagnostics {
   private timer?: ReturnType<typeof setTimeout>;
   private writes = Promise.resolve();
 
-  private constructor(private file: string, private info: AppInfo, private system: string) {}
+  private constructor(private file: string, private info: AppInfo, private system: string, private online: () => boolean) {}
 
-  static async open(profile: string, info: AppInfo) {
-    const journal = new DesktopDiagnostics(join(profile, 'logs', 'diagnostics.json'), info, await systemName());
+  static async open(profile: string, info: AppInfo, system: string, online: () => boolean) {
+    const journal = new DesktopDiagnostics(join(profile, 'logs', 'diagnostics.json'), info, system, online);
     try {
       await mkdir(dirname(journal.file), { recursive: true });
       const stats = await stat(journal.file);
@@ -36,7 +35,7 @@ export class DesktopDiagnostics {
         ...this.info,
         system: this.system,
         runtime: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node.js ${process.versions.node}`,
-        online: net.isOnline(),
+        online: this.online(),
       },
     };
   }
@@ -52,12 +51,32 @@ export class DesktopDiagnostics {
     this.onChange?.();
   }
 
-  async clear() {
-    this.entries = [];
-    this.dirty = true;
+  clear() {
+    this.flush();
+    const operation = this.writes.then(async () => {
+      try { await this.persist([]); }
+      catch (error) {
+        this.setSaved(false);
+        throw error;
+      }
+      this.entries = [];
+      this.saved = true;
+      this.onChange?.();
+      return this.snapshot();
+    });
+    this.writes = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async persist(entries: LogEntry[]) {
+    await mkdir(dirname(this.file), { recursive: true });
+    await writeProfileFile(this.file, JSON.stringify(entries));
+  }
+
+  private setSaved(saved: boolean) {
+    if (this.saved === saved) return;
+    this.saved = saved;
     this.onChange?.();
-    await this.flush();
-    return this.snapshot();
   }
 
   flush() {
@@ -65,17 +84,9 @@ export class DesktopDiagnostics {
     this.timer = undefined;
     if (!this.dirty) return this.writes;
     this.dirty = false;
-    const contents = JSON.stringify(this.entries);
     this.writes = this.writes.then(async () => {
-      const previous = this.saved;
-      try {
-        await mkdir(dirname(this.file), { recursive: true });
-        const temporary = `${this.file}.tmp`;
-        await writeFile(temporary, contents, 'utf8');
-        await rename(temporary, this.file);
-        this.saved = true;
-      } catch { this.saved = false; }
-      if (this.saved !== previous) this.onChange?.();
+      try { await this.persist(this.entries); this.setSaved(true); }
+      catch { this.setSaved(false); }
     });
     return this.writes;
   }
