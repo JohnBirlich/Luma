@@ -1,3 +1,4 @@
+
 import { readFileSync } from 'node:fs';
 import { vkMusicPage, vkSiteUrl } from '../src/shared/vk-site.js';
 // The extension and Luma share only this audited stylesheet. No manifest or
@@ -58,7 +59,7 @@ const lumaViewport = `
   /* Keep the native inline controls reachable instead of hiding the horizontal
      scrollbar over an over-wide toolbar. Limit the adaptation to the player
      itself; artwork cards and VK's internal carousels keep their own layout. */
-  :is(#page_header_cont, #page_header, #top_nav) :is(#top_audio_player, [class*="TopNavigation__player"]),
+  :is(#page_header_cont, #page_header, #top_nav) :is(#top_audio_player, #top_audio_layer_place),
   #page_body :is(.audio_page_player_wrap, .audio_page_player2_wrap, .audio_page_player2,
     .audio_page_player, #audio_page_player, [data-testid="audio-player"], [data-testid="music-player"],
     [data-testid="MusicPlayer"], [class*="AudioPagePlayer__root"], [class*="AudioPlayer__root"],
@@ -142,3 +143,4 @@ export function vkAppearanceScript(href: string, signIn: boolean) {
     : '';
   return `(${setAppearance.toString()})(...${JSON.stringify([css, page.origin + page.pathname])})`;
 }
+
