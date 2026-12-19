@@ -86,8 +86,14 @@ const lumaShell = `
   position: sticky !important; top: 0 !important; inset-inline: 0 auto !important; margin: 0 !important;
   background: none !important; border: 0 !important; box-shadow: none !important;
   opacity: 0 !important; pointer-events: none !important;
-  /* The invisible navigation must not widen the catalogue on small screens. */
-  overflow-x: clip !important;
+}
+/* Wrapped controls can span multiple rows. Only the outer shell leaves the
+    document flow. Layered important rules outrank the shared extension's
+    sticky positioning without changing the extension itself. */
+@layer lumaVkShell {
+  :is(#page_header_cont, #page_header, #top_nav):not(:is(#page_header_cont, #page_header, #top_nav) *, #page_body *) {
+    position: fixed !important; top: 0 !important; margin: 0 !important;
+  }
 }
 /* Only the controls themselves stay hittable, so VK's delegated presses still land. */
 :is(#page_header_cont, #page_header, #top_nav) :is(button, a, input, [role="button"], [role="switch"], [tabindex]) {
