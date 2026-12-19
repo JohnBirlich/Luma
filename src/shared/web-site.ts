@@ -113,6 +113,8 @@ export interface WebSiteState {
   appHandoffRetryUsed?: boolean;
   /** The retried Spotify page loaded, but playback has not started yet. */
   spotifyWebRetryAwaitingPlayback?: boolean;
+  /** True only when the runtime explicitly rejects Widevine audio support. */
+  spotifyProtectedAudioUnavailable?: boolean;
 }
 
 export type WebSiteWarning = 'player-missing';

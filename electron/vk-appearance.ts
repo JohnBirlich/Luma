@@ -58,6 +58,7 @@ const lumaViewport = `
   /* Keep the native inline controls reachable instead of hiding the horizontal
      scrollbar over an over-wide toolbar. Limit the adaptation to the player
      itself; artwork cards and VK's internal carousels keep their own layout. */
+  :is(#page_header_cont, #page_header, #top_nav) :is(#top_audio_player, [class*="TopNavigation__player"]),
   #page_body :is(.audio_page_player_wrap, .audio_page_player2_wrap, .audio_page_player2,
     .audio_page_player, #audio_page_player, [data-testid="audio-player"], [data-testid="music-player"],
     [data-testid="MusicPlayer"], [class*="AudioPagePlayer__root"], [class*="AudioPlayer__root"],
@@ -65,8 +66,12 @@ const lumaViewport = `
     width: 100% !important; min-width: 0 !important; max-width: 100% !important;
     box-sizing: border-box !important; flex-wrap: wrap !important; height: auto !important;
     & > :not(button, a, input, svg), & :is([class*="__controls"], [class*="__actions"], [class*="__toolbar"],
-      .audio_page_player2_controls, .audio_page_player2_controls_wrap) {
+      .top_audio_player_controls, .top_audio_player_controls_wrap, .audio_page_player2_controls, .audio_page_player2_controls_wrap) {
       min-width: 0 !important; max-width: 100% !important; flex-wrap: wrap !important;
+      box-sizing: border-box !important;
+    }
+    & :is(.top_audio_player_title, .audio_page_player2_title, [class*="AudioInfo__title"]) {
+      min-width: 0 !important; overflow: hidden !important; white-space: nowrap; text-overflow: ellipsis;
     }
   }
 }

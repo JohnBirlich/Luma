@@ -75,3 +75,19 @@ test('Spotify shows only one retry for the same public item and keeps its attemp
   }
   assert.equal(tried.size, 16);
 });
+
+test('Spotify muted catalogue video cannot claim playback during a web retry', () => {
+  const { window } = new JSDOM('<video autoplay loop></video>', { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
+  try {
+    const preview = window.document.querySelector('video')!;
+    Object.defineProperty(preview, 'paused', { value: false });
+    const read = () => readWebProbe(window.eval('const __name = (fn) => fn; ' + webInspectScript('spotify')));
+    preview.muted = true;
+    assert.equal(read()?.playing, false);
+    preview.muted = false;
+    preview.volume = 0;
+    assert.equal(read()?.playing, false);
+    preview.volume = 1;
+    assert.equal(read()?.playing, true);
+  } finally { window.close(); }
+});

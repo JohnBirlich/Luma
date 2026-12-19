@@ -70,6 +70,8 @@ export function WebSitePanel({ controller, connected, close }: {
 
   const { state, resetting, site } = view;
   const config = WEB_SITE_CONFIG[site];
+  const protectedAudioMissing = site === 'spotify' && state.spotifyProtectedAudioUnavailable
+    && state.phase === 'ready' && state.host === 'open.spotify.com' && !state.playbackPlaying;
   const send = (action: WebSiteAction, fraction?: number) => {
     setNotice('');
     void controller.command(action, fraction).then((ok) => {
@@ -98,20 +100,21 @@ export function WebSitePanel({ controller, connected, close }: {
       <div><strong>{t('Войдите в {0}', config.label)}</strong><p>{t('Вход проходит на официальном сайте внутри Luma. Luma не читает и не отправляет данные входа — их обрабатывает сам сервис, а сессия хранится отдельно от обычного браузера.')}</p></div>
     </div>}
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
-    {(state.warn === 'player-missing' || state.appHandoff || state.spotifyWebRetryAwaitingPlayback) && !state.signIn && <div className="vk-site-warning" role="status">
+    {(state.warn === 'player-missing' || state.appHandoff || state.spotifyWebRetryAwaitingPlayback || protectedAudioMissing) && !state.signIn && <div className="vk-site-warning" role="status">
       <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
         : state.appHandoff ? state.appHandoffRetryUsed
           ? 'Spotify не запустил веб-плеер внутри Luma. Откройте эту запись в обычном браузере.'
           : 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
           : state.spotifyWebRetryAwaitingPlayback
-            ? 'Страница Spotify загрузилась, но музыка не играет. Нажмите Play на странице или откройте её в браузере.'
+            ? 'Страница Spotify загрузилась, но музыка не играет. Откройте запись в браузере.'
+            : protectedAudioMissing ? 'В этой версии Luma недоступно защищённое аудио Spotify (Widevine). Для прослушивания откройте Spotify в браузере.'
             : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
-      {site === 'spotify' && <button className={state.appHandoff || state.spotifyWebRetryAwaitingPlayback ? 'button primary-button' : 'text-button'} type="button"
+      {site === 'spotify' && <button className={state.appHandoff || state.spotifyWebRetryAwaitingPlayback || protectedAudioMissing ? 'button primary-button' : 'text-button'} type="button"
         disabled={resetting || state.phase !== 'ready'} onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}
       {state.appHandoff
         ? (!state.appHandoffRetryUsed && <button className="text-button" type="button" disabled={resetting || state.phase !== 'ready'}
-          onClick={() => send('retry-web')}>{t('Попробовать веб-плеер в Luma')}</button>)
-        : !state.spotifyWebRetryAwaitingPlayback && <button className="text-button" type="button" disabled={resetting} onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
+          onClick={() => send('retry-web')}>{t(protectedAudioMissing ? 'Вернуться к записи в Luma' : 'Попробовать веб-плеер в Luma')}</button>)
+        : !protectedAudioMissing && !state.spotifyWebRetryAwaitingPlayback && <button className="text-button" type="button" disabled={resetting} onClick={() => send('reload')}>{t('Перезагрузить страницу')}</button>}
     </div>}
     {site === 'yandex' && state.track?.playing && (!state.track.canRepeat || !state.track.canShuffle)
       && !state.signIn && !state.warn && <div className="vk-site-warning web-compact-help">

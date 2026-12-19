@@ -14,6 +14,7 @@ export function Signal({ playing }: { playing: boolean }) {
 
 interface QueuePanelProps {
   modal?: boolean;
+  exiting?: boolean;
   active: Track | null;
   upcoming: Track[];
   count: number;
@@ -28,14 +29,14 @@ interface QueuePanelProps {
   goToLibrary(): void;
 }
 
-export function QueuePanel({ modal, active, upcoming, count, fullNumbers, duration, playing, foreignPlayback, close, play, remove, move, goToLibrary }: QueuePanelProps) {
+export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumbers, duration, playing, foreignPlayback, close, play, remove, move, goToLibrary }: QueuePanelProps) {
   const t = useText();
   const [drag, setDrag] = useState<string>();
   const [over, setOver] = useState<string>();
   const [menu, setMenu] = useState<string>();
   function clearDrag() { setDrag(undefined); setOver(undefined); }
   return (
-    <aside className="queue-panel" id="play-queue" role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} tabIndex={modal ? -1 : undefined} aria-label={t("Очередь воспроизведения")}>
+    <aside className="queue-panel" id="play-queue" inert={exiting} data-exiting={exiting || undefined} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} tabIndex={modal ? -1 : undefined} aria-label={t("Очередь воспроизведения")}>
       <header className="queue-header">
         <div>
           <p className="overline">{t(foreignPlayback ? 'Воспроизведение Luma' : 'Воспроизведение')}</p>

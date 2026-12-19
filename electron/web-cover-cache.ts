@@ -51,6 +51,11 @@ export function allowedWebCoverUrl(value: string, site: WebSiteId): boolean {
   if (!url || url.protocol !== 'https:' || url.port || url.username || url.password) return false;
   // Yandex's modern first-party CDN serves player covers. Accept only music artwork
   // namespaces on this additional hostname, not arbitrary avatar/proxy endpoints.
+  if (site === 'yandex' && url.hostname === 'music-avatars.music.yandex.net') {
+    // Only the album thumbnail route used by the desktop player, never a
+    // different avatar service, arbitrary URL parameters or an original file.
+    return !url.search && !url.hash && /^\/get-music-content\/\d+\/[\w.-]+\/\d{2,4}x\d{2,4}$/u.test(url.pathname);
+  }
   if (site === 'yandex' && url.hostname === 'avatars.mds.yandex.net') {
     return !url.search && /^\/get-music-(?:content|misc)\/[\w.-]+\/[\w.-]+\/[\w.-]+$/u.test(url.pathname);
   }

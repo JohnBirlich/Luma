@@ -237,3 +237,32 @@ test('VK reads the native enabled modifier on classic scoped queue buttons only'
   f.doc.querySelector('#shuffle')!.classList.add('audio_page_player_btn_enabled');
   assert.equal(f.read().shuffle, true);
 });
+
+test('VK reads painted aria-hidden icons and the button surrounding a marker', () => {
+  const f = fixture('<style>:root{--vkui--color_icon_accent:#2688eb;--vkui--color_icon_secondary:#818c99}</style>' +
+    player(`<button id="s" aria-label="Слушать вперемешку"><span class="AudioPlayer__shuffle">
+        <svg aria-hidden="true" class="vkuiIcon--shuffle_outline_24"><path style="fill:#818c99"></path></svg></span></button>
+      <button id="r" aria-label="Повторять"><svg aria-hidden="true" class="vkuiIcon--repeat_outline_24">
+        <path style="fill:#818c99"></path></svg></button>`));
+  assert.equal(f.read().shuffle, false);
+  assert.equal(f.read().repeat, 'off');
+  for (const path of f.doc.querySelectorAll<SVGElement>('path')) path.style.fill = '#2688eb';
+  assert.equal(f.read().shuffle, true);
+  assert.equal(f.read().repeat, 'all');
+  f.doc.querySelector('#r svg')!.setAttribute('class', 'vkuiIcon--repeat_one_24');
+  assert.equal(f.read().repeat, 'one');
+  f.doc.querySelector('#s')!.setAttribute('aria-pressed', 'false');
+  assert.equal(f.read().shuffle, false, 'read the semantic parent even when the class is on the child');
+  f.doc.querySelector('#r svg')!.setAttribute('class', 'vkuiIcon--repeat_outline_24');
+  for (const path of f.doc.querySelectorAll<SVGElement>('path')) path.style.fill = '#818c99';
+  assert.equal(f.read().repeat, 'off');
+});
+
+test('VK distinguishes missing switches from an unconfirmed outline', () => {
+  const f = fixture(player('<button aria-label="Повтор"><svg aria-hidden="true" class="vkuiIcon--repeat_outline_24"></svg></button>'));
+  assert.equal(f.read().hasRepeat, true);
+  assert.equal(f.read().hasShuffle, false);
+  assert.equal(f.read().repeat, undefined);
+  assert.equal(f.probe('repeat'), false);
+  assert.deepEqual(f.counts, []);
+});

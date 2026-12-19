@@ -57,7 +57,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const labels = [referenced, ...['aria-label', 'title', 'data-tooltip', 'data-tooltip-content'].map((name) => el.getAttribute(name) ?? '')]
       .map((value) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim());
     const pause = /^(?:пауза|поставить на паузу|приостановить(?: воспроизведение)?|остановить воспроизведение|pause(?: playback| track)?)$/u;
-    const play = /^(?:воспроизвести(?: трек| музыку)?|начать воспроизведение|возобновить воспроизведение|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track| music)?|resume(?: playback)?|continue (?:playback|listening))$/u;
+    const play = /^(?:воспроизведение|воспроизвести(?: трек| музыку)?|начать воспроизведение|возобновить воспроизведение|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track| music)?|resume(?: playback)?|continue (?:playback|listening))$/u;
     const canPause = labels.some((label) => pause.test(label));
     const canPlay = labels.some((label) => play.test(label));
     if (canPause && canPlay) return undefined;
@@ -205,7 +205,10 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   if (typeof HTMLAudioElement === 'function' && detached instanceof HTMLAudioElement && !media.includes(detached)) media.push(detached);
   // The element that is really sounding wins: a page can keep a paused element from an
   // earlier track next to the current one, and reading that one made Luma deaf.
-  const active = media.filter((el) => !el.paused && !el.ended);
+  // Muted looping previews appear in Spotify's catalogue even when the real
+  // player cannot start. They must not acquire playback or clear a failed retry.
+  const active = media.filter((el) => !el.paused && !el.ended
+    && !(logic.site === 'spotify' && el.matches('video') && (el.muted || el.volume === 0)));
   const playingMedia = active[0] || detached || media.find((el) => el.currentTime > 0 && !el.ended) || media[0];
   const scopedMedia = active.length === 1 ? active[0] : !active.length
     ? detached && !detached.ended ? detached : media.length === 1 && !media[0].ended ? media[0] : undefined
@@ -377,7 +380,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const candidates = visible.length ? visible : roots;
     if (candidates.length !== 1) return undefined;
     const { root, coverSelector } = candidates[0];
-    const titles = [...root.querySelectorAll(selectors.title)].filter((el) => laidOut(el) && usable(el) && textFrom(el));
+    // Yandex temporarily marks the text behind a floating menu aria-hidden.
+    // It still describes the visible card. Keep normal usability checks for clicks.
+    const cardText = (el: any) => laidOut(el) && !el.closest('[hidden]') && getComputedStyle(el).visibility === 'visible' && textFrom(el);
+    const titles = [...root.querySelectorAll(selectors.title)].filter(cardText)
+      .filter(el => !el.parentElement?.closest(selectors.title));
     if (titles.length !== 1) return undefined;
     const covers = [...root.querySelectorAll(coverSelector)].filter((el: any) => laidOut(el) && !el.closest('[hidden]'));
     const node: any = titles[0];
@@ -387,12 +394,12 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       ? path.origin + path.pathname.replace(/\/$/u, '') : undefined;
     const baseTitle = textFrom(node);
     // The provider renders the version in a sibling slot. The tooltip can contain only the base title.
-    const versions = [...root.querySelectorAll(selectors.version)].filter((el) => laidOut(el) && usable(el)).map(textFrom).filter(Boolean);
+    const versions = [...root.querySelectorAll(selectors.version)].filter(cardText).map(textFrom).filter(Boolean);
     const version = versions.length === 1 ? versions[0] : '';
     const tooltip = String(node.getAttribute('title') ?? '').replace(/\s+/gu, ' ').trim().slice(0, 200);
     const title = version && !key(baseTitle).endsWith(' ' + key(version)) ? (baseTitle + ' ' + version).slice(0, 200)
       : key(tooltip).startsWith(key(baseTitle) + ' ') ? tooltip : baseTitle;
-    const artistLinks = [...root.querySelectorAll(selectors.artist)].filter((el) => laidOut(el) && usable(el)).map(textFrom).filter(Boolean);
+    const artistLinks = [...root.querySelectorAll(selectors.artist)].filter(cardText).map(textFrom).filter(Boolean);
     const artist = [...new Set(artistLinks)].join(', ').slice(0, 200)
       || textFrom(matchesInPlayer(logic.artist, false).find((el) => root.contains(el) && textFrom(el)));
     return { root, cover: covers.length === 1 ? covers[0] : undefined, title, baseTitle, artist, link };

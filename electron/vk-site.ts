@@ -30,6 +30,9 @@ interface VkView {
   windowVisible: boolean; minimized: boolean;
   state: VkSiteState; revision: number; reading: boolean; confirming: boolean; qrStarted: boolean; returnToEntry: boolean; unbind(): void;
   cover?: CurrentCover;
+  // A sent click with no observable change invalidates that reading until
+  // the service reports a different value or the track changes.
+  uncertain?: { title: string; artist: string; link?: string; repeat?: VkNowPlaying['repeat']; shuffle?: boolean };
   historyOperation?: AbortController;
   poll?: ReturnType<typeof setInterval>; timer?: ReturnType<typeof setTimeout>;
   /** How often the profile name was asked for in this document. */
@@ -340,6 +343,7 @@ export class VkSite {
       if (!this.inForeground(active) && !active.historyOperation) { this.dispose(active); return; }
       clearTimeout(active.timer);
       active.revision++;
+      active.uncertain = undefined;
       this.dropCover(active);
       this.publish(active, { phase: 'loading', host: safe.hostname, signIn: vkSignInPage(safe), track: undefined, engaged: undefined, cover: undefined });
       this.visibility(active);
@@ -498,6 +502,18 @@ export class VkSite {
         track.liked ??= previous.liked;
         track.disliked ??= previous.disliked;
         track.canMute ||= previous.canMute;
+      }
+      const uncertain = active.uncertain;
+      if (track && uncertain) {
+        if (track.title !== uncertain.title || track.artist !== uncertain.artist || track.link !== uncertain.link) {
+          active.uncertain = undefined;
+        } else {
+          for (const mode of ['shuffle', 'repeat'] as const) {
+            if (uncertain[mode] === undefined || track[mode] === undefined) continue;
+            if (track[mode] !== uncertain[mode]) delete uncertain[mode];
+            else track[mode === 'shuffle' ? 'shuffleUnconfirmed' : 'repeatUnconfirmed'] = true;
+          }
+        }
       }
       const engaged = track?.playing ? true : active.state.engaged;
       if (!active.foreground && !engaged && !active.historyOperation) { this.dispose(active); return; }
@@ -892,6 +908,12 @@ export class VkSite {
         if (action === 'volume' && ratio !== undefined && after.volume !== undefined && Math.abs(after.volume - ratio) <= .02) return 'applied';
         if (action === 'mute' && after.muted !== undefined && after.muted !== before.muted) return 'applied';
         if (isMode && sameTrack(after) && before[field] !== undefined && after[field] !== undefined && after[field] !== before[field]) return 'applied';
+      }
+      if (action === 'repeat' || action === 'shuffle') {
+        const { title, artist, link } = before;
+        const old = active.uncertain;
+        const same = old && old.title === title && old.artist === artist && old.link === link;
+        active.uncertain = { ...(same ? old : {}), title, artist, link, [action]: before[action] };
       }
       return 'unconfirmed';
     } catch { return lease.live() ? 'unconfirmed' : 'cancelled'; }

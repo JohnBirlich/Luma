@@ -913,7 +913,7 @@ async function smoke() {
   const webCoverBytes = [cover, vkInlineImage];
   assert.notEqual(webCoverBytes[0].length, webCoverBytes[1].length);
   const webCoverFixture = {
-    yandex: ['https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-a/100x100', 'https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-b/100x100'],
+    yandex: ['https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-a/100x100', 'https://music-avatars.music.yandex.net/get-music-content/1/luma-fixture-b/100x100'],
     spotify: ['https://i.scdn.co/image/luma-fixture-a', 'https://i.scdn.co/image/luma-fixture-b'],
   };
   const fixtureCover = (site, url) => {
@@ -1533,6 +1533,8 @@ async function smoke() {
         document.querySelector('${webNow} .hero h2')?.textContent === 'Yandex Fixture Track (alternate version)'
           && document.querySelector('${webNow} .hero-meta')?.textContent.includes('Fixture Artist, Second Fixture Artist')`));
       assert.notEqual(yandexFirst, yandexSecond);
+      await waitFor('the old cover is removed after the crossfade', () => run(`
+        !document.querySelector('${webDock} .playing-mini .artwork-out, ${webNow} .hero .artwork-out')`));
       await click(`${webNow} [aria-label="Развернуть текущий трек"]`);
       await waitFor('Yandex fullscreen artwork is decoded', () => coverAtWeb(`${webStage} .immersive-art img.artwork-in`, yandexSecond));
       await click(`${webStage} [aria-label="Свернуть полноэкранный плеер"]`);
@@ -1553,6 +1555,13 @@ async function smoke() {
         return await view.webContents.executeJavaScript(`typeof fixturePlay === 'function'`) && view;
       });
       const spotifyContents = spotifyView.webContents;
+      const supportsAudio = await spotifyContents.executeJavaScript(`navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+        initDataTypes: ['cenc'], distinctiveIdentifier: 'not-allowed', persistentState: 'not-allowed',
+        audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }]
+      }]).then(() => true, error => error.name !== 'NotSupportedError')`);
+      if (!supportsAudio) await waitFor('Spotify offers the browser before a failed protected playback attempt', () => run(`
+        document.querySelector('.web-site .vk-site-warning')?.textContent.includes('Widevine')
+        && !!document.querySelector('.web-site .vk-site-warning button.primary-button:enabled')`));
       assert.equal(await yandexGuest(`navigator.mediaSession.playbackState`), 'playing', 'browsing Spotify leaves Yandex playing');
       await run(`window.lastYandexFixtureState = undefined; void window.luma.webSite.onState((id, state) => {
         if (state.host === 'music.yandex.ru') window.lastYandexFixtureState = state;
@@ -1815,6 +1824,12 @@ async function smoke() {
       assert.ok(vkCoverRequests.includes(vkFixtureCovers[1]));
       await waitFor('the DOM fallback cover decodes in the dock', () => coverAt(`${vkDock} .playing-mini img`, secondCover));
       assert.equal(await run(`fetch(${JSON.stringify(firstCover)}).then(r => r.status)`), 404, 'the previous VK image is no longer served');
+      await guestRun(`document.querySelector('#fixture-shuffle').removeAttribute('aria-pressed')`);
+      await waitFor('VK keeps an unreadable shuffle distinct from off', () => run(`
+        !!document.querySelector('${vkDock} [aria-label="Перемешивание не подтверждено"]:disabled:not([aria-pressed])')`));
+      await guestRun(`document.querySelector('#fixture-shuffle').setAttribute('aria-pressed', 'false')`);
+      await waitFor('VK shuffle is actionable when readable again', () => run(`
+        !!document.querySelector('${vkDock} [aria-label="Перемешать треки VK"]:enabled[aria-pressed="false"]')`));
       await click(`${vkDock} [aria-label="Перемешать треки VK"]`);
       await waitFor('shuffle from the dock changes only the player on VK', () => guestRun(`document.querySelector('#fixture-shuffle').getAttribute('aria-pressed') === 'true'`));
       await click(`${vkDock} [aria-label="Повтор выключен"]`);
@@ -2880,6 +2895,8 @@ async function smoke() {
       const seek = widget.querySelector('.timeline, .live-timeline').getBoundingClientRect();
       return art.right < transport.left && transport.bottom <= seek.top && seek.bottom <= widget.getBoundingClientRect().bottom;
     })()`), 'cover, transport and progress fit in the compact window');
+    assert.ok(await run(`!!document.querySelector('${macWidget} [data-widget-window="restore"]:enabled')`),
+      'the first visible widget layout is ready to restore');
     await click(`${macWidget} [data-widget-window="restore"]`);
     await waitFor('green light restores the MacOS window and existing renderer', async () => !window.isAlwaysOnTop()
       && await run(`!document.querySelector('${macWidget}') && document.querySelector('audio') === window.macWidgetAudio`));
