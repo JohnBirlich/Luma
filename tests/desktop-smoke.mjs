@@ -2883,15 +2883,14 @@ async function smoke() {
             const player = document.querySelector('.player-bar').getBoundingClientRect();
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
-            const inset = innerWidth <= 700 ? 8 : 0;
-            const dockFits = nearly(player.left, shell.left + inset) && nearly(player.right, shell.right - inset);
+            const dockFits = nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top, player.bottom)
                 && nearly(sidebar.left, player.left) && nearly(sidebar.right, player.right)
-                && nearly(sidebar.bottom, shell.bottom - inset) && shortcut.getBoundingClientRect().width > 0
+                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
                 && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
                   const rect = item.getBoundingClientRect();
                   return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1
@@ -2900,6 +2899,25 @@ async function smoke() {
               : dockFits && contentFits && nearly(main.left, sidebar.right) && shortcut.getBoundingClientRect().width === 0;
           })()`);
           assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
+          if (width <= 700) {
+            assert.equal(await run(`(() => {
+              const rect = selector => document.querySelector(selector).getBoundingClientRect();
+              const player = rect('.player-bar');
+              const track = rect('.player-bar .playing-mini');
+              const controls = rect('.player-bar .transport-controls');
+              const timeline = rect('.player-bar .timeline');
+              const seek = rect('.player-bar .timeline .range');
+              const buttons = [...document.querySelectorAll('.player-bar :is(.transport-controls, .player-side-controls) > button')];
+              return track.top >= player.top + 6 && track.bottom + 5 <= controls.top
+                && controls.bottom <= timeline.top && timeline.bottom <= player.bottom - 5
+                && timeline.width >= player.width - 36 && seek.height >= 24
+                && buttons.length >= 5 && buttons.every(button => {
+                  const target = button.getBoundingClientRect();
+                  return target.width >= 44 && target.height >= 44 && target.left >= player.left
+                    && target.right <= player.right && target.top >= player.top && target.bottom <= player.bottom;
+                });
+            })()`), true, `compact playback controls have dedicated space at ${width}px`);
+          }
           if (opened) {
             assert.equal(await run(`(() => {
               const queue = document.querySelector('#play-queue');

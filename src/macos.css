@@ -523,8 +523,8 @@
 @media (max-width: 700px) {
   .app-shell[data-layout='glass'],
   .app-shell[data-layout='glass'].queue-visible {
-    --compact-dock-inset: 8px;
-    --frame-height: 48px; --player-height: 88px; --dock-height: calc(54px + var(--compact-dock-inset));
+    --frame-height: 48px; --dock-height: 54px;
+    --player-height: 136px;
     grid-template: var(--frame-height) minmax(0, 1fr) var(--player-height) var(--dock-height) / minmax(0, 1fr);
   }
   [data-layout='glass'] > .title-bar { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 10px 12px; }
@@ -547,7 +547,6 @@
   [data-layout='glass'] .sidebar-shortcuts { display: none; }
   [data-layout='glass'] > .main-pane { grid-area: 2 / 1 / 3 / 2; }
   [data-layout='glass'] > .player-bar { grid-area: 3 / 1 / 4 / 2; align-content: center; padding-inline: 10px; }
-  [data-layout='glass'] .player-bar .playing-mini .artwork { width: 38px; height: 38px; }
   [data-layout='glass'] .player-bar .volume { display: none; }
   [data-layout='glass'] .home-now .hero { min-height: 172px; border-radius: 8px; }
 }
@@ -667,21 +666,39 @@
 [data-layout='glass'] .toast { border-radius: var(--liquid-card-radius); }
 
 @media (max-width: 700px) {
-  /* Keep the transport and navigation aligned as one panel, inset from the
-     native frame. The shell's own opaque backdrop fills the gap. */
-  [data-layout='glass'] > :is(.player-bar, .sidebar) {
-    width: auto;
-    margin-inline: var(--compact-dock-inset);
-  }
+  /* Reserve room for the track row, transport and seek target; none should
+     intrude into the content or the navigation when the window is short. */
   [data-layout='glass'] > .player-bar {
-    border-radius: 14px 14px 0 0;
-    padding-inline: 12px;
+    grid-template: 44px auto / minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-content: center;
+    padding: 8px 16px 6px;
   }
-  [data-layout='glass'] > .sidebar {
-    margin-bottom: var(--compact-dock-inset);
-    border-radius: 0 0 14px 14px;
-    box-shadow: 0 5px 12px -7px #243a5a66;
+  [data-layout='glass'] .player-bar .playing-mini .artwork { width: 44px; height: 44px; }
+  [data-layout='glass'] .player-bar .playing-mini strong { font-size: 15px; }
+  [data-layout='glass'] .player-bar .playing-mini small { font-size: 12px; }
+  [data-layout='glass'] .player-bar .transport { min-width: 0; gap: 2px; }
+  [data-layout='glass'] .player-bar .transport-controls { gap: clamp(6px, 2vw, 18px); }
+  [data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) > .icon-button,
+  [data-layout='glass'] .player-bar .play-button { width: 44px; height: 44px; }
+  [data-layout='glass'] .player-bar .play-button {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 2px 6px #243a5a38;
   }
+  [data-layout='glass'] .player-bar .play-button:hover:not(:disabled) {
+    background: var(--accent-light);
+    color: #fff;
+  }
+  [data-layout='glass'] .player-bar .play-button > svg { width: 21px; height: 21px; }
+  [data-layout='glass'] .player-bar .timeline { width: 100%; }
+  [data-layout='glass'] .player-bar .timeline > span { font-size: 12px; }
+  [data-layout='glass'] .player-bar .timeline .range { height: 24px; }
+  [data-layout='glass'] .player-bar .timeline .range::-webkit-slider-runnable-track { height: 5px; }
+  [data-layout='glass'] .player-bar .timeline .range::-moz-range-track { height: 5px; }
+  [data-layout='glass'] .player-bar .timeline .range::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; }
+  [data-layout='glass'] .player-bar .timeline .range::-moz-range-thumb { width: 15px; height: 15px; }
+  [data-layout='glass'] > .sidebar { box-shadow: inset 0 1px var(--line); }
   [data-layout='glass'] .nav-group .nav-item { border-radius: 10px; }
   [data-layout='glass'] .nav-item[aria-current='page'] {
     background: transparent;
