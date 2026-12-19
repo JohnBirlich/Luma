@@ -523,7 +523,8 @@
 @media (max-width: 700px) {
   .app-shell[data-layout='glass'],
   .app-shell[data-layout='glass'].queue-visible {
-    --frame-height: 48px; --player-height: 88px; --dock-height: 54px;
+    --compact-dock-inset: 8px;
+    --frame-height: 48px; --player-height: 88px; --dock-height: calc(54px + var(--compact-dock-inset));
     grid-template: var(--frame-height) minmax(0, 1fr) var(--player-height) var(--dock-height) / minmax(0, 1fr);
   }
   [data-layout='glass'] > .title-bar { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 10px 12px; }
@@ -666,6 +667,22 @@
 [data-layout='glass'] .toast { border-radius: var(--liquid-card-radius); }
 
 @media (max-width: 700px) {
+  /* Keep the transport and navigation aligned as one panel, inset from the
+     native frame. The shell's own opaque backdrop fills the gap. */
+  [data-layout='glass'] > :is(.player-bar, .sidebar) {
+    width: auto;
+    margin-inline: var(--compact-dock-inset);
+  }
+  [data-layout='glass'] > .player-bar {
+    border-radius: 14px 14px 0 0;
+    padding-inline: 12px;
+  }
+  [data-layout='glass'] > .sidebar {
+    margin-bottom: var(--compact-dock-inset);
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 5px 12px -7px #243a5a66;
+  }
+  [data-layout='glass'] .nav-group .nav-item { border-radius: 10px; }
   [data-layout='glass'] .nav-item[aria-current='page'] {
     background: transparent;
     border-color: transparent;

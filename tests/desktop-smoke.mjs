@@ -2883,13 +2883,20 @@ async function smoke() {
             const player = document.querySelector('.player-bar').getBoundingClientRect();
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
-            const dockFits = nearly(player.left, shell.left) && nearly(player.right, shell.right);
+            const inset = innerWidth <= 700 ? 8 : 0;
+            const dockFits = nearly(player.left, shell.left + inset) && nearly(player.right, shell.right - inset);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top, player.bottom)
-                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
+                && nearly(sidebar.left, player.left) && nearly(sidebar.right, player.right)
+                && nearly(sidebar.bottom, shell.bottom - inset) && shortcut.getBoundingClientRect().width > 0
+                && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
+                  const rect = item.getBoundingClientRect();
+                  return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1
+                    && rect.top >= sidebar.top - 1 && rect.bottom <= sidebar.bottom + 1 && rect.height >= 44;
+                })
               : dockFits && contentFits && nearly(main.left, sidebar.right) && shortcut.getBoundingClientRect().width === 0;
           })()`);
           assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
