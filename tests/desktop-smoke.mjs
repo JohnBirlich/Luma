@@ -638,6 +638,26 @@ async function smoke() {
   await go('Меню');
   await waitFor('sidebar Menu resets the nested statistics page', () => run(`document.querySelector('.menu-page h1')?.textContent === 'Меню'`));
   const menuBounds = window.getBounds();
+  if (process.platform === 'win32') {
+    // Let Windows/Electron accept the undersize so this exercises Luma's guard,
+    // rather than passing only because the native minimum blocks setBounds().
+    const nativeMinimum = window.getMinimumSize();
+    try {
+      window.setMinimumSize(1, 1);
+      for (const [width, height] of [[628, 439], [470, 600], [628, 439]]) {
+        const requested = { ...menuBounds, width, height };
+        window.setBounds(requested);
+        await waitFor('the Windows minimum guard repairs committed undersize', async () => {
+          const actual = window.getBounds();
+          return actual.width === Math.max(width, 620) && actual.height === Math.max(height, 520)
+            && await run('innerWidth >= 620 && innerHeight >= 520');
+        });
+      }
+    } finally {
+      window.setMinimumSize(...nativeMinimum);
+      window.setBounds(menuBounds);
+    }
+  }
   try {
     for (const [width, height] of [[1440, 900], [450, 310]]) {
       window.setSize(width, height);
@@ -679,6 +699,33 @@ async function smoke() {
   } finally { window.setBounds(menuBounds); }
   await run(`document.querySelector('[aria-label="О приложении"]').click()`);
   await waitFor('About has package version', () => run(`document.querySelector('.about-build strong')?.textContent === ${JSON.stringify(`Версия ${version}`)}`));
+
+  const settingsBounds = window.getBounds();
+  try {
+    window.setSize(620, 520);
+    await waitFor('compact settings window', () => run('innerWidth === 620 && innerHeight === 520'));
+    await click('.title-settings');
+    for (const [section, title] of [['labs', 'Экспериментальные настройки'], ['keys', 'Горячие клавиши']]) {
+      const row = `.settings-page [data-menu-section="${section}"]`;
+      await waitFor('settings index row', () => run(`!!document.querySelector(${JSON.stringify(row)})`));
+      const top = await run(`(() => {
+        const row = document.querySelector(${JSON.stringify(row)});
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return row.closest('main').scrollTop;
+      })()`);
+      assert.ok(top > 0, 'compact settings uses a scrolled trigger');
+      await click(row);
+      await waitFor('subsection focuses its heading at the top', () => run(`(() => {
+        const heading = document.querySelector('.settings-page h1');
+        return heading?.textContent === ${JSON.stringify(title)} && document.activeElement === heading && heading.closest('main').scrollTop === 0;
+      })()`));
+      await click('.settings-page .settings-back');
+      await waitFor('return restores the settings row focus and scroll', () => run(`
+        document.activeElement?.matches(${JSON.stringify(row)}) && Math.abs(document.querySelector('.main-pane').scrollTop - ${top}) < 1
+      `));
+    }
+  } finally { window.setBounds(settingsBounds); }
+  await closeSettings();
 
   await settings('Качество аудио');
   await waitFor('file format', () => run(`document.querySelector('[aria-label="Текущий трек"]')?.textContent.includes('64 кбит/с')`));
@@ -1448,6 +1495,8 @@ async function smoke() {
         await waitFor(`${site} widget restores the home player`, widgetClosed);
       };
       await waitFor('Yandex claims the common player after the site starts playing', () => run(`!!document.querySelector('${webDock} .play-button[aria-label="Пауза"]')`));
+      await waitFor('Yandex history stores the actual canonical track link', async () => (await preferences()).webRecent.some((item) =>
+        item.site === 'yandex' && item.title === 'Yandex Fixture Track' && item.link === 'https://music.yandex.ru/album/42/track/51'));
       await click(`${webDock} .play-button`);
       await waitFor('Yandex pauses and Luma keeps resume enabled for the scoped accessible name', async () =>
         await yandexGuest(`navigator.mediaSession.playbackState === 'paused'
@@ -2819,7 +2868,12 @@ async function smoke() {
         window.setSize(width, 520);
         await waitFor(`MacOS viewport resizes to ${width}×520`, () => run(`innerWidth === ${width} && innerHeight === 520`));
         for (const opened of [false, true]) {
-          if (opened) await click('.player-bar .queue-toggle');
+          if (opened) {
+            // DOM click() does not focus the trigger as a real mouse or keyboard activation does.
+            // Settings now legitimately focuses its heading on entry; don't use that as the opener.
+            await run(`document.querySelector('.player-bar .queue-toggle').focus({ preventScroll: true })`);
+            await click('.player-bar .queue-toggle');
+          }
           await waitFor(`MacOS queue visibility matches ${opened}`, () => run(`!!document.querySelector('#play-queue') === ${opened}`));
           const widthGeometry = await run(`(() => {
             const shell = document.querySelector('.app-shell').getBoundingClientRect();
@@ -3108,18 +3162,45 @@ async function smoke() {
   console.log('Desktop smoke: native diagnostics recorded, persisted, exported, and cleared.');
   console.log('Desktop smoke: Cyrillic and embedded/fallback artwork published from luma:// with production CSP.');
   if (!liveCatalog && !liveServices && !liveRadio) {
-    await run(`(() => {
-      const key = 'luma-player:v1';
-      const p = JSON.parse(localStorage.getItem(key));
-      localStorage.setItem(key, JSON.stringify({ ...p, recent: [], vkRecent: [],
-        webRecent: ['spotify', 'yandex'].map(site => ({ site, title: 'History fixture', artist: '', at: Date.now() })),
-        stats: { ...p.stats, spotifySeconds: 30, yandexSeconds: 22 } }));
-    })()`);
-    const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
-    window.webContents.reload();
-    await reloaded;
-    await waitFor('renderer loads saved web-only history', async () => (await preferences())?.webRecent?.length === 2
-      && await run(`!!document.querySelector('.title-settings')`));
+    const webOnly = [
+      { site: 'spotify', title: 'Spotify Legacy Fixture', artist: 'Spotify Artist', at: 2 },
+      { site: 'yandex', title: 'Yandex Track Fixture', artist: 'Yandex Artist', at: 1,
+        link: 'https://music.yandex.ru/album/42/track/51?utm_source=fixture' },
+    ];
+    const seedHistory = async (mixed) => {
+      await run(`(() => {
+        const key = 'luma-player:v1';
+        const p = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify({ ...p,
+          recent: ${JSON.stringify(mixed ? [indexedLocal.id] : [])},
+          vkRecent: ${JSON.stringify(mixed ? [{ title: 'VK Track Fixture', artist: 'VK Artist', at: 3 }] : [])},
+          webRecent: ${JSON.stringify(webOnly)},
+          stats: { ...p.stats, spotifySeconds: 30, yandexSeconds: 22 } }));
+      })()`);
+      const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
+      window.webContents.reload();
+      await reloaded;
+      await waitFor('renderer loads saved history', async () => (await preferences())?.webRecent?.length === 2
+        && await run(`!!document.querySelector('.title-settings')`));
+      await go('Меню');
+      await click('.menu-page [aria-label="Недавно слушали"]');
+      await waitFor('history renders both web providers', () => run(`document.querySelectorAll('.web-history-row').length === 2`));
+    };
+    await seedHistory(true);
+    assert.ok(await run(`document.querySelector('.track-list,.track-grid')?.textContent?.includes('Ты здесь')
+      && document.querySelector('#vk-history-title')?.parentElement.textContent.includes('VK Track Fixture')`));
+    await seedHistory(false);
+    assert.ok(await run(`!document.querySelector('.empty-library') && !document.querySelector('#vk-history-title')
+      && !!document.querySelector('.web-history-row[data-site="yandex"] .web-history-open')
+      && !document.querySelector('.web-history-row[data-site="spotify"] .web-history-open')`));
+    const historySearch = '.library-search [aria-label="Поиск по истории"]';
+    await fill(historySearch, 'YANDEX Artist');
+    await waitFor('history search matches provider rows by metadata', () => run(`document.querySelectorAll('.web-history-row').length === 1
+      && !!document.querySelector('.web-history-row[data-site="yandex"]')`));
+    await fill(historySearch, 'noSuchHistoryItem123');
+    await waitFor('unmatched history search shows an empty state without any stale rows', () => run(`!!document.querySelector('.empty-library') && !document.querySelector('.web-history-row')`));
+    await fill(historySearch, '');
+    await waitFor('clearing the history filter restores both rows', () => run(`document.querySelectorAll('.web-history-row').length === 2`));
     await settings('Хранилище');
     const historyToggle = '.settings-page .settings-actions [aria-expanded]';
     await waitFor('web-only history enables the clear button', () => run(`document.querySelector('${historyToggle}')?.disabled === false`));

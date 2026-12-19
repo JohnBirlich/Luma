@@ -1,6 +1,6 @@
 import { useText } from '../i18n/context';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Check, Cloud, CloudOff, Clock3, Link2, Sparkles, UserRound, ArrowRight, Disc3, Globe2, Headphones, Heart, History, ImagePlus, LayoutGrid, List, ListPlus, Maximize2, MicVocal, Music2, Palette, Pause, Pencil, Play, Plus, Radio, Search, Share2, SquareDashedMousePointer, Trash2, X } from 'lucide-react';
+import { Check, Cloud, CloudOff, Clock3, Link2, Sparkles, UserRound, ArrowRight, Disc3, ExternalLink, Globe2, Headphones, Heart, History, ImagePlus, LayoutGrid, List, ListPlus, Maximize2, MicVocal, Music2, Palette, Pause, Pencil, Play, Plus, Radio, Search, Share2, SquareDashedMousePointer, Trash2, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { connectionState, subscribeConnection } from '../data/diagnostics';
 import { formatCount } from '../shared/customization';
@@ -21,6 +21,8 @@ import { Artwork } from './Artwork';
 import { VkHistoryRows } from './VkHistory';
 import type { VkHistoryActions } from './VkHistory';
 import type { VkHistoryEntry } from '../shared/vk-history';
+import { WEB_SITE_CONFIG, webTrackLink } from '../shared/web-site';
+import type { WebListen, WebSiteId } from '../shared/web-site';
 import { DislikeButton, FavoriteButton } from './FavoriteButton';
 import { livingSelection, pruneSelection, selectEvery, selectRange, toggleSelection } from '../shared/selection';
 import type { Selection } from '../shared/selection';
@@ -209,6 +211,8 @@ interface LibraryPageProps extends CatalogSearchPreferences, SearchHistoryProps 
   busy: boolean;
   mode: 'library' | 'search' | 'favorites' | 'recent';
   vkRecent: readonly VkHistoryEntry[];
+  webRecent: readonly WebListen[];
+  openWebRecent?(site: WebSiteId, url: string): void;
   openVkRecent?(url: string): void;
   vkActions?: VkHistoryActions;
   initialScope?: 'all' | 'offline';
@@ -291,9 +295,19 @@ export function LibraryPage(props: LibraryPageProps) {
       return words.every((word) => key.includes(word));
     }) : [];
   }, [isRecent, props.vkRecent, term]);
+  const webResults = useMemo(() => {
+    if (!isRecent) return [];
+    if (!term) return props.webRecent;
+    const words = searchWords(term);
+    return words.length ? props.webRecent.filter(({ title, artist, site }) => {
+      const key = musicSearchKey(`${title} ${artist} ${WEB_SITE_CONFIG[site].label}`);
+      return words.every((word) => key.includes(word));
+    }) : [];
+  }, [isRecent, props.webRecent, term]);
+  const hasGuestHistory = vkResults.length > 0 || webResults.length > 0;
   const isList = props.layout === 'list';
   const libraryResults = (items: Track[]) => <>
-      {(!isSearch || items.length > 0) && (items.length > 0 || !vkResults.length) && <div className="library-caption">
+      {(!isSearch || items.length > 0) && (items.length > 0 || !hasGuestHistory) && <div className="library-caption">
         <div><Disc3 size={16} />{trackCount(items.length, props.fullNumbers, t.language)}</div>
         <div className="library-actions">
           {selecting ? <>
@@ -334,7 +348,7 @@ export function LibraryPage(props: LibraryPageProps) {
           play={(id) => { if (isSearch) props.rememberSearch(search); props.play(id); }} add={props.add} editCover={props.editCover} editDetails={props.editDetails} remove={props.remove}
           favorite={props.favorites.has(track.id)} toggleFavorite={props.toggleFavorite} disliked={props.disliked.has(track.id)} toggleDislike={props.toggleDislike}
           selecting={selecting && !isSearch} selected={chosen.has(track.id)} select={pick} />)}
-      </div> : isSearch && term && !results.length ? <p className="search-local-empty">{t("В медиатеке нет совпадений.")}</p> : !isSearch && !vkResults.length && <div className="empty-library">
+      </div> : isSearch && term && !results.length ? <p className="search-local-empty">{t("В медиатеке нет совпадений.")}</p> : !isSearch && !hasGuestHistory && <div className="empty-library">
         <div>{isRecent ? <History size={27} /> : isFavorites ? <Heart size={27} /> : scopeId === 'online' ? <Cloud size={27} /> : <Music2 size={27} />}</div><h2>{term ? t("Ничего не нашлось") : isRecent ? t("История пока пуста") : isFavorites ? t("Сохраните любимые треки") : scopeId === 'online' ? t("Нет сохранённых онлайн-треков") : t("Здесь будет ваша музыка")}</h2>
         <p>{term ? t("Попробуйте поискать по части названия или имени исполнителя.") : isRecent ? t("Прослушанные треки появятся здесь, если в настройках включена история.") : isFavorites ? t("Нажмите на сердце рядом с треком или на экране «Сейчас играет».") : scopeId === 'online' ? t("Найдите запись в онлайн-поиске или вставьте ссылку Openverse выше.") : t("Перетащите аудиофайлы в окно или выберите их на компьютере.")}</p>
         {!term && (isFavorites || isRecent ? <button type="button" className="button outline-button" onClick={props.goToLibrary}>{t("Открыть медиатеку")}{" "}<ArrowRight size={16} /></button>
@@ -348,7 +362,7 @@ export function LibraryPage(props: LibraryPageProps) {
         <div><p className="overline page-kicker"><span />{isSearch ? t("Найти трек") : t("Коллекция Luma")}</p><h1>{isRecent ? t("Недавно слушали") : isFavorites ? t("Избранное") : isSearch ? t("Поиск") : t("Медиатека")}</h1></div>
         {isLibrary && <button type="button" className="button primary-button" onClick={props.addMusic} disabled={props.busy}><Plus size={18} />{" "}{t("Добавить музыку")}</button>}
       </header>
-      {isRecent && <p className="recent-intro">{t("Локальные, онлайн-треки и записи из VK. История хранится на устройстве.")}</p>}
+      {isRecent && <p className="recent-intro">{t("Локальные треки и прослушивания из музыкальных сервисов. История хранится на устройстве.")}</p>}
       {isLibrary && <div className="collection-tabs" role="group" aria-label={t("Разделы медиатеки")}>
         <button type="button" aria-pressed={scopeId === 'all'} onClick={() => { setScope('all'); setGroupKind(undefined); setGroupId(''); }}>{t("Все треки")}{" "}<small>{formatCount(props.tracks.length, props.fullNumbers, t.language)}</small></button>
         <button type="button" aria-pressed={scopeId === 'offline'} onClick={() => setScope('offline')}>{t("Без сети")}{" "}<small>{formatCount(files.length, props.fullNumbers, t.language)}</small></button>
@@ -374,7 +388,7 @@ export function LibraryPage(props: LibraryPageProps) {
       <div className="library-toolbar">
         <div className="library-search">
           <Search size={18} />
-          <input type="search" placeholder={t("Трек, исполнитель, альбом или жанр…")} aria-label={t(isSearch ? "Поиск музыки" : "Поиск по медиатеке")} maxLength={140} value={search}
+          <input type="search" placeholder={t("Трек, исполнитель, альбом или жанр…")} aria-label={t(isSearch ? "Поиск музыки" : isRecent ? "Поиск по истории" : "Поиск по медиатеке")} maxLength={140} value={search}
             onKeyDown={(event) => { if (isSearch && event.key === 'Enter' && !composing && !event.nativeEvent.isComposing) props.rememberSearch(search); }}
             onChange={(event) => setSearch(event.currentTarget.value)} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
           {search && <button className="icon-button" type="button" onClick={() => setSearch('')} aria-label={t("Очистить поиск")}><X size={16} /></button>}
@@ -394,6 +408,27 @@ export function LibraryPage(props: LibraryPageProps) {
       {vkResults.length > 0 && <section className="vk-history-section" aria-labelledby="vk-history-title">
         <h2 id="vk-history-title">{t('История VK Музыки')}</h2>
         <VkHistoryRows entries={vkResults} open={props.openVkRecent} actions={props.vkActions} />
+      </section>}
+      {webResults.length > 0 && <section className="vk-history-section web-history-section" aria-labelledby="web-history-title">
+        <h2 id="web-history-title">{t('История Яндекс Музыки и Spotify')}</h2>
+        <ul className="vk-history-rows" aria-labelledby="web-history-title">
+          {webResults.map(({ site, title, artist, cover, link }, index) => {
+            const provider = t(WEB_SITE_CONFIG[site].label);
+            const url = webTrackLink(site, link);
+            const open = props.openWebRecent;
+            return <li key={JSON.stringify([site, title, artist, link, index])} className="vk-history-row web-history-row" data-site={site}>
+              <div className="vk-history-track">
+                <Artwork imageUrl={cover} lazy />
+                <span className="vk-history-text"><strong title={title}>{title}</strong>{artist && <small title={artist}>{artist}</small>}</span>
+                <span className="vk-history-badge">{provider}</span>
+              </div>
+              {url && open && <button type="button" className="icon-button vk-history-play web-history-open"
+                aria-label={t('Открыть трек: {0} ({1})', title, provider)}
+                title={t('Открыть трек: {0} ({1})', title, provider)}
+                onClick={() => open(site, url)}><ExternalLink size={15} aria-hidden="true" /></button>}
+            </li>;
+          })}
+        </ul>
       </section>}
     </div>
   );

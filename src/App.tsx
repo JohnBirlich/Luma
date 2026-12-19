@@ -291,14 +291,15 @@ export default function App() {
   const webTrackRaw = webPlaybackState?.track;
   const webListening = webTrackRaw?.playing === true;
   const webTrackTitle = webTrackRaw?.title, webTrackArtist = webTrackRaw?.artist, webListenCover = webPlaybackView?.state.cover;
+  const webListenLink = webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrackRaw?.link) : undefined;
   useEffect(() => {
     if (!webListening || !webTrackTitle || !webGuestSite || !playback.rememberRecent) return;
     setPreferences((data) => {
       const webRecent = rememberWebListen(data.webRecent, { site: webGuestSite, title: webTrackTitle, artist: webTrackArtist ?? '',
-        ...(webListenCover ? { cover: webListenCover } : {}), at: Date.now() });
+        ...(webListenCover ? { cover: webListenCover } : {}), ...(webListenLink ? { link: webListenLink } : {}), at: Date.now() });
       return webRecent === data.webRecent ? data : { ...data, webRecent };
     });
-  }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, playback.rememberRecent]);
+  }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, webListenLink, playback.rememberRecent]);
   const webStats = useRef<Record<WebSiteId, WebPlaybackClock>>({
     yandex: initialWebPlaybackClock, spotify: initialWebPlaybackClock,
   });
@@ -1129,6 +1130,11 @@ export default function App() {
     if (vkSite.view?.state.phase === 'failed') vkSite.retry();
     returnToVk();
   }, [returnToVk, vkSite, vkVisible]);
+  const openWebItem = useCallback((site: WebSiteId, url: string) => {
+    navigate('player');
+    selectHomeTab(site);
+    openWebGuest(site, url);
+  }, [navigate, selectHomeTab, openWebGuest]);
   const showWebTab = useCallback(() => {
     if (!webGuestSite) return;
     if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
@@ -1421,6 +1427,7 @@ export default function App() {
             autoCatalogSearch={preferences.autoCatalogSearch} changeAutoCatalogSearch={changeAutoCatalogSearch}
             searchHistory={preferences.searchHistory} rememberSearch={rememberQuery} clearSearchHistory={clearSearchHistory}
             vkRecent={preferences.vkRecent} openVkRecent={window.luma?.vkSite && connected ? openVk : undefined} vkActions={window.luma?.vkSite && connected ? vkActions : undefined}
+            webRecent={preferences.webRecent} openWebRecent={window.luma?.webSite && connected ? openWebItem : undefined}
             mode={basePage === 'favorites' || basePage === 'search' || basePage === 'recent' ? basePage : 'library'} favorites={favoriteIds} disliked={dislikedIds} toggleDislike={toggleDislike} toggleFavorite={toggleFavorite} goToLibrary={goToLibrary} openMixes={() => navigate('mixes')} openRecent={() => navigate('recent')} openFavorites={() => navigate('favorites')}
             chooseOnline={chooseOnline} searchVk={window.luma?.vkSite ? searchVk : undefined} openSearch={() => navigate('search')} layout={appearance.libraryLayout} changeLayout={changeLibraryLayout} openHome={() => navigate('player')} addMusic={choose} toggleDemos={toggleDemos} play={(id) => playTrack(id, true)} playAll={playAll} add={addToQueue} editCover={editTrackCover} editDetails={editTrackDetails} remove={removeTrack} removeMany={removeTracks} addMany={addTracksToQueue} />}
         </div>
@@ -1485,12 +1492,7 @@ export default function App() {
       </div>
       {musicDialog && !widget && !presentationOpen && <MusicLinkDialog key={musicDialog.url ?? 'paste'} initial={musicDialog.url} close={() => setMusicDialog(undefined)}
         connected={connected} disabled={working || !ready} choose={chooseOnline} openVk={window.luma?.vkSite ? openVk : undefined}
-        openWeb={window.luma?.webSite ? (site, url) => {
-          if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
-          navigate('player');
-          selectHomeTab(site);
-          openWebGuest(site, url);
-        } : undefined} />}
+        openWeb={window.luma?.webSite ? openWebItem : undefined} />}
       {importPlaylist && <Suspense fallback={null}><PlaylistImport collection={collection} close={() => setImportPlaylist(false)} save={(title, items) => {
         const result = persistPlaylist(title, items);
         if (result === 'saved') {

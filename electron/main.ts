@@ -392,7 +392,7 @@ async function createWindow() {
       autoplayPolicy: 'no-user-gesture-required', // App-controlled local autoplay, off by default.
     },
   });
-  if (process.platform === 'win32') bindWindowMinimum(owner);
+  if (process.platform === 'win32') bindWindowMinimum(owner, MAIN_MINIMUM);
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
   });
