@@ -26,8 +26,8 @@ function fixture(html: string) {
   Object.defineProperty(dom.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
   Object.defineProperty(doc, 'elementFromPoint', { value: () => hit ?? null });
   doc.addEventListener('click', event => { if (event.target instanceof dom.window.HTMLElement) counts.push(event.target.id); });
-  const probe = (action: VkPlaybackAction | null = null, gesture: 'click' | 'trusted' = 'click', expected?: string) =>
-    dom.window.eval('const __name = (fn) => fn; ' + inspectVkPlayer(action, undefined, gesture, expected));
+  const probe = (action: VkPlaybackAction | null = null, gesture: 'click' | 'trusted' = 'click', expected?: string, ratio?: number) =>
+    dom.window.eval('const __name = (fn) => fn; ' + inspectVkPlayer(action, ratio, gesture, expected));
   return { doc, counts, read: (): VkNowPlaying => probe(), hit: (selector: string) => { hit = doc.querySelector(selector) ?? undefined; }, probe };
 }
 
@@ -265,4 +265,21 @@ test('VK distinguishes missing switches from an unconfirmed outline', () => {
   assert.equal(f.read().repeat, undefined);
   assert.equal(f.probe('repeat'), false);
   assert.deepEqual(f.counts, []);
+});
+
+test('VK seeks only on the current range and reports a native hit only on that range', () => {
+  const f = fixture(player('<input id="seek" type="range" min="0" max="100" value="5" data-unit="seconds" data-testid="audio-player-progress">'));
+  const input = f.doc.querySelector<HTMLInputElement>('#seek')!;
+  const events: string[] = [];
+  f.doc.addEventListener('input', (e) => { if (e.target === input) events.push(e.type); });
+  f.doc.addEventListener('change', (e) => { if (e.target === input) events.push(e.type); });
+  f.hit('#native-play');
+  assert.equal(f.probe('seek', 'trusted', undefined, .5), false);
+  f.hit('#seek');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.probe('seek', 'trusted', undefined, .5))), { point: { x: 110, y: 40 } });
+  assert.equal(input.valueAsNumber, 5, 'a probe cannot move the range');
+  assert.equal(f.probe('seek', 'click', undefined, .5), true);
+  assert.equal(input.valueAsNumber, 50);
+  assert.deepEqual(events, ['input', 'change']);
+  assert.equal(f.probe('seek', 'click', undefined, 1.1), false);
 });

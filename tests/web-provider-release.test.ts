@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript } from '../electron/web-player.js';
+import { webCosmeticScript } from '../electron/web-appearance.js';
 import { createWebAdapter } from '../src/music-control/adapters/web.js';
 import { rememberSpotifyWebRetry, spotifyAppHandoff, spotifyWebRetryUrl, webPlayerUrl } from '../src/shared/web-site.js';
 import type { WebSiteState } from '../src/shared/web-site.js';
@@ -89,5 +90,16 @@ test('Spotify muted catalogue video cannot claim playback during a web retry', (
     assert.equal(read()?.playing, false);
     preview.volume = 1;
     assert.equal(read()?.playing, true);
+  } finally { window.close(); }
+});
+
+test('Yandex official modal, close button and backdrop are kept together', () => {
+  const { window } = new JSDOM('<div class="Backdrop" id="overlay"></div><section role="dialog" class="PaywallDialog" id="offer"><button class="PlusOffer-close" id="dismiss">Close</button></section>',
+    { url: 'https://music.yandex.ru/', runScripts: 'outside-only' });
+  try {
+    assert.equal(window.eval(webCosmeticScript('yandex')), true);
+    for (const id of ['overlay', 'offer', 'dismiss']) {
+      assert.notEqual(window.getComputedStyle(window.document.getElementById(id)!).display, 'none');
+    }
   } finally { window.close(); }
 });

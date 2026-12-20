@@ -102,12 +102,12 @@ export function WebSitePanel({ controller, connected, close }: {
     {notice && <p role="status" className="vk-site-notice">{t(notice)}</p>}
     {(state.warn === 'player-missing' || state.appHandoff || state.spotifyWebRetryAwaitingPlayback || protectedAudioMissing) && !state.signIn && <div className="vk-site-warning" role="status">
       <p>{t(site !== 'spotify' ? 'Сервис не показывает свой плеер: изменился его интерфейс или вы вышли из аккаунта. Треки и управление из Luma недоступны, сама страница работает.'
+        : protectedAudioMissing ? 'Встроенный браузер Luma не поддерживает Widevine. Откройте эту запись в Spotify в обычном браузере.'
         : state.appHandoff ? state.appHandoffRetryUsed
           ? 'Spotify не запустил веб-плеер внутри Luma. Откройте эту запись в обычном браузере.'
           : 'Spotify предложил открыть своё приложение. Воспроизведение внутри Luma не началось.'
           : state.spotifyWebRetryAwaitingPlayback
             ? 'Страница Spotify загрузилась, но музыка не играет. Откройте запись в браузере.'
-            : protectedAudioMissing ? 'В этой версии Luma недоступно защищённое аудио Spotify (Widevine). Для прослушивания откройте Spotify в браузере.'
             : 'Spotify не показал веб-плеер в этом окне. Сайт доступен, но управление воспроизведением из Luma сейчас недоступно.')}</p>
       {site === 'spotify' && <button className={state.appHandoff || state.spotifyWebRetryAwaitingPlayback || protectedAudioMissing ? 'button primary-button' : 'text-button'} type="button"
         disabled={resetting || state.phase !== 'ready'} onClick={() => send('browser')}>{t('Открыть в браузере')} <ArrowUpRight size={14} aria-hidden="true" /></button>}

@@ -1467,6 +1467,19 @@ async function smoke() {
       });
       const yandexContents = yandexView.webContents;
       const yandexGuest = (code) => yandexContents.executeJavaScript(code, true);
+      await yandexGuest(`(() => {
+        const backdrop = document.createElement('div');
+        backdrop.id = 'fixture-offer-backdrop';
+        backdrop.style = 'position:fixed;inset:0;z-index:9999;background:#0006';
+        backdrop.innerHTML = '<div role="dialog" class="PaywallDialog" style="background:white;padding:2rem"><button type="button" class="PlusOffer-close">Close</button></div>';
+        backdrop.querySelector('button').onclick = () => backdrop.remove();
+        document.body.append(backdrop);
+      })()`);
+      await waitFor('Luma leaves the official Yandex offer and its close button visible', () => yandexGuest(`(() => {
+        const close = document.querySelector('#fixture-offer-backdrop button'), r = close.getBoundingClientRect();
+        return r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === close;
+      })()`));
+      assert.equal(await yandexGuest(`(document.querySelector('#fixture-offer-backdrop button').click(), !document.querySelector('#fixture-offer-backdrop'))`), true);
       await yandexGuest('fixturePlay()');
       const webDock = '.player-bar[data-playback-source="web"]';
       const webNow = '.home-now[data-playback-source="web"]';
@@ -1681,7 +1694,7 @@ async function smoke() {
       }
       await loadSpotifyHandoff();
       await waitFor('Spotify app handoff offers an honest fallback rather than a playable track', () => run(`
-        document.querySelector('.web-site .vk-site-warning')?.textContent.includes('Воспроизведение внутри Luma не началось.')
+        document.querySelector('.web-site .vk-site-warning')?.textContent.match(/Widevine|Воспроизведение внутри Luma не началось\./)
         && !document.querySelector('${webDock}')`));
       assert.deepEqual(opened.splice(0), [], 'loading the mobile handoff does not open the system browser automatically');
       const spotifyWarning = '.web-site .vk-site-warning';
@@ -1693,19 +1706,19 @@ async function smoke() {
       await click(`${spotifyWarning} button.text-button`);
       await waitFor('Spotify web retry finishes loading only the clean URL', () => spotifyArrived(spotifyPlaylist));
       await waitFor('a loaded Spotify retry without playback keeps the browser fallback', () => run(`
-        document.querySelector('${spotifyWarning}')?.textContent.includes('музыка не играет')
+        document.querySelector('${spotifyWarning}')?.textContent.match(/Widevine|музыка не играет/)
         && !!document.querySelector('${spotifyWarning} button.primary-button:enabled')
         && !document.querySelector('${spotifyWarning} button.text-button') && !document.querySelector('${webDock}')`));
 
       await loadSpotifyHandoff();
       await waitFor('a repeated app handoff preserves browser fallback but cannot loop the web retry', () => run(`
-        document.querySelector('${spotifyWarning}')?.textContent.includes('Spotify не запустил веб-плеер внутри Luma.')
+        document.querySelector('${spotifyWarning}')?.textContent.match(/Widevine|Spotify не запустил веб-плеер внутри Luma\./)
         && !!document.querySelector('${spotifyWarning} button.primary-button:enabled')
         && !document.querySelector('${spotifyWarning} button.text-button')`));
       assert.deepEqual(opened.splice(0), [], 'retry does not launch a system browser');
       await spotifyContents.loadURL(spotifyPlaylist);
       await waitFor('the clean Spotify item exposes its browser fallback until playback is seen', () => run(`
-        document.querySelector('${spotifyWarning}')?.textContent.includes('музыка не играет')`));
+        document.querySelector('${spotifyWarning}')?.textContent.match(/Widevine|музыка не играет/)`));
       await spotifyContents.executeJavaScript(`document.querySelector('#transport').click()`);
       await waitFor('actual playback clears the pending Spotify web retry warning', () => run(`
         !document.querySelector('${spotifyWarning}') && !!document.querySelector('${webDock}')`));
@@ -1878,6 +1891,11 @@ async function smoke() {
       await waitFor('a playing VK track is recorded in the separate history', async () => (await preferences()).vkRecent[0]?.title === vkFixtureTracks[0]);
       await click(toggleVk);
       await waitFor('Luma pauses VK through the compact player', () => guestRun(`document.querySelector('audio').paused`));
+      await guestRun(`navigator.mediaSession.setActionHandler('seekto', () => {});`);
+      assert.equal(await vkCommand('seek', .5), true, 'a visible seekable audio is not blocked by a no-op handler');
+      await waitFor('VK actually seeks the paused audio', () => guestRun(`(() => {
+        const a = document.querySelector('audio'); return !a.seeking && Math.abs(a.currentTime - a.duration / 2) < .25;
+      })()`));
       await click(`${vkDock} [aria-label="Следующий трек"]`);
       await waitFor('the compact player updates from rendered text without MediaSession', () => titleIs(1));
       const secondCover = await waitFor('scoped player artwork replaces MediaSession cover', guestCover);

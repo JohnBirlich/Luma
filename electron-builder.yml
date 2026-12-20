@@ -47,4 +47,6 @@ nsis:
   # Older Luma releases require this exact asset name to detect the update.
   artifactName: 'Luma-Player-Setup-${version}-${arch}.${ext}'
 portable:
+  # NSIS must isolate extraction so a second launcher cannot delete the first payload.
+  unpackDirName: true
   artifactName: 'Luma-Portable-${version}-${arch}.${ext}'

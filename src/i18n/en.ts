@@ -369,7 +369,7 @@ export const english: Record<string, string> = {
   "Повтор: один трек": "Repeat one",
   "Повтор: вся очередь": "Repeat all",
   "Повтор выключен": "Repeat off",
-  "В этой версии Luma недоступно защищённое аудио Spotify (Widevine). Для прослушивания откройте Spotify в браузере.": "Protected Spotify audio (Widevine) is unavailable in this build of Luma. Open Spotify in your browser to listen.",
+  "Встроенный браузер Luma не поддерживает Widevine. Откройте эту запись в Spotify в обычном браузере.": "Luma' embedded browser does not support Widevine. Open this item in Spotify in your regular browser.",
   "Вернуться к записи в Luma": "Return to this item in Luma",
   "Повтор не подтверждён": "Repeat status unconfirmed",
   "Перемешивание не подтверждено": "Shuffle status unconfirmed",
