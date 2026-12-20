@@ -2996,6 +2996,13 @@ async function smoke() {
       return channels?.every(channel => channel > 210)
         && getComputedStyle(preview, '::after').backgroundImage.includes('linear-gradient');
     })()`), true, 'the MacOS Liquid Glass widget preview keeps light text over a dark scrim');
+    assert.equal(await run(`(() => {
+      const preview = document.querySelector('.widget-sample[data-widget-layout="macos"]');
+      const chrome = preview.querySelector('.widget-chrome');
+      const play = getComputedStyle(preview.querySelector('.play-button'));
+      return getComputedStyle(chrome, '::after').content === 'none' && play.backgroundImage === 'none'
+        && play.backgroundColor === 'rgba(0, 0, 0, 0)' && play.boxShadow === 'none';
+    })()`), true, 'the MacOS widget has no inner frame or round Play backplate');
     const macWidgetBounds = window.getBounds();
     // Keep the element in the renderer: Electron cannot clone a DOM node into the test process.
     await run(`void (window.macWidgetAudio = document.querySelector('audio'))`);
@@ -3079,8 +3086,10 @@ async function smoke() {
             && (!glass || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'
               && getComputedStyle(player).backdropFilter.includes('contrast')
               && getComputedStyle(caps).backdropFilter === getComputedStyle(player).backdropFilter
-              && getComputedStyle(play).borderTopLeftRadius === '50%'
-              && getComputedStyle(play).backgroundImage.startsWith('linear-gradient')));
+              && getComputedStyle(play).backgroundColor === 'rgba(0, 0, 0, 0)'
+              && getComputedStyle(play).backgroundImage === 'none'
+              && getComputedStyle(play).boxShadow === 'none'
+              && play.getBoundingClientRect().width >= 44 && play.getBoundingClientRect().height >= 44));
         })()`));
       }
       const layoutGrid = '.layout-toggle button:nth-child(2)';

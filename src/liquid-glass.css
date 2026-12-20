@@ -24,17 +24,90 @@
       background-color: color-mix(in srgb, var(--chrome-bg) 91%, transparent);
       backdrop-filter: blur(18px) saturate(1.25);
     }
-    .app-shell[data-liquid-glass]:not([data-layout='glass']) > .sidebar {
-      background-color: color-mix(in srgb, var(--sidebar-bg) 91%, transparent);
-      backdrop-filter: blur(18px) saturate(1.25);
+    .app-shell[data-liquid-glass]:not([data-layout='glass'], .widget-mode) {
+      --tinted-glass: linear-gradient(148deg,
+        color-mix(in srgb, var(--accent) 15%, transparent),
+        color-mix(in srgb, var(--panel-bg) 14%, transparent) 58%,
+        color-mix(in srgb, var(--accent) 9%, transparent)),
+        color-mix(in srgb, var(--panel-bg) 48%, transparent);
+      --tinted-glass-filter: blur(10px) contrast(.58) saturate(1.4) brightness(.76);
+      --tinted-glass-edge: color-mix(in srgb, var(--accent) 34%, #ffffff54);
+      --tinted-glass-depth: inset 0 1px 2px #ffffff38, inset 0 -1px 2px #02070c45, 0 6px 16px -6px #000a;
+      --glass-inset: 10px;
+      background: radial-gradient(ellipse at 0% 40%, color-mix(in srgb, var(--accent) 21%, var(--stage-bg)),
+        var(--stage-bg) 68%);
+    }
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) > :is(.sidebar, .player-bar, .queue-panel) {
+      background: var(--tinted-glass);
+      backdrop-filter: var(--tinted-glass-filter);
+      border: 1px solid var(--tinted-glass-edge);
+      border-radius: 22px;
+      box-shadow: var(--tinted-glass-depth);
     }
     .app-shell[data-liquid-glass]:not([data-layout='glass']) > .player-bar {
-      background-color: color-mix(in srgb, var(--panel-bg) 89%, transparent);
-      backdrop-filter: blur(18px) saturate(1.25);
+      min-width: 0;
+      width: auto;
+      z-index: 4;
+      margin: 4px var(--glass-inset) 6px;
+      border-radius: 999px;
     }
-    .app-shell[data-liquid-glass]:not([data-layout='glass']) > :is(.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog) {
-      background-color: color-mix(in srgb, var(--panel-bg) 88%, transparent);
-      backdrop-filter: blur(20px) saturate(1.3);
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) .player-bar :is(.playing-mini strong, .playing-mini small, .timeline > span, .live-timeline) {
+      color: var(--text);
+      text-shadow: 0 1px 3px #000a;
+    }
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) > :is(.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog) {
+      background: var(--tinted-glass);
+      backdrop-filter: var(--tinted-glass-filter);
+      border-color: var(--tinted-glass-edge);
+      box-shadow: var(--tinted-glass-depth);
+    }
+    @media (min-width: 701px) {
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) > .sidebar {
+        margin: 8px 0 6px var(--glass-inset);
+        padding-inline: clamp(5px, 1vw, 13px);
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass'])[data-sidebar='compact'] > .sidebar { margin-left: 5px; }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) > .main-pane[data-dock-underlay] {
+        grid-area: 2 / 2 / 4 / 3;
+        padding-block-end: calc(var(--player-height) + 10px);
+        scroll-padding-block-end: calc(var(--player-height) + 10px);
+      }
+    }
+    @media (max-width: 700px) {
+      .app-shell[data-liquid-glass]:not([data-layout='glass'], .widget-mode) {
+        --player-height: 146px;
+        --dock-height: 66px;
+        --glass-inset: clamp(12px, 2.7vw, 20px);
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) > .main-pane[data-dock-underlay] {
+        grid-area: 2 / 1 / 5 / 2;
+        padding-block-end: calc(var(--player-height) + var(--dock-height) + 8px);
+        scroll-padding-block-end: calc(var(--player-height) + var(--dock-height) + 8px);
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) > .sidebar {
+        margin: 0 var(--glass-inset) 8px;
+        z-index: 4;
+        border-radius: 999px;
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass'], .classic-dock) .sidebar .nav-item[aria-current='page'] {
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--accent) 23%, transparent);
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass'], .classic-dock) .sidebar .nav-item[aria-current='page'] .nav-glyph {
+        background: transparent;
+        box-shadow: none;
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) > .player-bar {
+        grid-template-rows: 44px auto;
+        padding: 8px clamp(36px, 7vw, 52px) 7px;
+        row-gap: 4px;
+        margin-block: 0 8px;
+      }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) .player-bar .transport { gap: 5px; }
+      .app-shell[data-liquid-glass]:not([data-layout='glass']) .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
+        width: 44px;
+        height: 44px;
+      }
     }
   }
 }
@@ -42,7 +115,7 @@
 .app-shell[data-liquid-glass] > .sidebar, .app-shell[data-liquid-glass] .widget-chrome { position: relative; }
 .app-shell[data-liquid-glass].motion-off { transition: none; }
 .app-shell[data-liquid-glass] > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
-.app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome)::after {
+.app-shell[data-liquid-glass] :is(.queue-menu,.desktop-widget:not([data-widget-layout='macos']) .widget-chrome)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -64,7 +137,7 @@
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .app-shell[data-liquid-glass] > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
-  .app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome)::after { content: none; }
+  .app-shell[data-liquid-glass] :is(.queue-menu,.desktop-widget:not([data-widget-layout='macos']) .widget-chrome)::after { content: none; }
 }
 @media (forced-colors: active) {
   .app-shell[data-liquid-glass]:not([data-layout='glass']) > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog) {
@@ -76,35 +149,210 @@
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
-      --glass-button-tone: color-mix(in srgb, var(--raised-bg) 75%, var(--accent) 25%);
-      --glass-button-rim: color-mix(in srgb, white 40%, var(--accent) 22%);
-      --glass-button-fill: linear-gradient(152deg, #ffffff35, #ffffff06 43%, #ffffff00 57%),
-        color-mix(in srgb, var(--glass-button-tone) 52%, transparent);
-      border: 1px solid var(--glass-button-rim);
-      border-radius: 50%;
-      background: var(--glass-button-fill);
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
       color: var(--text);
-      box-shadow: inset 0 1px 1px #ffffff7d, inset 0 -1px 1px #253e703a, 0 2px 5px -2px #1c385d60;
-    }
-    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
-      --glass-button-tone: #b7d7fa;
-      --glass-button-rim: #ffffffce;
-      --glass-button-fill: linear-gradient(152deg, #ffffff83, #ffffff19 45%, #6497d83b),
-        color-mix(in srgb, var(--glass-button-tone) 40%, transparent);
-      color: #102743;
+      box-shadow: none;
     }
     .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
-      background: linear-gradient(150deg, #ffffff66, #ffffff0f 54%, transparent),
-        color-mix(in srgb, var(--accent) 42%, transparent);
+      background: transparent;
+      color: var(--accent);
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
+      color: #102743;
     }
     .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
       color: #10366d;
-      border-color: #edf8ff;
-      background: linear-gradient(150deg, #ffffffa6, #a4d1ff71 51%, #4f94e074);
     }
     .app-shell[data-liquid-glass] .player-bar :is(.play-button, .icon-button):focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
+    }
+  }
+}
+
+/* Paint one lens behind the native buttons; their text, focus and hit areas never move. */
+.glass-nav-lens { display: none; }
+.glass-nav-optics { position: absolute; width: 0; height: 0; pointer-events: none; }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (max-width: 700px) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .nav-group { position: relative; }
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .nav-group > .nav-item {
+      position: relative;
+      z-index: 1;
+    }
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .nav-group > .nav-item[aria-current='page'] {
+      border-color: transparent;
+      border-radius: 999px;
+      background: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens {
+      --lens-rim: #ffffff78;
+      --lens-rim-dark: #000000a6;
+      --lens-sheen: #ffffffb3;
+      display: block;
+      position: absolute;
+      --lens-extra: 10px;
+      inset: -10px auto -10px calc(var(--lens-extra) / -2);
+      z-index: 0;
+      width: calc(25% + var(--lens-extra));
+      box-sizing: border-box;
+      pointer-events: none;
+      opacity: 0;
+      border-radius: 999px;
+      border: 1px solid var(--lens-rim);
+      color: inherit;
+      /* Only neutral edge reflections are painted; chroma comes from the live backdrop. */
+      background: radial-gradient(ellipse 32% 21% at var(--glass-light-x) 1%, var(--lens-sheen), #ffffff32 49%, transparent 100%),
+        radial-gradient(ellipse 29% 15% at 50% 100%, #ffffff67, transparent 96%),
+        linear-gradient(174deg, #ffffff15, transparent 30% 72%, #ffffff10);
+      background-size: 178% 100%, 150% 100%, 100% 100%;
+      background-position: calc(86% - var(--lens-slot, 0) * 24%) 0, calc(18% + var(--lens-slot, 0) * 22%) 0, 0 0;
+      /* Filter the composed backdrop, including the icons, not the buttons themselves. */
+      backdrop-filter: saturate(1.16);
+      backdrop-filter: url(#luma-nav-refraction) saturate(1.16);
+      box-shadow: inset 0 2px 2px var(--lens-rim-dark), inset 0 -2px 2px var(--lens-rim-dark),
+        inset 1px 0 2px #ffffff57, inset -1px 0 2px #ffffff57, 0 2px 7px #0000003b;
+      /* Travel by the tab width, not by the width of the enlarged lens. */
+      transform: translateX(var(--hover-lens-x, calc(var(--lens-slot, 0) * (100% - var(--lens-extra)))));
+    }
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      pointer-events: none;
+      background: conic-gradient(from 25deg, transparent, #bff1ba9c 16%, transparent 30% 46%, #ffbba39e 56%, #aaaff273 63%, transparent 79%, #ffffcf8a 92%, transparent);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .glass-nav-lens {
+      --lens-rim: #ffffffd1;
+      --lens-rim-dark: #0000004a;
+      --lens-sheen: #ffffffe8;
+    }
+    .app-shell[data-liquid-glass] .nav-item[aria-current='page'] ~ .glass-nav-lens,
+    .app-shell[data-liquid-glass] .nav-group[data-nav-pointer] > .glass-nav-lens { opacity: 1; }
+    .app-shell[data-liquid-glass] .nav-group[data-nav-pointer] > .glass-nav-lens { z-index: 2; }
+    .app-shell[data-liquid-glass] .nav-item:nth-child(2)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 1; }
+    .app-shell[data-liquid-glass] .nav-item:nth-child(3)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 2; }
+    .app-shell[data-liquid-glass] .nav-item:nth-child(4)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 3; }
+  }
+  @media (max-width: 700px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass].tab-motion:not(.motion-off, .classic-dock) .sidebar .glass-nav-lens {
+      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), background-position 420ms ease-out, opacity 120ms ease-out;
+    }
+  }
+}
+
+/* The wide rail keeps the same optical highlight inside its scrollable bounds. */
+.sidebar-glass-lens { display: none; }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 701px) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .sidebar-sections { position: relative; }
+    .app-shell[data-liquid-glass] .sidebar-sections .nav-item { position: relative; z-index: 1; }
+    .app-shell[data-liquid-glass] .sidebar-glass-lens {
+      position: absolute;
+      display: block;
+      inset: 0 auto auto var(--hover-lens-x, var(--rail-lens-x, 0px));
+      z-index: 0;
+      width: var(--hover-lens-width, var(--rail-lens-width, 0px));
+      height: var(--hover-lens-height, var(--rail-lens-height, 0px));
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(var(--hover-lens-y, var(--rail-lens-y, 0px)));
+      border-radius: 999px;
+      border: 1px solid #ffffff73;
+      background: radial-gradient(ellipse 42% 25% at var(--glass-light-x) 0%, #ffffff83, transparent 90%),
+        linear-gradient(173deg, #ffffff1f, transparent 39% 69%, #ffffff19);
+      backdrop-filter: saturate(1.13);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.13);
+      box-shadow: inset 0 1px 2px #ffffff38, inset 0 -2px 3px #00000059, 0 2px 7px #0000002f;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar-glass-lens { border-color: #ffffffcf; }
+    .app-shell[data-liquid-glass] .sidebar-glass-lens[data-aligned],
+    .app-shell[data-liquid-glass] .sidebar-sections[data-nav-pointer] > .sidebar-glass-lens { opacity: 1; }
+    .app-shell[data-liquid-glass] .sidebar-sections[data-nav-pointer] > .sidebar-glass-lens { z-index: 2; }
+    .app-shell[data-liquid-glass] .sidebar .sidebar-sections .nav-item[aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+  }
+  @media (min-width: 701px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .sidebar-glass-lens {
+      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), width 300ms ease-out, height 300ms ease-out, opacity 120ms ease-out;
+    }
+  }
+}
+
+/* Keep the import label legible when the rail narrows; the compact rail still shows only its icon. */
+.sidebar .sidebar-footer .add-button {
+  min-width: 0;
+  height: auto;
+  min-height: 42px;
+  padding: 8px 10px;
+  gap: 8px;
+  text-align: start;
+  line-height: 1.24;
+  white-space: normal;
+}
+.sidebar .sidebar-footer .add-button > svg { flex: 0 0 18px; }
+.sidebar .sidebar-footer .add-button > span { min-width: 0; overflow-wrap: anywhere; }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) .hub-tabs {
+      border: 1px solid var(--tinted-glass-edge);
+      border-radius: 999px;
+      background: var(--tinted-glass);
+      backdrop-filter: var(--tinted-glass-filter);
+    }
+    .app-shell[data-liquid-glass] .hub-tabs button {
+      position: relative;
+      z-index: 1;
+    }
+    .app-shell[data-liquid-glass] .hub-tabs::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto auto 0;
+      z-index: 0;
+      width: var(--hover-lens-width, var(--hub-glass-width, 0px));
+      height: var(--hover-lens-height, var(--hub-glass-height, 0px));
+      transform: translate(var(--hover-lens-x, var(--hub-glass-x, 0px)), var(--hover-lens-y, var(--hub-glass-y, 0px)));
+      pointer-events: none;
+      opacity: 0;
+      border: 1px solid #ffffff79;
+      border-radius: 999px;
+      background: radial-gradient(ellipse 42% 26% at var(--glass-light-x) 0%, #ffffff8a, transparent 90%),
+        linear-gradient(173deg, #ffffff1f, transparent 41% 68%, #ffffff1a);
+      backdrop-filter: saturate(1.13);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.13);
+      box-shadow: inset 0 1px 2px #ffffff42, inset 0 -2px 3px #00000043, 0 2px 6px #00000036;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs::before {
+      border-color: #ffffffcf;
+      background: radial-gradient(ellipse 46% 31% at var(--glass-light-x) 0%, #ffffffd9, transparent 94%),
+        linear-gradient(170deg, #ffffff62, #ffffff26 70%, #ffffff57);
+      box-shadow: inset 0 1px 2px #ffffff82, inset 0 -2px 3px #00000024, 0 2px 6px #00000029;
+    }
+    .app-shell[data-liquid-glass] .hub-tabs:is([data-glass-selection], [data-nav-pointer])::before { opacity: 1; }
+    .app-shell[data-liquid-glass] .hub-tabs[data-nav-pointer]::before { z-index: 2; }
+    .app-shell[data-liquid-glass] .hub-tabs > button[data-home-tab][aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .hub-tabs::before {
+        transition: transform 390ms cubic-bezier(.22, .82, .25, 1),
+          width 360ms cubic-bezier(.22, .82, .25, 1), height 300ms ease-out, opacity 120ms ease-out;
+      }
     }
   }
 }

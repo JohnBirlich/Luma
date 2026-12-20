@@ -390,12 +390,11 @@
 .app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-effect], :not([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper']))) { background: #1b1d28; }
 .desktop-widget[data-widget-layout='macos'] {
   --widget-rim: #ffffff33;
-  --widget-button: #ffffff12;
-  --widget-button-hover: #ffffff24;
+  --widget-hover-ink: color-mix(in srgb, var(--text) 88%, var(--accent) 12%);
   --widget-reading: color-mix(in srgb, var(--text) 82%, transparent);
-  grid-template: 25px minmax(0, 1fr) 40px 22px / clamp(46px, 21%, 88px) minmax(0, 1fr) auto;
-  gap: 4px clamp(7px, 2.8vw, 13px); padding: 7px clamp(9px, 3.5vw, 16px) 10px;
-  border: 1px solid var(--widget-rim); border-radius: 20px;
+  grid-template: 24px minmax(0, 1fr) 40px 22px / clamp(46px, 19%, 82px) minmax(0, 1fr) auto;
+  gap: 5px clamp(8px, 3vw, 14px); padding: 8px clamp(12px, 4vw, 18px) 11px;
+  border: 1px solid var(--widget-rim); border-radius: 24px;
   box-shadow: inset 0 1px 0 var(--widget-rim), inset 0 -1px 0 #12172626;
   font-family: var(--display);
 }
@@ -403,10 +402,11 @@
 .app-shell[data-layout='glass'].widget-mode > .desktop-widget {
   border: 0;
   background-clip: border-box;
-  box-shadow: inset 0 1px 5px color-mix(in srgb, var(--widget-rim) 24%, transparent), inset 0 -1px 8px #10192b45;
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--widget-rim) 68%, transparent),
+    inset 0 -2px 6px #10192b38;
 }
 .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'],[data-widget-background='liquid'],[data-widget-background='white'],[data-widget-background='paper']) {
-  --widget-rim: #ffffffc4; --widget-button: #ffffffad; --widget-button-hover: #fffffff0;
+  --widget-rim: #ffffffc4;
   --widget-track-line: #263d6540;
 }
 .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'] {
@@ -415,7 +415,7 @@
   --accent-fill: #dbe4f2; --accent-border: #839abd;
   background: radial-gradient(ellipse at 16% -45%, #fffffff0, transparent 70%), linear-gradient(147deg, #f4f6fa, #e3e7ef 96%);
 }
-.desktop-widget[data-widget-layout='macos'][data-widget-background='blur'] .widget-backdrop { opacity: .15; filter: blur(25px) saturate(.96); }
+.desktop-widget[data-widget-layout='macos'][data-widget-background='blur'] .widget-backdrop { opacity: .29; filter: blur(21px) saturate(1.05); }
 /* Over a live scene the mini-player switches to light ink on a dark scrim. */
 .desktop-widget[data-widget-background='liquid'][data-effect],
 .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'][data-effect] {
@@ -425,11 +425,11 @@
 }
 :is(.desktop-widget[data-widget-layout='macos'], .desktop-widget)[data-widget-background='liquid'][data-effect]::after,
 .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'][data-effect]::after {
-  background: linear-gradient(110deg, #121b2ed9, #182544b8);
+  background: linear-gradient(142deg, #17253ac0, #182544a6);
 }
 
 .desktop-widget[data-widget-layout='macos'][data-effect] {
-  --widget-rim: #f1d9fe66; --widget-button: #1a112799; --widget-button-hover: #1a1127c9;
+  --widget-rim: #e7efff8c;
   --widget-track-line: #e4d0ff61;
 }
 .desktop-widget[data-widget-layout='macos'] .widget-chrome {
@@ -437,10 +437,11 @@
   align-items: center; min-width: 0; gap: 4px; border: 0;
 }
 .desktop-widget[data-widget-layout='macos'] .widget-chrome > span {
-  grid-area: 1 / 2; font-size: 11px; font-weight: 640; letter-spacing: -.015em; color: var(--muted);
+  grid-area: 1 / 2; font-size: 11px; font-weight: 660; letter-spacing: .01em; color: var(--muted);
 }
 .desktop-widget[data-widget-layout='macos'] .widget-chrome > span svg { display: none; }
-.desktop-widget[data-widget-layout='macos'] .widget-window-buttons { grid-area: 1 / 1; justify-self: start; gap: 0; margin-left: -5px; }
+.desktop-widget[data-widget-layout='macos'] .widget-window-buttons { grid-area: 1 / 1; justify-self: start; gap: 0; margin-left: -6px; }
+.desktop-widget[data-widget-layout='macos'] .widget-window-buttons button:focus-visible { outline-offset: -2px; }
 .desktop-widget[data-widget-layout='macos'] [data-widget-window] {
   position: relative; width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
   border: 0; border-radius: 50%; background: none; color: #24221e;
@@ -459,7 +460,7 @@
 .desktop-widget[data-widget-layout='macos'] .widget-track { display: contents; }
 .desktop-widget[data-widget-layout='macos'] .widget-track .artwork {
   grid-area: 2 / 1 / span 2; align-self: center; width: 100%; height: auto; aspect-ratio: 1;
-  border: 1px solid #fff6; border-radius: 13px; box-shadow: 0 5px 15px #1b223947;
+  border: 1px solid #fff6; border-radius: 15px; box-shadow: 0 4px 12px #1b223942;
 }
 .desktop-widget[data-widget-layout='macos'] .widget-copy {
   grid-area: 2 / 2; align-self: end; gap: 3px; padding-bottom: 3px; line-height: 1.2;
@@ -471,7 +472,7 @@
 .desktop-widget[data-widget-layout='macos'] .volume svg { width: 16px; height: 16px; }
 .desktop-widget[data-widget-layout='macos'] .volume :is(.range,.widget-sample-meter) { width: clamp(24px, 10vw, 61px); }
 .desktop-widget[data-widget-layout='macos'] .transport-controls {
-  grid-area: 3 / 2 / 4 / -1; justify-content: space-between; justify-self: start; width: min(100%, 238px); gap: 0;
+  grid-area: 3 / 2 / 4 / -1; justify-content: space-between; justify-self: center; width: min(100%, 252px); gap: 0;
 }
 .desktop-widget[data-widget-layout='macos'] :is(.icon-button,.timeline > span,.live-timeline) { color: var(--widget-reading); }
 .desktop-widget[data-widget-layout='macos'] .widget-window-buttons [data-widget-window] { color: #24221e; }
@@ -479,10 +480,16 @@
 .desktop-widget[data-widget-layout='macos'] .mode-button svg { width: 15px; height: 15px; }
 .desktop-widget[data-widget-layout='macos'] .mode-button[aria-pressed='true'] { color: var(--accent-light); }
 .desktop-widget[data-widget-layout='macos'] .play-button {
-  width: 37px; height: 37px; border: 1px solid var(--widget-rim); background: var(--widget-button); color: var(--text);
-  box-shadow: 0 1px 4px #151e3624;
+  width: 40px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--text);
+  box-shadow: none;
 }
-.desktop-widget[data-widget-layout='macos'] .play-button:hover:not(:disabled) { background: var(--widget-button-hover); color: var(--text); transform: none; }
+.desktop-widget[data-widget-layout='macos'] .play-button svg { width: 22px; height: 22px; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls :is(.icon-button, .play-button):hover:not(:disabled) {
+  background: transparent; color: var(--widget-hover-ink); transform: none;
+}
+.desktop-widget[data-widget-layout='macos'] .transport-controls :is(.icon-button, .play-button):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
 .desktop-widget[data-widget-layout='macos'] :is(.timeline,.live-timeline) { grid-area: 4 / 1 / 5 / -1; }
 .desktop-widget[data-widget-layout='macos'] .timeline { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; }
 .desktop-widget[data-widget-layout='macos'] .timeline > span { font-size: 10px; }
@@ -491,6 +498,65 @@
 .desktop-widget[data-widget-layout='macos'] .range::-moz-range-track { height: 3px; background: linear-gradient(to right, var(--widget-reading) var(--filled), var(--widget-track-line) var(--filled)); }
 .desktop-widget[data-widget-layout='macos'] .range::-moz-range-thumb { width: 9px; height: 9px; background: var(--text); }
 .desktop-widget[data-widget-layout='macos'].widget-sample { display: grid; height: 176px; max-width: 446px; }
+/* Keep the richer widget scene below the text and the slider reflections on the controls. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])[data-effect]::after {
+    background: radial-gradient(ellipse at 82% 100%, #145b9561, transparent 70%),
+      linear-gradient(130deg, #121b32b8, #1026417d 64%, #0c1529a3);
+  }
+  .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'] .widget-backdrop {
+    opacity: .46; filter: blur(18px) saturate(1.30);
+  }
+  .desktop-widget[data-widget-layout='macos'] {
+    --widget-slider-sheen: linear-gradient(180deg, #ffffff79, #ffffff20 36%, #050f3129 60%, #ffffff28);
+    --widget-slider-fill: color-mix(in srgb, var(--accent) 83%, var(--widget-reading));
+    --widget-slider-thumb: radial-gradient(ellipse 75% 38% at 50% 11%, #fffffff5, #ffffff4d 58%, transparent 98%),
+      linear-gradient(160deg, #edf9ff88, #a5cbef77 44%, #1b476fb0 68%, #e0f6ffcf);
+    --widget-slider-rim: #e7f6ffe0;
+    --widget-slider-size: 15px;
+  }
+  .desktop-widget[data-widget-layout='macos'] .volume .range { --widget-slider-size: 13px; }
+  .desktop-widget[data-widget-layout='macos'] .range::-webkit-slider-runnable-track {
+    height: 5px;
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) var(--filled), var(--widget-track-line) var(--filled));
+    box-shadow: inset 0 1px 1px #0f24454f, 0 1px #ffffff38;
+  }
+  .desktop-widget[data-widget-layout='macos'] .range::-moz-range-track {
+    height: 5px;
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) var(--filled), var(--widget-track-line) var(--filled));
+    box-shadow: inset 0 1px 1px #0f24454f, 0 1px #ffffff38;
+  }
+  .desktop-widget[data-widget-layout='macos'] .range::-webkit-slider-thumb {
+    box-sizing: border-box;
+    width: var(--widget-slider-size); height: var(--widget-slider-size);
+    margin-top: calc((5px - var(--widget-slider-size)) / 2);
+    border: 1px solid var(--widget-slider-rim); border-radius: 50%;
+    background: var(--widget-slider-thumb);
+    box-shadow: inset 0 -1px 1px #e6f8ff81, 0 1px 4px #071527b3;
+  }
+  .desktop-widget[data-widget-layout='macos'] .range::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--widget-slider-size); height: var(--widget-slider-size);
+    border: 1px solid var(--widget-slider-rim); border-radius: 50%;
+    background: var(--widget-slider-thumb);
+    box-shadow: inset 0 -1px 1px #e6f8ff81, 0 1px 4px #071527b3;
+  }
+  .desktop-widget[data-widget-layout='macos'] .range:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
+    border-color: #fff;
+    box-shadow: inset 0 -1px 2px #e6f8ffbf, 0 0 5px #c9e6ff99, 0 1px 4px #071527b3;
+  }
+  .desktop-widget[data-widget-layout='macos'] .range:is(:hover, :focus-visible, :active)::-moz-range-thumb {
+    border-color: #fff;
+    box-shadow: inset 0 -1px 2px #e6f8ffbf, 0 0 5px #c9e6ff99, 0 1px 4px #071527b3;
+  }
+  .desktop-widget[data-widget-layout='macos'].widget-sample .widget-sample-meter {
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) 24%, var(--widget-track-line) 24%);
+    height: 5px;
+  }
+  .desktop-widget[data-widget-layout='macos'].widget-sample .volume .widget-sample-meter {
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) 66%, var(--widget-track-line) 66%);
+  }
+}
 .widget-sample-meter { height: 3px; border-radius: 20px; background: linear-gradient(to right, var(--widget-reading) 24%, var(--widget-track-line) 24%); }
 .volume .widget-sample-meter { background: linear-gradient(to right, var(--widget-reading) 66%, var(--widget-track-line) 66%); }
 
@@ -773,29 +839,7 @@
       position: relative;
       border-radius: 999px;
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs[data-glass-selection]::before {
-      content: '';
-      position: absolute;
-      inset: 0 auto auto 0;
-      width: var(--hub-glass-width);
-      height: var(--hub-glass-height);
-      transform: translate(var(--hub-glass-x), var(--hub-glass-y));
-      pointer-events: none;
-      border: 1px solid #ffffffcc;
-      border-radius: 999px;
-      background: linear-gradient(153deg, #ffffffed, #e8f2ff9c 66%, #faffffb8);
-      box-shadow: inset 0 1px 2px #ffffffed, 0 2px 6px #27487f30;
-    }
-    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs[data-glass-selection] button[aria-current='page'] {
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .app-shell[data-layout='glass'][data-liquid-glass].tab-motion:not(.motion-off) .hub-tabs[data-glass-selection]::before {
-        transition: transform 280ms cubic-bezier(.22, 1, .36, 1), width 280ms cubic-bezier(.22, 1, .36, 1);
-      }
-    }
+
   }
 }
 
