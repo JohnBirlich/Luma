@@ -1589,6 +1589,12 @@ async function smoke() {
       const homeArt = `${webNow} .hero img.artwork-in`;
       await setYandexArt(0, false);
       const yandexFirst = await checkWebCover('Yandex renders CSS art on dock and Home while parked', 0, [homeArt]);
+      await yandexGuest(`document.querySelector('[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]')?.remove()`);
+      await fill(yandexSeek, '123');
+      await waitFor('Yandex keeps both covers after a parked read without an artwork node', async () =>
+        await run(`document.querySelector('${yandexSeek}')?.getAttribute('aria-valuetext')?.startsWith('2:03')`)
+        && await coverAtWeb(`${webDock} .playing-mini img.artwork-in`, yandexFirst)
+        && await coverAtWeb(homeArt, yandexFirst));
       await setYandexArt(1, true);
       const yandexSecond = await checkWebCover('Yandex reads the new mobile srcset instead of stale currentSrc and Media Session artwork', 1, [homeArt]);
       await waitFor('Yandex mirrors the rendered alternate version and both current credits', () => run(`

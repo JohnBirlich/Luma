@@ -10,8 +10,8 @@ import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
 import type { WebControls, WebProbeResult } from './web-player.js';
-import { WebCoverCache, allowedWebCoverUrl, readWebCover } from './web-cover-cache.js';
-import type { WebCover } from './web-cover-cache.js';
+import { WebCoverCache, allowedWebCoverUrl, readWebCover, sameWebCoverTrack } from './web-cover-cache.js';
+import type { WebCover, WebCoverTrack } from './web-cover-cache.js';
 
 import { readProviderCommandRequest } from '../src/shared/provider-command.js';
 import type { ProviderCommandResult } from '../src/shared/provider-command.js';
@@ -27,7 +27,7 @@ interface Guest {
   poll?: ReturnType<typeof setInterval>;
   shown: boolean;
   /** Current cover: one per mirrored track, so a stale fetch can be dropped. */
-  cover?: { key: string; id: string; pending: boolean; retryAt?: number };
+  cover?: { key: string; id: string; track: WebCoverTrack; pending: boolean; retryAt?: number };
   reading: boolean;
   /** Consecutive probes that found no player bar, so a redesign is reported once. */
   watch: PlayerWatch;
@@ -694,7 +694,7 @@ export class WebSites {
       } : undefined;
       guest.controls = result.controls;
       this.publishSite(guest);
-      const cover = this.prepareCover(guest, result, track ? link : undefined);
+      const cover = this.prepareCover(guest, result, { ...credit, link, duration: result.duration });
       // A new track and its placeholder or validated cover travel in the same IPC state.
       this.publish(guest, { track, cover, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
@@ -722,15 +722,23 @@ export class WebSites {
   }
 
   /** Return only cached artwork for the exact snapshot; fetch asynchronously on a miss. */
-  private prepareCover(guest: Guest, result: WebProbeResult, link: string | undefined) {
-    const urls = result.title ? result.artwork.filter((value) => allowedWebCoverUrl(value, guest.site)) : [];
-    if (!urls.length) { guest.cover = undefined; return undefined; }
-    const key = JSON.stringify([link, result.title, result.artist, urls]);
+  private prepareCover(guest: Guest, result: WebProbeResult, track: WebCoverTrack) {
+    const urls = track.title ? result.artwork.filter((value) => allowedWebCoverUrl(value, guest.site)) : [];
+    if (!urls.length) {
+      // Yandex may drop the artwork node while its guest is hidden or updating the player.
+      // Keep only an already verified image for the same recording, never fetch a guess.
+      const current = guest.cover;
+      if (guest.site === 'yandex' && !result.artwork.length && current
+        && sameWebCoverTrack(current.track, track) && this.covers.get(current.id)) return webCoverUrl(current.id);
+      guest.cover = undefined;
+      return undefined;
+    }
+    const key = JSON.stringify([track.link, track.title, track.artist, urls]);
     if (guest.cover?.key === key) {
       if (this.covers.get(guest.cover.id)) return webCoverUrl(guest.cover.id);
       if (guest.cover.pending || (guest.cover.retryAt ?? 0) > Date.now()) return undefined;
     }
-    const cover: NonNullable<Guest['cover']> = { key, id: randomUUID(), pending: true };
+    const cover: NonNullable<Guest['cover']> = { key, id: randomUUID(), track, pending: true };
     guest.cover = cover;
     void this.loadCover(guest, cover, urls).catch(() => {});
     return undefined;
