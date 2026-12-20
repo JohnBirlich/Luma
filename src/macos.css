@@ -832,18 +832,18 @@
         aspect-ratio: 1.3;
       }
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-back, .hub-back, .back-action, .equalizer-dialog .dialog-header > .icon-button, .equalizer-dialog .preset-label > select) {
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-back, .hub-back, .back-action, .equalizer-dialog .dialog-header > .icon-button, .equalizer-dialog :is(.preset-label, .eq-type) > select) {
       border: 1px solid #5578a372;
       border-radius: 999px;
       background: linear-gradient(154deg, #fcffffbf, #dceaff8f 63%, #e8f4ffb5);
       color: var(--accent-light);
       box-shadow: inset 0 1px 1px #ffffffc4, 0 3px 8px -5px #27446b82;
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-back, .hub-back, .back-action, .equalizer-dialog .dialog-header > .icon-button, .equalizer-dialog .preset-label > select):hover:not(:disabled) {
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-back, .hub-back, .back-action, .equalizer-dialog .dialog-header > .icon-button, .equalizer-dialog :is(.preset-label, .eq-type) > select):hover:not(:disabled) {
       border-color: var(--accent);
       background: linear-gradient(150deg, #ffffffe8, #cbdffbe0);
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .preset-label > select {
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog :is(.preset-label, .eq-type) > select {
       padding-inline: 10px 8px;
       min-height: 34px;
     }
