@@ -883,6 +883,53 @@
     .app-shell[data-layout='glass'][data-liquid-glass] .update-status .settings-actions .primary-button {
       background: linear-gradient(155deg, #386cc0, #2053a5);
     }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero-with-effect > .scene-background {
+      opacity: calc(var(--strength) * .94);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero-with-effect > .hero-scrim {
+      background: linear-gradient(90deg, #f8fbffe8, #f8fbffd4 32%, #f8fbff50 55%, #f8fbff08 76%, transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero-with-effect.hero-style-center > .hero-scrim {
+      background: radial-gradient(ellipse at 50% 49%, #f8fbffdf 0 25%, #f8fbff56 59%, transparent 92%);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero-with-effect .hero-track {
+      text-shadow: 0 1px 5px #f8fbffe0;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off']) > .immersive-scrim {
+      background: linear-gradient(180deg, #15233a2e, transparent 26% 76%, #15233a3c);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage) :is(.immersive-content, .immersive-upcoming) {
+      border: 1px solid #ffffffa8;
+      background: linear-gradient(148deg, #f8fcffdb, #e3efffc5 64%, #e8f4ffd3);
+      backdrop-filter: blur(20px) saturate(1.2);
+      box-shadow: inset 0 1px 2px #ffffffe0, 0 14px 36px -18px #12274478;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage) :is(.immersive-header > div:nth-child(2), .immersive-brand) {
+      background: linear-gradient(150deg, #f8fcffdf, #dceaffc5);
+      border-radius: 999px;
+      backdrop-filter: blur(12px);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.home-now .hero, .immersive-stage:not(.karaoke-stage)) .icon-button {
+      border: 1px solid #47658a46;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #ffffffdc, #e0edffc2);
+      color: #233d60;
+      box-shadow: inset 0 1px 1px #ffffffcd, 0 3px 9px -5px #20375e80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.home-now .hero, .immersive-stage:not(.karaoke-stage)) .icon-button:is([aria-pressed='true'], [aria-expanded='true'], :hover:not(:disabled)) {
+      border-color: var(--accent-border);
+      background: linear-gradient(145deg, #f4faffec, #c2d9fbd9);
+      color: var(--accent-light);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.home-now .hero .hero-action, .immersive-stage:not(.karaoke-stage) .play-button) {
+      background: linear-gradient(153deg, #3977d4ee, #1d50a6f2);
+      color: #fff;
+      border-color: #204990c7;
+      box-shadow: inset 0 1px 2px #b6d2ffaa, 0 5px 13px -4px #163a7f80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.home-now .hero .hero-action, .immersive-stage:not(.karaoke-stage) .play-button):hover:not(:disabled) {
+      background: linear-gradient(153deg, #2e66bedf, #174a9ded);
+    }
     .app-shell[data-layout='glass'][data-liquid-glass] .radio-shelves > .hub-shelf {
       background: transparent;
       border-color: transparent;
