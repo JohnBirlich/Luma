@@ -2831,19 +2831,22 @@ async function smoke() {
       const isAppropriateMaterial = glass
         ? material.backdropFilter.includes('blur(') && material.backgroundImage.includes('linear-gradient')
         : material.backdropFilter === 'none' && material.backgroundImage === 'none';
-      return isAppropriateMaterial && getComputedStyle(rail).borderRadius === '0px'
+      const railMaterial = getComputedStyle(rail);
+      return isAppropriateMaterial && railMaterial.borderRadius === '24px'
+        && railMaterial.boxShadow !== 'none'
+        && (glass ? railMaterial.backdropFilter.includes('blur(') : railMaterial.backdropFilter === 'none')
         && material.borderRadius === '0px' && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
-    })()`), true, 'MacOS glass fills the rail joins while cards stay rounded and transparency preferences are respected');
+    })()`), true, 'wide MacOS has a rounded floating sidebar and respects transparency preferences');
     assert.equal(await run(`(() => {
       if (matchMedia('(forced-colors: active)').matches) return true;
-      return ['.title-bar', '.sidebar', '.player-bar', '.main-pane'].every(selector => {
+      return ['.title-bar', '.player-bar', '.main-pane'].every(selector => {
         const style = getComputedStyle(document.querySelector(selector));
         return style.borderRadius === '0px'
           && ['Top', 'Right', 'Bottom', 'Left'].every(side =>
             parseFloat(style['border' + side + 'Width']) === 0 || style['border' + side + 'Color'] === 'rgba(0, 0, 0, 0)')
           && (selector === '.main-pane' || style.boxShadow !== 'none');
       });
-    })()`), true, 'MacOS chrome fills the joins without hard outlines');
+    })()`), true, 'wide MacOS title, dock and content keep flush joins without hard outlines');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
