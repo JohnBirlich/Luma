@@ -3054,7 +3054,9 @@ async function smoke() {
           && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
         return tiles.every(tile => {
           const rect = tile.getBoundingClientRect();
-          return (getComputedStyle(tile).borderTopLeftRadius === '22px') === glass
+          const style = getComputedStyle(tile);
+          return (style.borderTopLeftRadius === '22px') === glass
+            && (!glass || (style.borderTopColor === 'rgba(0, 0, 0, 0)' && style.boxShadow !== 'none'))
             && [...tile.querySelectorAll('.card-details > button')].every(button => {
               const bounds = button.getBoundingClientRect();
               return bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
