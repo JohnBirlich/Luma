@@ -2883,23 +2883,19 @@ async function smoke() {
             const player = document.querySelector('.player-bar').getBoundingClientRect();
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
-            const dockFits = innerWidth <= 700
-              ? player.left - shell.left >= 12 && nearly(player.left - shell.left, shell.right - player.right)
-              : nearly(player.left, shell.left) && nearly(player.right, shell.right);
+            const dockFits = nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
-            const underDock = innerWidth <= 700 && !document.querySelector('.main-pane').matches('.vk-pane,.web-pane');
-            const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom)
-              && nearly(main.bottom, underDock ? sidebar.top : player.top);
+            const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom) && nearly(main.bottom, player.top);
             return innerWidth <= 700
-              ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
-                && nearly(sidebar.left, shell.left) && nearly(sidebar.right, shell.right)
-                && getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px'
-                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '0px'
-                && getComputedStyle(document.querySelector('.sidebar')).backdropFilter === 'none'
+              ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 6)
+                && sidebar.left - shell.left >= 12 && nearly(sidebar.left - shell.left, shell.right - sidebar.right)
+                && nearly(shell.bottom - sidebar.bottom, 10) && shortcut.getBoundingClientRect().width > 0
+                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '999px'
+                && getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '0px'
+                && getComputedStyle(document.querySelector('.player-bar')).backdropFilter === 'none'
                 && document.querySelectorAll('.sidebar .nav-group .nav-item').length === 4
                 && document.querySelectorAll('.sidebar .nav-group .nav-item')[1].getAttribute('aria-label') === 'Поиск'
-                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
                 && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
                   const rect = item.getBoundingClientRect();
                   return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1
@@ -2919,7 +2915,7 @@ async function smoke() {
               const buttons = [...document.querySelectorAll('.player-bar :is(.transport-controls, .player-side-controls) > button')];
               return track.top >= player.top + 6 && track.bottom + 5 <= controls.top
                 && controls.bottom <= timeline.top && timeline.bottom <= player.bottom - 5
-                && timeline.width >= player.width - 110 && seek.height >= 24
+                && timeline.width >= player.width - 36 && seek.height >= 24
                 && buttons.length >= 5 && buttons.every(button => {
                   const target = button.getBoundingClientRect();
                   return target.width >= 44 && target.height >= 44 && target.left >= player.left
@@ -2937,8 +2933,7 @@ async function smoke() {
               const close = queue.querySelector('.queue-close').getBoundingClientRect();
               return style.borderTopRightRadius === '0px' && style.borderBottomRightRadius === '0px'
                 && (innerWidth <= 1079 ? parseFloat(style.borderTopLeftRadius) >= 20 : style.borderTopLeftRadius === '0px')
-                && close.right <= panel.right && Math.abs(panel.top - main.top) < 2
-                && Math.abs(panel.bottom - (innerWidth <= 700 ? document.querySelector('.player-bar').getBoundingClientRect().top : main.bottom)) < 2
+                && close.right <= panel.right && Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - main.bottom) < 2
                 && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
             })()`), true, 'the MacOS overlay fills the content height and contains its footer');
             if (width <= 1079) {
