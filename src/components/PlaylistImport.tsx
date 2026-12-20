@@ -233,7 +233,7 @@ export function PlaylistImport({ collection, save, close }: {
       {error && <p className="hub-error" role="alert">{t(error)}</p>}
     </div>
     <footer className="playlist-import-foot">
-      {source && <button type="button" className="button outline-button" onClick={goBack}><ArrowLeft size={16} />{t('Назад')}</button>}
+      {source && <button type="button" className="button outline-button back-action" onClick={goBack}><ArrowLeft size={16} />{t('Назад')}</button>}
       {preview && preview.rows.length > PAGE_SIZE && <div className="playlist-import-pager">
           <button type="button" className="icon-button" aria-label={t('Предыдущая страница')} disabled={page === 0} onClick={() => { setPage(page - 1); body.current?.scrollTo({ top: 0 }); }}><ChevronLeft size={18} /></button>
           <span aria-live="polite">{page + 1} / {Math.ceil(preview.rows.length / PAGE_SIZE)}</span>
