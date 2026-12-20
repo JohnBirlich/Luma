@@ -1386,7 +1386,7 @@ export default function App() {
       </div>}
       {!widget && <TitleBar glass={glass} openSettings={openSettings} settingsActive={page === 'settings'} addMusic={choose} busy={working || !ready}
         openRadio={openRadio} radioActive={radioActive} />}
-      {!widget && (<Sidebar glass={glass} page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
+      {!widget && (<Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
         fullNumbers={appearance.fullNumbers} queued={queued.length} queueOpen={queueOpen} toggleQueue={toggleQueue} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
         compact={appearance.compactSidebar} toggleCompact={toggleCompact} />)}
       <main className={`main-pane${vkVisible ? ' vk-pane' : ''}${webVisible ? ' web-pane' : ''}`} ref={scrollArea}>

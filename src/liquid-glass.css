@@ -42,7 +42,7 @@
 .app-shell[data-liquid-glass] > .sidebar, .app-shell[data-liquid-glass] .widget-chrome { position: relative; }
 .app-shell[data-liquid-glass].motion-off { transition: none; }
 .app-shell[data-liquid-glass] > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
-.app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome,.nav-group[data-capsules],.nav-search-bubble)::after {
+.app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -64,19 +64,11 @@
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .app-shell[data-liquid-glass] > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
-  .app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome,.nav-group[data-capsules],.nav-search-bubble)::after { content: none; }
+  .app-shell[data-liquid-glass] :is(.queue-menu,.widget-chrome)::after { content: none; }
 }
 @media (forced-colors: active) {
   .app-shell[data-liquid-glass]:not([data-layout='glass']) > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog) {
     background: Canvas;
     backdrop-filter: none;
-  }
-}
-
-@media (max-width: 700px) {
-  .app-shell[data-layout='glass'][data-liquid-glass] > .sidebar::after { content: none; }
-  .app-shell[data-liquid-glass] .nav-group[data-capsules]::after {
-    inset-inline-end: calc(var(--capsule-nav-size) + var(--capsule-gap));
-    border-radius: 999px;
   }
 }

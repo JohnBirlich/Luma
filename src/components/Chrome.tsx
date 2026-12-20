@@ -1,5 +1,5 @@
 import { useText } from '../i18n/context';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpCircle, AudioLines, Bug, Copy, Heart, House, ListMusic, Menu, Minus, Music2, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings2, SlidersHorizontal, Square, X } from 'lucide-react';
 
 import { APP_NAME } from '../shared/app-info';
@@ -72,16 +72,8 @@ const PRIMARY_PAGES = [
 ] as const;
 const MENU_PAGE = { id: 'menu', label: 'Меню', icon: Menu } as const;
 const NAVIGATION = [...PRIMARY_PAGES, MENU_PAGE];
-const PILL_NAVIGATION = [NAVIGATION[0]!, NAVIGATION[2]!, NAVIGATION[3]!, NAVIGATION[1]!];
-const compactNavViewport = () => window.matchMedia('(max-width: 700px)').matches;
-function subscribeCompactNav(listener: () => void) {
-  const media = window.matchMedia('(max-width: 700px)');
-  media.addEventListener('change', listener);
-  return () => media.removeEventListener('change', listener);
-}
 
 interface SidebarProps extends RadioShortcutProps {
-  glass: boolean;
   page: Page;
   navigate(page: Page): void;
   addMusic(): void;
@@ -105,8 +97,6 @@ export function Sidebar(props: SidebarProps) {
   const t = useText();
   const { page, navigate, addMusic, busy, count, favoriteCount, queued, queueOpen, toggleQueue, openEqualizer, compact, toggleCompact, openRadio, radioActive } = props;
   const connection = useConnectionPhase();
-  const narrow = useSyncExternalStore(subscribeCompactNav, compactNavViewport);
-  const pill = props.glass && narrow;
   const active = page === 'settings' || page === 'diagnostics' || page === 'favorites' || page === 'recent' ? 'menu' : page === 'mixes' ? 'library' : page;
   const expandLabel = compact ? t("Развернуть боковую панель") : t("Свернуть боковую панель");
   return (
@@ -118,8 +108,8 @@ export function Sidebar(props: SidebarProps) {
               {compact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
           </div>
-          <div className="nav-group" data-capsules={pill ? '' : undefined}>
-            {(pill ? PILL_NAVIGATION : NAVIGATION).map(({ id, icon: Icon, label }) => <button key={id} type="button" className={pill && id === 'search' ? 'nav-item nav-search-bubble' : 'nav-item'}
+          <div className="nav-group">
+            {NAVIGATION.map(({ id, icon: Icon, label }) => <button key={id} type="button" className="nav-item"
               title={t(label)} aria-label={t(label)} aria-current={active === id && !(id === 'player' && radioActive) ? 'page' : undefined} onClick={() => navigate(id)}>
               <span className="nav-glyph" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span><span className="nav-copy">{t(label)}</span>
               {id === 'library' && <small className="nav-count" aria-hidden="true">{formatCount(count, props.fullNumbers, t.language)}</small>}

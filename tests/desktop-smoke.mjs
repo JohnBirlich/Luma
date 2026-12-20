@@ -2884,26 +2884,22 @@ async function smoke() {
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
             const dockFits = innerWidth <= 700
-              ? player.left > shell.left + 10 && nearly(player.left - shell.left, shell.right - player.right)
+              ? player.left - shell.left >= 12 && nearly(player.left - shell.left, shell.right - player.right)
               : nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
             const underDock = innerWidth <= 700 && !document.querySelector('.main-pane').matches('.vk-pane,.web-pane');
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom)
-              && nearly(main.bottom, underDock ? shell.bottom : player.top);
+              && nearly(main.bottom, underDock ? sidebar.top : player.top);
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
-                && nearly(sidebar.left, player.left) && nearly(sidebar.right, player.right)
-                && nearly(shell.bottom - sidebar.bottom, 12) && shortcut.getBoundingClientRect().width > 0
+                && nearly(sidebar.left, shell.left) && nearly(sidebar.right, shell.right)
                 && getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px'
-                && (() => {
-                  const circle = document.querySelector('.nav-search-bubble');
-                  const row = document.querySelector('.nav-group[data-capsules]');
-                  const box = circle.getBoundingClientRect();
-                  return row.lastElementChild === circle && row.children.length === 4
-                    && nearly(box.width, box.height) && box.width >= 44 && nearly(box.right, sidebar.right)
-                    && getComputedStyle(circle).borderTopLeftRadius === '999px';
-                })()
+                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '0px'
+                && getComputedStyle(document.querySelector('.sidebar')).backdropFilter === 'none'
+                && document.querySelectorAll('.sidebar .nav-group .nav-item').length === 4
+                && document.querySelectorAll('.sidebar .nav-group .nav-item')[1].getAttribute('aria-label') === 'Поиск'
+                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
                 && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
                   const rect = item.getBoundingClientRect();
                   return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1

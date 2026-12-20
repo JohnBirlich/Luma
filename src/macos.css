@@ -524,12 +524,10 @@
   .app-shell[data-layout='glass'],
   .app-shell[data-layout='glass'].queue-visible {
     --frame-height: 48px;
-    --capsule-inset: clamp(12px, 2.7vw, 20px);
-    --capsule-gap: 8px;
-    --capsule-nav-size: 58px;
-    --capsule-bottom: 12px;
-    --player-height: calc(136px + var(--capsule-gap));
-    --dock-height: calc(var(--capsule-nav-size) + var(--capsule-bottom));
+    --playback-inset: clamp(12px, 2.7vw, 20px);
+    --playback-gap: 8px;
+    --player-height: calc(136px + var(--playback-gap));
+    --dock-height: 54px;
     grid-template: var(--frame-height) minmax(0, 1fr) var(--player-height) var(--dock-height) / minmax(0, 1fr);
   }
   [data-layout='glass'] > .title-bar { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 10px 12px; }
@@ -537,10 +535,12 @@
   [data-layout='glass'] .wordmark > strong { font-size: 12.5px; }
   [data-layout='glass'] .brand-mark { width: 22px; height: 22px; border-radius: 6px; }
   [data-layout='glass'] > .sidebar {
-    grid-area: 4 / 1 / 5 / 2; display: block; padding: 0; border: 0; overflow: visible;
+    grid-area: 4 / 1 / 5 / 2; display: block; padding: 0; border: 0; border-top: 1px solid #00000012;
+    background: #f6f6f8e8; backdrop-filter: blur(30px) saturate(1.7); overflow: visible;
   }
   [data-layout='glass'] .sidebar-sections { display: block; }
   [data-layout='glass'] .nav-heading, [data-layout='glass'] .sidebar-shortcuts .nav-label, [data-layout='glass'] .sidebar-footer { display: none; }
+  [data-layout='glass'] .nav-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
   [data-layout='glass'] .nav-item { height: 49px; flex-direction: column; justify-content: center; gap: 2px; padding: 0 2px; border-radius: 0; font-size: 10px; }
   [data-layout='glass'] .nav-group .nav-copy { display: block; max-width: 100%; }
   [data-layout='glass'] .nav-item[aria-current='page'] { background: transparent; }
@@ -676,12 +676,12 @@
     gap: 6px 12px;
     align-content: center;
     width: auto;
-    margin: 0 var(--capsule-inset) var(--capsule-gap);
+    margin: 0 var(--playback-inset) var(--playback-gap);
     padding: 8px clamp(36px, 7vw, 52px) 6px;
     border: 1px solid #ffffffbd;
     border-radius: 999px;
     box-shadow: inset 0 1px 2px #ffffffd6, 0 6px 16px -6px #243a5a58;
-    background: var(--liquid-dock);
+    background: var(--playback-material, var(--liquid-dock));
   }
   [data-layout='glass'] .player-bar .playing-mini .artwork { width: 44px; height: 44px; }
   [data-layout='glass'] .player-bar .playing-mini strong { font-size: 15px; }
@@ -707,66 +707,46 @@
   [data-layout='glass'] .player-bar .timeline .range::-moz-range-track { height: 5px; }
   [data-layout='glass'] .player-bar .timeline .range::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; }
   [data-layout='glass'] .player-bar .timeline .range::-moz-range-thumb { width: 15px; height: 15px; }
-  /* The local content can scroll behind the dock, without hiding its last row.
-     Native music guests instead retain rectangular bounds above the dock. */
+  /* The playback pill floats over local content only. Native site guests
+     stay rectangular above it, and the navigation keeps its opaque strip. */
   [data-layout='glass'] > .main-pane:not(.vk-pane,.web-pane) {
-    grid-area: 2 / 1 / 5 / 2;
-    padding-bottom: calc(var(--player-height) + var(--dock-height));
-    scroll-padding-bottom: calc(var(--player-height) + var(--dock-height));
+    grid-area: 2 / 1 / 4 / 2;
+    padding-bottom: var(--player-height);
+    scroll-padding-bottom: var(--player-height);
   }
   @supports (backdrop-filter: blur(1px)) {
     @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-      .app-shell[data-layout='glass'][data-liquid-glass] {
-        --capsule-material: linear-gradient(145deg, #f8fcffbd, #e8f2ff91 58%, #eaf3ff75), #ddeafd3d;
+      .app-shell[data-layout='glass'][data-liquid-glass] > .player-bar {
+        --playback-material: linear-gradient(148deg, #f8fcffb8, #e8f2ff86 58%, #eaf3ff75), #ddeafd3d;
       }
     }
   }
-  [data-layout='glass'] > .player-bar { background: var(--capsule-material, var(--liquid-dock)); }
   [data-layout='glass'] > .sidebar {
-    margin: 0 var(--capsule-inset) var(--capsule-bottom);
-    background: transparent;
+    position: relative;
+    background: var(--sidebar-bg);
     backdrop-filter: none;
+    box-shadow: inset 0 1px var(--line);
+  }
+  [data-layout='glass'] > .sidebar::before {
+    content: ''; pointer-events: none; position: absolute;
+    inset-inline: 0; bottom: 100%; height: var(--playback-gap);
+    background: linear-gradient(transparent, var(--sidebar-bg) 65%);
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] > .sidebar::after { content: none; }
+  [data-layout='glass'] .nav-group .nav-item { border-radius: 10px; }
+  [data-layout='glass'] .nav-item[aria-current='page'] {
+    background: transparent;
+    border-color: transparent;
     box-shadow: none;
-    pointer-events: none;
   }
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-item { pointer-events: auto; }
-  [data-layout='glass'] .nav-group[data-capsules] {
-    position: relative; isolation: isolate;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) var(--capsule-nav-size);
-    gap: 0;
-  }
-  [data-layout='glass'] .nav-group[data-capsules]::before,
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-search-bubble {
-    background: var(--capsule-material, var(--liquid-dock));
-    backdrop-filter: var(--liquid-filter);
-    border: 1px solid #ffffffbd;
-    border-radius: 999px;
-    box-shadow: inset 0 1px 2px #ffffffd6, 0 6px 14px -6px #243a5a64;
-  }
-  [data-layout='glass'] .nav-group[data-capsules]::before {
-    content: ''; pointer-events: none; position: absolute; z-index: -1;
-    inset: 0 calc(var(--capsule-nav-size) + var(--capsule-gap)) 0 0;
-  }
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-item:not(.nav-search-bubble) {
-    align-self: center; height: 48px; margin-inline: 5px;
-    border-radius: 999px;
-    color: var(--text);
-  }
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-item:nth-child(3) { margin-inline-end: calc(5px + var(--capsule-gap)); }
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-item[aria-current='page']:not(.nav-search-bubble) {
-    background-color: var(--accent-fill);
+  [data-layout='glass'] .nav-item[aria-current='page'] .nav-glyph {
     color: var(--accent-light);
+    padding-inline: 8px;
+    box-sizing: content-box;
+    background: #fffc;
+    border-radius: 999px;
+    box-shadow: inset 0 1px #fff, 0 1px 3px #38588727;
   }
-  [data-layout='glass'] .nav-group[data-capsules] > .nav-search-bubble {
-    position: relative; display: grid; place-items: center;
-    width: var(--capsule-nav-size); height: var(--capsule-nav-size);
-    padding: 0;
-  }
-  [data-layout='glass'] .nav-search-bubble > .nav-copy { display: none; }
-  [data-layout='glass'] .nav-search-bubble > .nav-glyph,
-  [data-layout='glass'] .nav-search-bubble > .nav-glyph svg { width: 25px; height: 25px; }
-  [data-layout='glass'] .nav-search-bubble[aria-current='page'] { color: var(--accent-light); background: linear-gradient(var(--accent-fill), var(--accent-fill)), var(--capsule-material, var(--liquid-dock)); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
