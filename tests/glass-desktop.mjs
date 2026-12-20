@@ -87,7 +87,11 @@ try {
       const style = getComputedStyle(lens);
       const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
       const rect = lens.getBoundingClientRect();
-      return { x: rect.x, target: tab.getBoundingClientRect().x, opacity: Number(style.opacity),
+      const colors = [style.backgroundImage, style.borderTopColor, style.boxShadow]
+        .flatMap(paint => [...paint.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)]);
+      const neutral = colors.length >= 5 && colors.every(([, r, g, b]) => r === g && r === b) &&
+        style.backgroundColor === 'rgba(0, 0, 0, 0)';
+      return { x: rect.x, target: tab.getBoundingClientRect().x, opacity: Number(style.opacity), neutral,
         passive: style.pointerEvents === 'none' && lens.getAttribute('aria-hidden') === 'true',
         plainGlyph: glyph.backgroundColor === 'rgba(0, 0, 0, 0)' && glyph.backgroundImage === 'none' && glyph.boxShadow === 'none',
         plainTab: getComputedStyle(tab).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(tab).backgroundImage === 'none',
@@ -97,14 +101,14 @@ try {
     await nav(1);
     await waitFor(label + ' lens at Home', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const first = await getLens();
-    assert.ok(first.passive && first.plainGlyph && first.plainTab && first.filter.includes('blur(') && first.radius === '999px', JSON.stringify(first));
+    assert.ok(first.passive && first.neutral && first.plainGlyph && first.plainTab && first.filter.includes('blur(') && first.radius === '999px', JSON.stringify(first));
     await nav(4);
     await waitFor(label + ' lens moving towards Menu', async () => {
       const m = await getLens();
       return m.moving && m.x > first.x + 2 && m.x < m.target - 2;
     });
     if (label === 'ocean' && process.env.LUMA_LENS_PREVIEW === '1') {
-      await writeFile(join(root, 'luma-ocean-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
+      await writeFile(join(root, 'luma-clear-glass-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
     }
     await waitFor(label + ' lens at Menu', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const arrived = await getLens();

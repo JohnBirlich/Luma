@@ -199,9 +199,9 @@
       box-shadow: none;
     }
     .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens {
-      --lens-tint: color-mix(in srgb, var(--accent) 23%, transparent);
-      --lens-rim: color-mix(in srgb, var(--accent) 45%, #e6f4ff85);
-      --lens-sheen: #e6f5ffd9;
+      --lens-rim: #ffffff78;
+      --lens-rim-dark: #000000a6;
+      --lens-sheen: #ffffffb3;
       display: block;
       position: absolute;
       inset: 1px auto 1px 0;
@@ -213,20 +213,21 @@
       border-radius: 999px;
       border: 1px solid var(--lens-rim);
       color: inherit;
-      background: radial-gradient(ellipse at var(--glass-light-x) 0%, var(--lens-sheen), transparent 49%),
-        linear-gradient(168deg, #cceeff35, transparent 36% 63%, #8ab8fc3e),
-        var(--lens-tint);
-      background-size: 180% 100%, 100% 100%;
-      background-position: calc(86% - var(--lens-slot, 0) * 24%) 0, 0 0;
-      backdrop-filter: blur(3px) saturate(1.55) brightness(1.16);
-      box-shadow: inset 0 1px 2px #effaffad, inset 0 -2px 3px #769ff16b,
-        inset 2px 0 3px #69e5ff46, inset -2px 0 3px #a88aff50, 0 2px 8px #08172d44;
+      /* Only neutral edge reflections are painted; chroma comes from the live backdrop. */
+      background: radial-gradient(ellipse 32% 21% at var(--glass-light-x) 1%, var(--lens-sheen), #ffffff32 49%, transparent 100%),
+        radial-gradient(ellipse 29% 15% at 50% 100%, #ffffff67, transparent 96%),
+        linear-gradient(174deg, #ffffff15, transparent 30% 72%, #ffffff10);
+      background-size: 178% 100%, 150% 100%, 100% 100%;
+      background-position: calc(86% - var(--lens-slot, 0) * 24%) 0, calc(18% + var(--lens-slot, 0) * 22%) 0, 0 0;
+      backdrop-filter: blur(1.8px) contrast(1.13) saturate(1.22) brightness(1.05);
+      box-shadow: inset 0 2px 2px var(--lens-rim-dark), inset 0 -2px 2px var(--lens-rim-dark),
+        inset 1px 0 2px #ffffff57, inset -1px 0 2px #ffffff57, 0 2px 7px #0000003b;
       transform: translateX(calc(var(--lens-slot, 0) * 100%)) scale(var(--lens-press, 1));
     }
     .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .glass-nav-lens {
-      --lens-tint: #e2f2ff58;
-      --lens-rim: #ffffffc4;
-      --lens-sheen: #ffffffed;
+      --lens-rim: #ffffffd1;
+      --lens-rim-dark: #0000004a;
+      --lens-sheen: #ffffffe8;
     }
     .app-shell[data-liquid-glass] .nav-item[aria-current='page'] ~ .glass-nav-lens { opacity: 1; }
     .app-shell[data-liquid-glass] .nav-item:nth-child(2)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 1; }
