@@ -2888,7 +2888,7 @@ async function smoke() {
               : nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
-            const underCapsules = innerWidth <= 700 && !document.querySelector('.main-pane').matches('.vk-pane,.web-pane');
+            const underCapsules = innerWidth <= 700 && document.querySelector('.main-pane').matches('[data-dock-underlay]:not(.vk-pane,.web-pane)');
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom)
               && nearly(main.bottom, underCapsules ? shell.bottom : player.top);
             return innerWidth <= 700
@@ -3033,6 +3033,16 @@ async function smoke() {
       await waitFor('MacOS compact title Radio opens the stations without playback', () => run(`!!document.querySelector('.radio-shelves')
         && document.querySelector('.title-bar .radio-title')?.getAttribute('aria-current') === 'page'
         && document.querySelector('${onlineAudio}').paused`));
+      for (const section of ['Search', 'Library']) {
+        await go(section);
+        await waitFor(`compact MacOS ${section} keeps content above the playback capsule`, () => run(`(() => {
+          const main = document.querySelector('.main-pane');
+          const player = document.querySelector('.player-bar');
+          const heading = main.querySelector('.library-page h1');
+          return heading?.textContent === ${JSON.stringify(section)} && !main.hasAttribute('data-dock-underlay')
+            && Math.abs(main.getBoundingClientRect().bottom - player.getBoundingClientRect().top) < 2;
+        })()`));
+      }
     } finally { window.setBounds(beforeCompactRadio); }
     const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
     window.webContents.reload();
