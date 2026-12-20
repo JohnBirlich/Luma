@@ -257,3 +257,41 @@
     }
   }
 }
+
+/* The wide rail keeps the same optical highlight inside its scrollable bounds. */
+.sidebar-glass-lens { display: none; }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 701px) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .sidebar-sections { position: relative; }
+    .app-shell[data-liquid-glass] .sidebar-sections:has(.sidebar-glass-lens[data-aligned]) .nav-item[aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .sidebar-sections .nav-item { position: relative; z-index: 1; }
+    .app-shell[data-liquid-glass] .sidebar-glass-lens[data-aligned] {
+      position: absolute;
+      display: block;
+      inset: 0 auto auto var(--rail-lens-x);
+      z-index: 2;
+      width: var(--rail-lens-width);
+      height: var(--rail-lens-height);
+      pointer-events: none;
+      transform: translateY(var(--rail-lens-y));
+      border-radius: 999px;
+      border: 1px solid #ffffff73;
+      background: radial-gradient(ellipse 42% 25% at var(--glass-light-x) 0%, #ffffff83, transparent 90%),
+        linear-gradient(173deg, #ffffff1f, transparent 39% 69%, #ffffff19);
+      backdrop-filter: saturate(1.13);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.13);
+      box-shadow: inset 0 1px 2px #ffffff38, inset 0 -2px 3px #00000059, 0 2px 7px #0000002f;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar-glass-lens[data-aligned] { border-color: #ffffffcf; }
+  }
+  @media (min-width: 701px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .sidebar-glass-lens[data-aligned] {
+      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), height 300ms ease-out;
+    }
+  }
+}

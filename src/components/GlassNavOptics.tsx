@@ -34,11 +34,12 @@ export function GlassNavOptics() {
   const field = useMemo(displacementField, []);
   return <svg className="glass-nav-optics" aria-hidden="true" focusable="false" width="0" height="0">
     {field && <defs>
-      <filter id="luma-nav-refraction" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox"
-        primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
-        <feImage href={field} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="rim-vector" />
-        <feDisplacementMap in="SourceGraphic" in2="rim-vector" scale=".23" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
+      {([['luma-nav-refraction', .23], ['luma-rail-refraction', .075]] as const).map(([id, scale]) =>
+        <filter key={id} id={id} x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox"
+          primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
+          <feImage href={field} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="rim-vector" />
+          <feDisplacementMap in="SourceGraphic" in2="rim-vector" scale={scale} xChannelSelector="R" yChannelSelector="G" />
+        </filter>)}
     </defs>}
   </svg>;
 }

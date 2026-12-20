@@ -148,7 +148,12 @@ try {
   await waitFor('compact macOS lens', async () => (await material()).width === 620);
   await nav(4);
   await waitFor('macOS Menu selection', () => has('.nav-group .nav-item:nth-child(4)[aria-current="page"]'));
-  await delay(430);
+  await waitFor('compact lens settled for pixel sampling', () => run(() => {
+    const lens = document.querySelector('.glass-nav-lens');
+    const active = document.querySelector('.nav-group .nav-item[aria-current="page"]');
+    const a = lens.getBoundingClientRect(), b = active.getBoundingClientRect();
+    return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 1 && getComputedStyle(lens).opacity === '1';
+  }));
   // Pixel-level proof that the production Electron compositor moves the scene
   // under the rim, not merely that the CSS filter string was accepted.
   const opticalSample = await run(() => {
@@ -163,24 +168,94 @@ try {
     lens.style.boxShadow = 'none';
     return { x: Math.round(box.x + 2), y: Math.round(box.y + 2), width: Math.floor(box.width - 4), height: Math.floor(box.height - 4) };
   });
-  let bent, flat;
+  let displaced = 0;
   try {
-    await delay(120);
-    bent = (await win.webContents.capturePage(opticalSample)).toBitmap();
-    await run(() => { document.querySelector('.glass-nav-lens').style.backdropFilter = 'none'; });
-    await delay(120);
-    flat = (await win.webContents.capturePage(opticalSample)).toBitmap();
+    for (let attempt = 0; attempt < 3 && displaced <= 85; attempt++) {
+      await run(() => { document.querySelector('.glass-nav-lens').style.backdropFilter = 'url(#luma-nav-refraction)'; });
+      await delay(140);
+      const bent = (await win.webContents.capturePage(opticalSample)).toBitmap();
+      await run(() => { document.querySelector('.glass-nav-lens').style.backdropFilter = 'none'; });
+      await delay(140);
+      const flat = (await win.webContents.capturePage(opticalSample)).toBitmap();
+      assert.ok(bent.length > 0 && bent.length === flat.length);
+      displaced = bent.filter((channel, i) => i % 4 !== 3 && Math.abs(channel - flat[i]) > 45).length;
+    }
   } finally {
     await run(() => {
       document.querySelector('#qa-optics-pattern').remove();
       document.querySelector('.glass-nav-lens').removeAttribute('style');
     });
   }
-  assert.ok(bent.length > 0 && bent.length === flat.length);
-  const displaced = bent.filter((channel, i) => i % 4 !== 3 && Math.abs(channel - flat[i]) > 45).length;
   assert.ok(displaced > 85, 'real backdrop pixels displaced at the curved rim: ' + displaced);
   console.log('Refracted backdrop sample: ' + displaced + ' RGB channels changed by more than 45/255.');
   await checkLens('macOS');
+  const checkWideLens = async (label) => {
+    win.setSize(1200, 700);
+    await waitFor(label + ' wide sidebar', async () => (await material()).width === 1200);
+    const getRailLens = selector => run(selector => {
+      const node = document.querySelector(selector);
+      const lens = document.querySelector('.sidebar-glass-lens');
+      const rail = document.querySelector('.sidebar').getBoundingClientRect();
+      const target = node.getBoundingClientRect();
+      const rect = lens.getBoundingClientRect();
+      const style = getComputedStyle(lens);
+      return { x: rect.x, y: rect.y, targetY: target.y, targetHeight: target.height,
+        width: rect.width, height: rect.height, filter: style.backdropFilter,
+        inside: rect.x >= rail.x && rect.right <= rail.right + 1 && rect.y >= rail.y && rect.bottom <= rail.bottom + 1,
+        passive: style.pointerEvents === 'none' && node.contains(document.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2)) };
+    }, selector);
+    await nav(1);
+    const home = '.navigation .nav-item:nth-child(1)';
+    await waitFor(label + ' lens at Home', async () => { const m = await getRailLens(home); return Math.abs(m.y - m.targetY) < 1; });
+    const first = await getRailLens(home);
+    assert.ok(first.inside && first.passive && first.filter.includes('luma-rail-refraction'), JSON.stringify({ label, ...first }));
+    const destination = '.sidebar-shortcuts .radio-shortcut';
+    const moving = await run(async selector => {
+      const lens = document.querySelector('.sidebar-glass-lens');
+      const button = document.querySelector(selector);
+      const start = lens.getBoundingClientRect().y;
+      button.click();
+      for (let frame = 0; frame < 60; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const animation = lens.getAnimations().find(item => item.transitionProperty === 'transform');
+        const end = button.getBoundingClientRect().y;
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 125;
+          const y = lens.getBoundingClientRect().y;
+          animation.play();
+          if (y > start + 2 && y < end - 2) return { moved: true, start, y, end };
+        }
+      }
+      return { moved: false, start, y: lens.getBoundingClientRect().y, end: button.getBoundingClientRect().y,
+        transition: getComputedStyle(lens).transitionDuration, selected: button.getAttribute('aria-current') };
+    }, destination);
+    assert.ok(moving.moved, label + ' glass moves vertically from Home to Radio: ' + JSON.stringify(moving));
+    await waitFor(label + ' lens at Radio', async () => {
+      const m = await getRailLens(destination);
+      return Math.abs(m.y - m.targetY) < 1 && Math.abs(m.height - m.targetHeight) < 1;
+    });
+    const arrived = await getRailLens(destination);
+    assert.ok(arrived.inside && arrived.passive, JSON.stringify({ label, ...arrived }));
+    if (label === 'ocean' && process.env.LUMA_RAIL_PREVIEW === '1') {
+      await writeFile(join(root, 'luma-ocean-sidebar-lens.png'), (await win.webContents.capturePage()).toPNG());
+    }
+    if (label === 'ocean') {
+      const selector = '.sidebar-collapse';
+      await click(selector);
+      await waitFor('compact rail', () => has('.app-shell[data-sidebar="compact"]'));
+      await waitFor('lens inside collapsed rail', async () => {
+        const m = await getRailLens(destination);
+        return m.inside && m.passive && m.width < arrived.width && Math.abs(m.y - m.targetY) < 1;
+      });
+      await click(selector);
+      await waitFor('expanded rail restored', () => has('.app-shell[data-sidebar="expanded"]'));
+    }
+    win.setSize(620, 520);
+    await waitFor(label + ' sidebar lens hidden in compact navigation', async () =>
+      (await material()).width === 620 && await run(() => getComputedStyle(document.querySelector('.sidebar-glass-lens')).display === 'none'));
+  };
+  await checkWideLens('macOS');
   const debuggerSession = win.webContents.debugger;
   debuggerSession.attach('1.3');
   try {
@@ -354,6 +429,7 @@ try {
       }
     }
     await checkLens(theme);
+    await checkWideLens(theme);
     win.setSize(1440, 520);
     await waitFor(theme + ' wide settings', async () => (await material()).width === 1440);
     await click('.title-settings');

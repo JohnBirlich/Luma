@@ -1,6 +1,6 @@
 import { GlassNavOptics } from './GlassNavOptics';
 import { useText } from '../i18n/context';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, AudioLines, Bug, Copy, Heart, House, ListMusic, Menu, Minus, Music2, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings2, SlidersHorizontal, Square, X } from 'lucide-react';
 
 import { APP_NAME } from '../shared/app-info';
@@ -100,9 +100,41 @@ export function Sidebar(props: SidebarProps) {
   const connection = useConnectionPhase();
   const active = page === 'settings' || page === 'diagnostics' || page === 'favorites' || page === 'recent' ? 'menu' : page === 'mixes' ? 'library' : page;
   const expandLabel = compact ? t("Развернуть боковую панель") : t("Свернуть боковую панель");
+  const railRef = useRef<HTMLDivElement>(null);
+  const lensRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const lens = lensRef.current;
+    if (!rail || !lens) return;
+    // A selected shortcut takes precedence over its umbrella section (e.g. Favorites over Menu).
+    const target = rail.querySelector<HTMLElement>('.sidebar-shortcuts .nav-item[aria-current="page"]')
+      ?? rail.querySelector<HTMLElement>('.nav-group .nav-item[aria-current="page"]');
+    if (!target) {
+      lens.removeAttribute('data-aligned');
+      return;
+    }
+    const align = () => {
+      const railBox = rail.getBoundingClientRect();
+      const bounds = target.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) {
+        lens.removeAttribute('data-aligned');
+        return;
+      }
+      lens.style.setProperty('--rail-lens-x', `${bounds.left - railBox.left + 1}px`);
+      lens.style.setProperty('--rail-lens-y', `${bounds.top - railBox.top}px`);
+      lens.style.setProperty('--rail-lens-width', `${Math.max(0, bounds.width - 2)}px`);
+      lens.style.setProperty('--rail-lens-height', `${bounds.height}px`);
+      lens.setAttribute('data-aligned', '');
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(rail);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [page, compact, radioActive, props.updatesActive]);
   return (
     <aside className="sidebar" aria-label={t("Навигация")}>
-      <div className="sidebar-sections">
+      <div className="sidebar-sections" ref={railRef}>
         <nav className="navigation" aria-label={t("Разделы плеера")}>
           <div className="nav-heading"><p className="overline nav-label">{t("Коллекция")}</p>
             <button type="button" className="icon-button sidebar-collapse" onClick={toggleCompact} aria-label={expandLabel} title={expandLabel} aria-pressed={compact}>
@@ -139,6 +171,7 @@ export function Sidebar(props: SidebarProps) {
             {props.updateAvailable && <i className="update-dot" aria-hidden="true" />}
           </button>
         </section>
+        <span className="sidebar-glass-lens" ref={lensRef} aria-hidden="true" />
       </div>
       <div className="sidebar-footer">
         <button type="button" className="button add-button" title={t("Добавить музыку (Ctrl+O)")} aria-label={busy ? t("Добавляем музыку") : t("Добавить музыку")} onClick={addMusic} disabled={busy}>
