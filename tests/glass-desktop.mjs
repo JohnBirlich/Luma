@@ -79,6 +79,63 @@ try {
   if (!await run(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches
       && CSS.supports('backdrop-filter', 'blur(1px)'))) throw Error('Glass compositor unavailable in this test session');
   if (await has('#play-queue')) await click('#play-queue .queue-close');
+  const checkLens = async (label) => {
+    const current = '.nav-group .nav-item[aria-current="page"]';
+    const getLens = () => run(selector => {
+      const tab = document.querySelector(selector);
+      const lens = document.querySelector('.glass-nav-lens');
+      const style = getComputedStyle(lens);
+      const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
+      const rect = lens.getBoundingClientRect();
+      return { x: rect.x, target: tab.getBoundingClientRect().x, opacity: Number(style.opacity),
+        passive: style.pointerEvents === 'none' && lens.getAttribute('aria-hidden') === 'true',
+        plainGlyph: glyph.backgroundColor === 'rgba(0, 0, 0, 0)' && glyph.backgroundImage === 'none' && glyph.boxShadow === 'none',
+        plainTab: getComputedStyle(tab).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(tab).backgroundImage === 'none',
+        filter: style.backdropFilter, radius: style.borderTopLeftRadius,
+        moving: lens.getAnimations().some(animation => animation.transitionProperty === 'transform' && animation.playState === 'running') };
+    }, current);
+    await nav(1);
+    await waitFor(label + ' lens at Home', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
+    const first = await getLens();
+    assert.ok(first.passive && first.plainGlyph && first.plainTab && first.filter.includes('blur(') && first.radius === '999px', JSON.stringify(first));
+    await nav(4);
+    await waitFor(label + ' lens moving towards Menu', async () => {
+      const m = await getLens();
+      return m.moving && m.x > first.x + 2 && m.x < m.target - 2;
+    });
+    if (label === 'ocean' && process.env.LUMA_LENS_PREVIEW === '1') {
+      await writeFile(join(root, 'luma-ocean-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
+    }
+    await waitFor(label + ' lens at Menu', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
+    const arrived = await getLens();
+    assert.ok(arrived.passive && arrived.plainGlyph && arrived.plainTab, JSON.stringify(arrived));
+  };
+  win.setSize(620, 520);
+  await waitFor('compact macOS lens', async () => (await material()).width === 620);
+  await checkLens('macOS');
+  const debuggerSession = win.webContents.debugger;
+  debuggerSession.attach('1.3');
+  try {
+    await debuggerSession.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    await waitFor('reduced motion preference', () => run(() => matchMedia('(prefers-reduced-motion: reduce)').matches));
+    await nav(1);
+    await waitFor('static reduced-motion lens at Home', () => run(() => {
+      const lens = document.querySelector('.glass-nav-lens');
+      const current = document.querySelector('.nav-group .nav-item[aria-current="page"]');
+      return getComputedStyle(lens).transitionDuration === '0s' &&
+        Math.abs(lens.getBoundingClientRect().x - current.getBoundingClientRect().x) < 1;
+    }));
+    await debuggerSession.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+    });
+    await waitFor('reduced transparency removes lens', () => run(() => matchMedia('(prefers-reduced-transparency: reduce)').matches &&
+      getComputedStyle(document.querySelector('.glass-nav-lens')).display === 'none'));
+  } finally {
+    await debuggerSession.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+    debuggerSession.detach();
+  }
   await nav(1);
   await click('.home-now .favorite-toggle');
   await click('.sidebar-shortcuts .nav-item:first-of-type');
@@ -213,22 +270,21 @@ try {
       const current = '.nav-group .nav-item:nth-child(' + index + ')[aria-current="page"]';
       await nav(index);
       await waitFor(theme + ' active nav ' + index, () => has(current));
-      const highlight = await run(selector => {
+      await waitFor(theme + ' settled highlight ' + index, () => run(selector => {
         const tab = document.querySelector(selector);
         const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
-        const style = getComputedStyle(tab);
-        return { rounded: style.borderTopLeftRadius === '999px', bg: style.backgroundColor,
-          glyphBg: glyph.backgroundColor, glyphImage: glyph.backgroundImage, glyphShadow: glyph.boxShadow };
-      }, current);
-      assert.ok(highlight.rounded && highlight.bg !== 'rgba(0, 0, 0, 0)' &&
-        highlight.glyphBg === 'rgba(0, 0, 0, 0)' && highlight.glyphImage === 'none' && highlight.glyphShadow === 'none',
-      JSON.stringify({ theme, index, ...highlight }));
+        const lens = document.querySelector('.glass-nav-lens');
+        return Math.abs(lens.getBoundingClientRect().x - tab.getBoundingClientRect().x) < 1 &&
+          getComputedStyle(lens).opacity === '1' && glyph.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          glyph.backgroundImage === 'none' && glyph.boxShadow === 'none';
+      }, current));
       if (theme === 'ocean' && index === 1 && process.env.LUMA_NAV_PREVIEW === '1') {
         await waitFor('home ready for screenshot', () => has('.home-now'));
         await delay(170);
         await writeFile(join(root, 'luma-ocean-active-home.png'), (await win.webContents.capturePage()).toPNG());
       }
     }
+    await checkLens(theme);
     win.setSize(1440, 520);
     await waitFor(theme + ' wide settings', async () => (await material()).width === 1440);
     await click('.title-settings');

@@ -114,6 +114,7 @@ export function Sidebar(props: SidebarProps) {
               <span className="nav-glyph" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span><span className="nav-copy">{t(label)}</span>
               {id === 'library' && <small className="nav-count" aria-hidden="true">{formatCount(count, props.fullNumbers, t.language)}</small>}
             </button>)}
+            <span className="glass-nav-lens" aria-hidden="true" />
           </div>
         </nav>
         <section className="sidebar-shortcuts" aria-label={t("Быстрый доступ")}>
