@@ -87,11 +87,17 @@ try {
       const style = getComputedStyle(lens);
       const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
       const rect = lens.getBoundingClientRect();
+      const tabBox = tab.getBoundingClientRect();
+      const rail = document.querySelector('.sidebar').getBoundingClientRect();
+      const player = document.querySelector('.player-bar').getBoundingClientRect();
       const colors = [style.backgroundImage, style.borderTopColor, style.boxShadow]
         .flatMap(paint => [...paint.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)]);
       const neutral = colors.length >= 5 && colors.every(([, r, g, b]) => r === g && r === b) &&
         style.backgroundColor === 'rgba(0, 0, 0, 0)';
-      return { x: rect.x, target: tab.getBoundingClientRect().x, opacity: Number(style.opacity), neutral,
+      return { x: rect.x + rect.width / 2, target: tabBox.x + tabBox.width / 2, opacity: Number(style.opacity), neutral,
+        overTop: rail.top - rect.top, overBottom: rect.bottom - rail.bottom,
+        gapToPlayer: rect.top - player.bottom, gapToWindow: innerHeight - rect.bottom,
+        extraWidth: rect.width - tabBox.width,
         passive: style.pointerEvents === 'none' && lens.getAttribute('aria-hidden') === 'true',
         plainGlyph: glyph.backgroundColor === 'rgba(0, 0, 0, 0)' && glyph.backgroundImage === 'none' && glyph.boxShadow === 'none',
         plainTab: getComputedStyle(tab).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(tab).backgroundImage === 'none',
@@ -102,24 +108,37 @@ try {
     await waitFor(label + ' lens at Home', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const first = await getLens();
     assert.ok(first.passive && first.neutral && first.plainGlyph && first.plainTab && first.filter.includes('luma-nav-refraction') && first.radius === '999px', JSON.stringify(first));
+    assert.ok(first.overTop >= 3 && first.overBottom >= 3 && first.gapToPlayer >= 1 && first.gapToWindow >= 0 && first.extraWidth >= 8, JSON.stringify({ label, ...first }));
     const motion = await run(async () => {
       const lens = document.querySelector('.glass-nav-lens');
       const menu = document.querySelector('.nav-group .nav-item:nth-child(4)');
-      const start = lens.getBoundingClientRect().x;
+      const center = element => { const r = element.getBoundingClientRect(); return r.x + r.width / 2; };
+      const start = center(lens);
       menu.click();
-      const end = menu.getBoundingClientRect().x;
+      const end = center(menu);
       for (let frame = 0; frame < 90; frame++) {
         await new Promise(resolve => requestAnimationFrame(resolve));
-        const x = lens.getBoundingClientRect().x;
+        const x = center(lens);
         if (x > start + 2 && x < end - 2) return { moved: true, x, start, end };
         if (x >= end - 2) return { moved: false, x, start, end };
       }
-      return { moved: false, x: lens.getBoundingClientRect().x, start, end,
+      return { moved: false, x: center(lens), start, end,
         duration: getComputedStyle(lens).transitionDuration, selected: menu.getAttribute('aria-current') };
     });
     assert.ok(motion.moved, label + ' lens moving towards Menu: ' + JSON.stringify(motion));
     if (label === 'ocean' && process.env.LUMA_LENS_PREVIEW === '1') {
-      await writeFile(join(root, 'luma-refractive-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
+      await run(() => {
+        for (const animation of document.querySelector('.glass-nav-lens').getAnimations()) {
+          animation.pause();
+          animation.currentTime = 135;
+        }
+      });
+      try {
+        await delay(110);
+        await writeFile(join(root, 'luma-raised-glass-lens.png'), (await win.webContents.capturePage()).toPNG());
+      } finally {
+        await run(() => { for (const animation of document.querySelector('.glass-nav-lens').getAnimations()) animation.play(); });
+      }
     }
     await waitFor(label + ' lens at Menu', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const arrived = await getLens();
@@ -137,12 +156,12 @@ try {
     const box = lens.getBoundingClientRect();
     const stripes = document.createElement('span');
     stripes.id = 'qa-optics-pattern';
-    stripes.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)';
+    stripes.style.cssText = 'position:absolute;inset:-10px 0;z-index:1;pointer-events:none;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)';
     lens.before(stripes);
     lens.style.backdropFilter = 'url(#luma-nav-refraction)';
     lens.style.background = 'none';
     lens.style.boxShadow = 'none';
-    return { x: Math.round(box.x + 19), y: Math.round(box.y + 4), width: 100, height: 7 };
+    return { x: Math.round(box.x + 2), y: Math.round(box.y + 2), width: Math.floor(box.width - 4), height: Math.floor(box.height - 4) };
   });
   let bent, flat;
   try {
@@ -174,7 +193,7 @@ try {
       const lens = document.querySelector('.glass-nav-lens');
       const current = document.querySelector('.nav-group .nav-item[aria-current="page"]');
       return getComputedStyle(lens).transitionDuration === '0s' &&
-        Math.abs(lens.getBoundingClientRect().x - current.getBoundingClientRect().x) < 1;
+        Math.abs(lens.getBoundingClientRect().x + lens.getBoundingClientRect().width / 2 - current.getBoundingClientRect().x - current.getBoundingClientRect().width / 2) < 1;
     }));
     await debuggerSession.sendCommand('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
@@ -323,7 +342,8 @@ try {
         const tab = document.querySelector(selector);
         const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
         const lens = document.querySelector('.glass-nav-lens');
-        return Math.abs(lens.getBoundingClientRect().x - tab.getBoundingClientRect().x) < 1 &&
+        const a = lens.getBoundingClientRect(), b = tab.getBoundingClientRect();
+        return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 1 &&
           getComputedStyle(lens).opacity === '1' && glyph.backgroundColor === 'rgba(0, 0, 0, 0)' &&
           glyph.backgroundImage === 'none' && glyph.boxShadow === 'none';
       }, current));
