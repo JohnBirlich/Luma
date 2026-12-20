@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WebCoverCache, readWebCover } from '../electron/web-cover-cache.js';
+import { WebCoverCache, readWebCover, sameWebCoverTrack } from '../electron/web-cover-cache.js';
+
+test('a temporary missing cover can retain only the same Yandex recording', () => {
+  const track = { title: 'Credo', artist: 'Zivert', duration: 190, link: 'https://music.yandex.ru/album/1/track/1' };
+  assert.ok(sameWebCoverTrack(track, { ...track, duration: undefined }));
+  assert.ok(sameWebCoverTrack(track, { ...track, duration: 190.4, link: undefined }));
+  assert.equal(sameWebCoverTrack(track, { ...track, link: 'https://music.yandex.ru/album/1/track/2' }), false);
+  assert.equal(sameWebCoverTrack(track, { ...track, artist: 'Wiwo, Zivert' }), false);
+  assert.equal(sameWebCoverTrack(track, { ...track, title: 'Credo (Italian Version)' }), false);
+  assert.equal(sameWebCoverTrack(track, { ...track, link: undefined, duration: 192 }), false);
+  assert.equal(sameWebCoverTrack(track, { ...track, link: undefined, duration: undefined }), false);
+});
 
 const image = (size: number) => ({ mime: 'image/png', bytes: new Uint8Array(size) });
 

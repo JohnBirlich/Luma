@@ -6,6 +6,15 @@ const CACHE_BUDGET = 24_000_000;
 const ENTRY_LIMIT = 128;
 
 export interface WebCover { mime: string; bytes: Uint8Array<ArrayBuffer> }
+export interface WebCoverTrack { link?: string; title: string; artist: string; duration?: number }
+
+/** A missing image is not a new cover, but only retain it for the same recording. */
+export function sameWebCoverTrack(previous: WebCoverTrack, current: WebCoverTrack): boolean {
+  if (!previous.title || previous.title !== current.title || previous.artist !== current.artist) return false;
+  if (previous.link && current.link) return previous.link === current.link;
+  return !!previous.artist && previous.duration !== undefined && current.duration !== undefined
+    && previous.duration > 0 && current.duration > 0 && Math.abs(previous.duration - current.duration) <= 1;
+}
 
 export class WebCoverCache {
   private entries = new Map<string, { site: WebSiteId; cover: WebCover }>();
