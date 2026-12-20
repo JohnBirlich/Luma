@@ -107,15 +107,20 @@ function installVkPlayback() {
     }
     if (action !== 'seek' || typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
     const handlerDuration = sessionTime?.duration ?? elementTime?.duration;
-    if (handlerDuration !== undefined && run('seekto', { seekTime: ratio * handlerDuration })) return true;
-    if (canSeekAudio) {
+    const seekElement = () => {
+      if (!canSeekAudio) return false;
       const seconds = ratio * elementTime.duration;
       const ranges = audio.seekable;
       for (let i = 0; i < ranges.length; i++) {
         if (seconds >= ranges.start(i) && seconds <= ranges.end(i)) { audio.currentTime = seconds; return true; }
       }
-    }
-    return false;
+      return false;
+    };
+    // The current visible audio's actual seekable range is authoritative. A page may register
+    // a Media Session handler before it can act; retain that handler for detached players.
+    if (audio?.isConnected && seekElement()) return true;
+    if (handlerDuration !== undefined && run('seekto', { seekTime: ratio * handlerDuration })) return true;
+    return seekElement();
   } });
 }
 

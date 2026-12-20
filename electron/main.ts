@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, APP_PROFILE_DIR, APP_USER_MODEL_ID, RELEASES_URL } from '../src/shared/app-info.js';
 import { WIDGET_SHORTCUT } from '../src/shared/customization.js';
@@ -63,8 +63,11 @@ app.commandLine.appendSwitch('lang', 'ru');
 app.setName(APP_NAME);
 app.setAppUserModelId(APP_USER_MODEL_ID);
 const devUrl = getDevUrl();
-// Source builds use their own storage even when they load the built app instead of Vite.
-app.setPath('userData', join(app.getPath('appData'), app.isPackaged ? APP_PROFILE_DIR : `${APP_PROFILE_DIR} Dev`));
+// A Portable launcher can opt into a separate profile. Installed and source defaults stay unchanged.
+const portableProfile = app.isPackaged && process.env.PORTABLE_EXECUTABLE_FILE
+  ? app.commandLine.getSwitchValue('luma-portable-profile') : '';
+app.setPath('userData', isAbsolute(portableProfile) ? resolve(portableProfile)
+  : join(app.getPath('appData'), app.isPackaged ? APP_PROFILE_DIR : `${APP_PROFILE_DIR} Dev`));
 let window: BrowserWindow | null = null;
 let journal: DesktopDiagnostics | undefined;
 let updates: WindowsUpdates | undefined;

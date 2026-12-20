@@ -333,6 +333,14 @@ export class VkSite {
       if (!postBody && vkSiteUrl(dest)) setImmediate(() => this.navigate(active, dest));
       return { action: 'deny' };
     });
+    let committedRevision: number | undefined;
+    let processingRevision: number | undefined;
+    const readyDocument = () => {
+      if (this.active !== active || active.state.phase !== 'loading' || committedRevision !== active.revision
+        || processingRevision === active.revision) return;
+      processingRevision = active.revision;
+      void this.readyPage(active);
+    };
     contents.on('did-start-navigation', ({ isMainFrame, isSameDocument, url: dest }) => {
       if (!isMainFrame || isSameDocument || this.active !== active) return;
       // The start event can precede the navigation guard. A blocked external link
@@ -343,14 +351,21 @@ export class VkSite {
       if (!this.inForeground(active) && !active.historyOperation) { this.dispose(active); return; }
       clearTimeout(active.timer);
       active.revision++;
+      committedRevision = undefined;
       active.uncertain = undefined;
       this.dropCover(active);
       this.publish(active, { phase: 'loading', host: safe.hostname, signIn: vkSignInPage(safe), track: undefined, engaged: undefined, cover: undefined });
       this.visibility(active);
+      const revision = active.revision;
       active.timer = setTimeout(() => {
-        if (active.view.webContents.isDestroyed()) return;
-        active.view.webContents.stop(); this.fail(active);
+        if (this.active !== active || active.revision !== revision || contents.isDestroyed()) return;
+        if (committedRevision === revision) { readyDocument(); return; }
+        contents.stop();
+        this.fail(active);
       }, 18_000);
+    });
+    contents.on('did-navigate', (_event, dest, status) => {
+      if (this.active === active && vkSiteUrl(dest) && status >= 200 && status < 400) committedRevision = active.revision;
     });
     contents.on('did-navigate-in-page', (_event, _url, main) => {
       if (!main || this.active !== active) return;
@@ -364,8 +379,13 @@ export class VkSite {
       if (this.active !== active) return;
       const url = contents.getURL();
       if (vkMusicPage(url)) this.applyAppearance(active, true);
+      readyDocument();
     });
-    contents.on('did-finish-load', () => void this.readyPage(active));
+    contents.on('did-finish-load', () => {
+      if (this.active !== active || active.state.phase !== 'loading' || !vkSiteUrl(contents.getURL())) return;
+      committedRevision = active.revision;
+      readyDocument();
+    });
     contents.on('did-fail-load', (_event, code, _description, _dest, main) => { if (main && code !== -3) this.fail(active); });
     contents.on('render-process-gone', () => this.fail(active));
     contents.on('media-started-playing', () => void this.readTrack(active));
@@ -412,7 +432,12 @@ export class VkSite {
     const music = vkMusicPage(safe.href);
     let signIn = vkSignInPage(safe);
     if (music && !signIn) {
-      const snapshot = await contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }]).catch(() => undefined);
+      // Electron can defer guest scripts while resources load. Don't keep an already
+      // committed document hidden; the normal track poll can recognize sign-in later.
+      const snapshot = await Promise.race([
+        contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }]).catch(() => undefined),
+        delay(1_000).then(() => undefined),
+      ]);
       if (!this.isLive(active, revision)) return;
       signIn = snapshot?.signedOut === true;
     }
@@ -456,10 +481,13 @@ export class VkSite {
 
   private async readTrack(active: VkView) {
     if (!this.musicReady(active) || !(active.foreground || active.state.engaged) || active.reading) return;
+    const contents = active.view.webContents;
+    // Chromium defers injected scripts during a main-frame load. Poll after it stops
+    // rather than adding a pending callback on each tick while assets stall.
+    if (contents.isLoadingMainFrame()) return;
     active.reading = true;
     const revision = active.revision;
     try {
-      const contents = active.view.webContents;
       let timer: number | ReturnType<typeof setTimeout> | undefined;
       const answer = await Promise.race([
         Promise.all([
@@ -836,6 +864,7 @@ export class VkSite {
         return { ...track,
           playing: typeof element?.playing === 'boolean' ? element.playing : track.playing,
           timeline: element?.timeline?.seek || !track.timeline ? element?.timeline : track.timeline,
+          observedTimeline: element?.timeline,
           volume: typeof element?.volume === 'number' ? element.volume : track.volume,
           muted: typeof element?.muted === 'boolean' ? element.muted : undefined,
         };
@@ -876,6 +905,7 @@ export class VkSite {
       let sent: unknown;
       if (action === 'seek' || action === 'volume' || action === 'mute') {
         sent = await fromMedia(action);
+        if (sent === false && action === 'seek') sent = await fromDom(action, 'trusted');
         if (sent === false) sent = await fromDom(action);
       } else if (isMode) {
         // A retained guest still has a viewport and may need a native click.
@@ -903,8 +933,8 @@ export class VkSite {
         if (action === 'pause' && !after.playing) return 'applied';
         if (action === 'toggle' && after.playing !== before.playing) return 'applied';
         if ((action === 'next' || action === 'previous') && !sameTrack(after)) return 'applied';
-        if (action === 'seek' && ratio !== undefined && before.timeline && after.timeline && sameTrack(after)
-          && Math.abs(after.timeline.position - ratio * before.timeline.duration) <= 2) return 'applied';
+        if (action === 'seek' && ratio !== undefined && before.timeline && after.observedTimeline && sameTrack(after)
+          && Math.abs(after.observedTimeline.position - ratio * before.timeline.duration) <= 2) return 'applied';
         if (action === 'volume' && ratio !== undefined && after.volume !== undefined && Math.abs(after.volume - ratio) <= .02) return 'applied';
         if (action === 'mute' && after.muted !== undefined && after.muted !== before.muted) return 'applied';
         if (isMode && sameTrack(after) && before[field] !== undefined && after[field] !== undefined && after[field] !== before[field]) return 'applied';

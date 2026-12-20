@@ -482,8 +482,17 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     if (action === 'volume' || action === 'seek') {
       const slider = action === 'volume' ? volume : timeline && seek;
       if (!slider || typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
-      slider.input.valueAsNumber = slider.min + ratio * (slider.max - slider.min);
-      slider.input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (action === 'seek' && gesture === 'trusted') {
+        const box = slider.input.getBoundingClientRect();
+        if (box.width < 8 || box.height <= 0) return false;
+        const x = box.left + 4 + ratio * (box.width - 8), y = box.top + box.height / 2;
+        return document.elementFromPoint(x, y) === slider.input ? { point: { x, y } } : false;
+      }
+      const value = slider.min + ratio * (slider.max - slider.min);
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'valueAsNumber')?.set;
+      if (!set) return false;
+      set.call(slider.input, value);
+      slider.input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       slider.input.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
