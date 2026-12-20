@@ -101,14 +101,25 @@ try {
     await nav(1);
     await waitFor(label + ' lens at Home', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const first = await getLens();
-    assert.ok(first.passive && first.neutral && first.plainGlyph && first.plainTab && first.filter.includes('blur(') && first.radius === '999px', JSON.stringify(first));
-    await nav(4);
-    await waitFor(label + ' lens moving towards Menu', async () => {
-      const m = await getLens();
-      return m.moving && m.x > first.x + 2 && m.x < m.target - 2;
+    assert.ok(first.passive && first.neutral && first.plainGlyph && first.plainTab && first.filter.includes('luma-nav-refraction') && first.radius === '999px', JSON.stringify(first));
+    const motion = await run(async () => {
+      const lens = document.querySelector('.glass-nav-lens');
+      const menu = document.querySelector('.nav-group .nav-item:nth-child(4)');
+      const start = lens.getBoundingClientRect().x;
+      menu.click();
+      const end = menu.getBoundingClientRect().x;
+      for (let frame = 0; frame < 90; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const x = lens.getBoundingClientRect().x;
+        if (x > start + 2 && x < end - 2) return { moved: true, x, start, end };
+        if (x >= end - 2) return { moved: false, x, start, end };
+      }
+      return { moved: false, x: lens.getBoundingClientRect().x, start, end,
+        duration: getComputedStyle(lens).transitionDuration, selected: menu.getAttribute('aria-current') };
     });
+    assert.ok(motion.moved, label + ' lens moving towards Menu: ' + JSON.stringify(motion));
     if (label === 'ocean' && process.env.LUMA_LENS_PREVIEW === '1') {
-      await writeFile(join(root, 'luma-clear-glass-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
+      await writeFile(join(root, 'luma-refractive-lens-in-motion.png'), (await win.webContents.capturePage()).toPNG());
     }
     await waitFor(label + ' lens at Menu', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
     const arrived = await getLens();
@@ -116,6 +127,40 @@ try {
   };
   win.setSize(620, 520);
   await waitFor('compact macOS lens', async () => (await material()).width === 620);
+  await nav(4);
+  await waitFor('macOS Menu selection', () => has('.nav-group .nav-item:nth-child(4)[aria-current="page"]'));
+  await delay(430);
+  // Pixel-level proof that the production Electron compositor moves the scene
+  // under the rim, not merely that the CSS filter string was accepted.
+  const opticalSample = await run(() => {
+    const lens = document.querySelector('.glass-nav-lens');
+    const box = lens.getBoundingClientRect();
+    const stripes = document.createElement('span');
+    stripes.id = 'qa-optics-pattern';
+    stripes.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)';
+    lens.before(stripes);
+    lens.style.backdropFilter = 'url(#luma-nav-refraction)';
+    lens.style.background = 'none';
+    lens.style.boxShadow = 'none';
+    return { x: Math.round(box.x + 19), y: Math.round(box.y + 4), width: 100, height: 7 };
+  });
+  let bent, flat;
+  try {
+    await delay(120);
+    bent = (await win.webContents.capturePage(opticalSample)).toBitmap();
+    await run(() => { document.querySelector('.glass-nav-lens').style.backdropFilter = 'none'; });
+    await delay(120);
+    flat = (await win.webContents.capturePage(opticalSample)).toBitmap();
+  } finally {
+    await run(() => {
+      document.querySelector('#qa-optics-pattern').remove();
+      document.querySelector('.glass-nav-lens').removeAttribute('style');
+    });
+  }
+  assert.ok(bent.length > 0 && bent.length === flat.length);
+  const displaced = bent.filter((channel, i) => i % 4 !== 3 && Math.abs(channel - flat[i]) > 45).length;
+  assert.ok(displaced > 85, 'real backdrop pixels displaced at the curved rim: ' + displaced);
+  console.log('Refracted backdrop sample: ' + displaced + ' RGB channels changed by more than 45/255.');
   await checkLens('macOS');
   const debuggerSession = win.webContents.debugger;
   debuggerSession.attach('1.3');

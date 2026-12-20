@@ -1,3 +1,4 @@
+import { GlassNavOptics } from './GlassNavOptics';
 import { useText } from '../i18n/context';
 import { useEffect, useState } from 'react';
 import { ArrowUpCircle, AudioLines, Bug, Copy, Heart, House, ListMusic, Menu, Minus, Music2, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings2, SlidersHorizontal, Square, X } from 'lucide-react';
@@ -115,6 +116,7 @@ export function Sidebar(props: SidebarProps) {
               {id === 'library' && <small className="nav-count" aria-hidden="true">{formatCount(count, props.fullNumbers, t.language)}</small>}
             </button>)}
             <span className="glass-nav-lens" aria-hidden="true" />
+            <GlassNavOptics />
           </div>
         </nav>
         <section className="sidebar-shortcuts" aria-label={t("Быстрый доступ")}>
