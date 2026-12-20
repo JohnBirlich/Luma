@@ -669,6 +669,33 @@
 }
 [data-layout='glass'] .toast { border-radius: var(--liquid-card-radius); }
 
+@media (min-width: 701px) {
+  /* Float the source list inside its own grid cell without moving the guest or queue. */
+  [data-layout='glass'] > .sidebar {
+    margin: 10px 8px 10px 10px;
+    padding: 10px 8px;
+    border: 1px solid #ffffffbd;
+    border-radius: 24px;
+    background: var(--sidebar-capsule, var(--liquid-sidebar));
+    box-shadow: inset 0 1px 2px #ffffffd6, 0 8px 18px -9px #243a5a64;
+    scroll-padding-block: 10px;
+  }
+  [data-layout='glass'] .sidebar :is(.nav-item, .sidebar-diagnostic, .sidebar-collapse, .add-button) {
+    border-radius: 999px;
+  }
+  [data-layout='glass'] .sidebar .nav-item { min-height: 34px; }
+  [data-layout='glass'] .sidebar :is(.nav-item, .sidebar-diagnostic):focus-visible {
+    outline-offset: -2px;
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+      .app-shell[data-layout='glass'][data-liquid-glass] > .sidebar {
+        --sidebar-capsule: linear-gradient(150deg, #f8fcffbe, #e8f2ff86 60%, #eaf3ff75), #ddeafd3d;
+      }
+    }
+  }
+}
+
 @media (max-width: 700px) {
   /* Reserve room for the track row, transport and seek target; none should
      intrude into the content or the navigation when the window is short. */

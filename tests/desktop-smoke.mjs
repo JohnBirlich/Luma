@@ -2904,7 +2904,11 @@ async function smoke() {
                   return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1
                     && rect.top >= sidebar.top - 1 && rect.bottom <= sidebar.bottom + 1 && rect.height >= 44;
                 })
-              : dockFits && contentFits && nearly(main.left, sidebar.right) && shortcut.getBoundingClientRect().width === 0;
+              : dockFits && contentFits && nearly(main.left - sidebar.right, 8)
+                && nearly(sidebar.left - shell.left, 10) && nearly(sidebar.top - header.bottom, 10)
+                && nearly(player.top - sidebar.bottom, 10)
+                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '24px'
+                && shortcut.getBoundingClientRect().width === 0;
           })()`);
           assert.ok(widthGeometry, `MacOS chrome and content fit at ${width}px, queue ${opened ? 'open' : 'closed'}`);
           if (width <= 700) {
