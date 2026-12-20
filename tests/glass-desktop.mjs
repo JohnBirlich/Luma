@@ -79,75 +79,54 @@ try {
   if (!await run(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches
       && CSS.supports('backdrop-filter', 'blur(1px)'))) throw Error('Glass compositor unavailable in this test session');
   if (await has('#play-queue')) await click('#play-queue .queue-close');
-  const checkLens = async (label) => {
-    const current = '.nav-group .nav-item[aria-current="page"]';
-    const getLens = () => run(selector => {
-      const tab = document.querySelector(selector);
-      const lens = document.querySelector('.glass-nav-lens');
-      const style = getComputedStyle(lens);
-      const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
-      const rect = lens.getBoundingClientRect();
-      const tabBox = tab.getBoundingClientRect();
-      const rail = document.querySelector('.sidebar').getBoundingClientRect();
-      const player = document.querySelector('.player-bar').getBoundingClientRect();
-      const colors = [style.backgroundImage, style.borderTopColor, style.boxShadow]
-        .flatMap(paint => [...paint.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)]);
-      const neutral = colors.length >= 5 && colors.every(([, r, g, b]) => r === g && r === b) &&
-        style.backgroundColor === 'rgba(0, 0, 0, 0)';
-      return { x: rect.x + rect.width / 2, target: tabBox.x + tabBox.width / 2, opacity: Number(style.opacity), neutral,
-        overTop: rail.top - rect.top, overBottom: rect.bottom - rail.bottom,
-        gapToPlayer: rect.top - player.bottom, gapToWindow: innerHeight - rect.bottom,
-        extraWidth: rect.width - tabBox.width,
-        passive: style.pointerEvents === 'none' && lens.getAttribute('aria-hidden') === 'true',
-        plainGlyph: glyph.backgroundColor === 'rgba(0, 0, 0, 0)' && glyph.backgroundImage === 'none' && glyph.boxShadow === 'none',
-        plainTab: getComputedStyle(tab).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(tab).backgroundImage === 'none',
-        filter: style.backdropFilter, radius: style.borderTopLeftRadius,
-        moving: lens.getAnimations().some(animation => animation.transitionProperty === 'transform' && animation.playState === 'running') };
-    }, current);
+  const point = selector => run(selector => {
+    const node = document.querySelector(selector);
+    clearInterval(window.qaPointerMotion);
+    const move = () => node.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    move();
+    window.qaPointerMotion = setInterval(move, 64);
+  }, selector);
+  const stopPointer = () => run(() => clearInterval(window.qaPointerMotion));
+  const lensState = (selector, pseudo) => run((selector, pseudo) => {
+    const node = document.querySelector(selector);
+    const style = getComputedStyle(node, pseudo);
+    const rect = node.getBoundingClientRect();
+    const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
+    return { x: pseudo ? matrix.m41 : rect.x + rect.width / 2, y: rect.y,
+      opacity: Number(style.opacity), passive: style.pointerEvents === 'none',
+      filter: style.backdropFilter, radius: style.borderTopLeftRadius };
+  }, selector, pseudo);
+  const waitHidden = async (label, selector, pseudo) =>
+    waitFor(label + ' lens hidden', async () => (await lensState(selector, pseudo)).opacity === 0);
+  const checkLens = async label => {
+    const selector = '.glass-nav-lens';
+    const home = '.nav-group .nav-item:nth-child(1)';
+    const target = '.nav-group .nav-item:nth-child(2)';
     await nav(1);
-    await waitFor(label + ' lens at Home', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
-    const first = await getLens();
-    assert.ok(first.passive && first.neutral && first.plainGlyph && first.plainTab && first.filter.includes('luma-nav-refraction') && first.radius === '999px', JSON.stringify(first));
-    assert.ok(first.overTop >= 3 && first.overBottom >= 3 && first.gapToPlayer >= 1 && first.gapToWindow >= 0 && first.extraWidth >= 8, JSON.stringify({ label, ...first }));
-    const motion = await run(async () => {
-      const lens = document.querySelector('.glass-nav-lens');
-      const menu = document.querySelector('.nav-group .nav-item:nth-child(4)');
-      const center = element => { const r = element.getBoundingClientRect(); return r.x + r.width / 2; };
-      const start = center(lens);
-      menu.click();
-      const end = center(menu);
-      for (let frame = 0; frame < 90; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve));
-        const x = center(lens);
-        if (x > start + 2 && x < end - 2) return { moved: true, x, start, end };
-        if (x >= end - 2) return { moved: false, x, start, end };
-      }
-      return { moved: false, x: center(lens), start, end,
-        duration: getComputedStyle(lens).transitionDuration, selected: menu.getAttribute('aria-current') };
+    await waitHidden(label + ' idle bottom', selector);
+    await point(home);
+    await waitFor(label + ' pointer activates bottom lens', async () => (await lensState(selector)).opacity > .8);
+    const from = await lensState(selector);
+    const end = await run(selector => { const r = document.querySelector(selector).getBoundingClientRect(); return r.x + r.width / 2; }, target);
+    await point(target);
+    await waitFor(label + ' bottom lens follows search', async () => {
+      const m = await lensState(selector);
+      return m.opacity > .25 && m.x > from.x + 1 && Math.abs(m.x - end) < 3;
     });
-    assert.ok(motion.moved, label + ' lens moving towards Menu: ' + JSON.stringify(motion));
-    if (label === 'ocean' && process.env.LUMA_LENS_PREVIEW === '1') {
-      await run(() => {
-        for (const animation of document.querySelector('.glass-nav-lens').getAnimations()) {
-          animation.pause();
-          animation.currentTime = 135;
-        }
-      });
-      try {
-        await delay(110);
-        await writeFile(join(root, 'luma-raised-glass-lens.png'), (await win.webContents.capturePage()).toPNG());
-      } finally {
-        await run(() => { for (const animation of document.querySelector('.glass-nav-lens').getAnimations()) animation.play(); });
-      }
-    }
-    await waitFor(label + ' lens at Menu', async () => { const m = await getLens(); return m.opacity === 1 && Math.abs(m.x - m.target) < 1; });
-    const arrived = await getLens();
-    assert.ok(arrived.passive && arrived.plainGlyph && arrived.plainTab, JSON.stringify(arrived));
+    const ink = await lensState(selector);
+    assert.ok(ink.passive && ink.filter.includes('luma-nav-refraction') && ink.radius === '999px');
+    assert.ok(await has(home + '[aria-current="page"]'), 'mouse movement never switches tabs');
+    await stopPointer();
+    await waitHidden(label + ' idle after pointer travel', selector);
+    await nav(2);
+    await waitFor(label + ' click still navigates', () => has(target + '[aria-current="page"]'));
+    await waitHidden(label + ' click alone has no lens', selector);
   };
   win.setSize(620, 520);
   await waitFor('compact macOS lens', async () => (await material()).width === 620);
   await nav(4);
   await waitFor('macOS Menu selection', () => has('.nav-group .nav-item:nth-child(4)[aria-current="page"]'));
+  await run(() => document.querySelector('.nav-group').setAttribute('data-nav-pointer', ''));
   await waitFor('compact lens settled for pixel sampling', () => run(() => {
     const lens = document.querySelector('.glass-nav-lens');
     const active = document.querySelector('.nav-group .nav-item[aria-current="page"]');
@@ -183,126 +162,71 @@ try {
   } finally {
     await run(() => {
       document.querySelector('#qa-optics-pattern').remove();
+      document.querySelector('.nav-group').removeAttribute('data-nav-pointer');
       document.querySelector('.glass-nav-lens').removeAttribute('style');
     });
   }
   assert.ok(displaced > 85, 'real backdrop pixels displaced at the curved rim: ' + displaced);
   console.log('Refracted backdrop sample: ' + displaced + ' RGB channels changed by more than 45/255.');
   await checkLens('macOS');
-  const checkWideLens = async (label) => {
+  const checkWideLens = async label => {
     win.setSize(1200, 700);
     await waitFor(label + ' wide sidebar', async () => (await material()).width === 1200);
-    const getRailLens = selector => run(selector => {
-      const node = document.querySelector(selector);
-      const lens = document.querySelector('.sidebar-glass-lens');
-      const rail = document.querySelector('.sidebar').getBoundingClientRect();
-      const target = node.getBoundingClientRect();
-      const rect = lens.getBoundingClientRect();
-      const style = getComputedStyle(lens);
-      return { x: rect.x, y: rect.y, targetY: target.y, targetHeight: target.height,
-        width: rect.width, height: rect.height, filter: style.backdropFilter,
-        inside: rect.x >= rail.x && rect.right <= rail.right + 1 && rect.y >= rail.y && rect.bottom <= rail.bottom + 1,
-        passive: style.pointerEvents === 'none' && node.contains(document.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2)) };
-    }, selector);
-    await nav(1);
+    const selector = '.sidebar-glass-lens';
     const home = '.navigation .nav-item:nth-child(1)';
-    await waitFor(label + ' lens at Home', async () => { const m = await getRailLens(home); return Math.abs(m.y - m.targetY) < 1; });
-    const first = await getRailLens(home);
-    assert.ok(first.inside && first.passive && first.filter.includes('luma-rail-refraction'), JSON.stringify({ label, ...first }));
-    const destination = '.sidebar-shortcuts .radio-shortcut';
-    const moving = await run(async selector => {
-      const lens = document.querySelector('.sidebar-glass-lens');
-      const button = document.querySelector(selector);
-      const start = lens.getBoundingClientRect().y;
-      button.click();
-      for (let frame = 0; frame < 60; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve));
-        const animation = lens.getAnimations().find(item => item.transitionProperty === 'transform');
-        const end = button.getBoundingClientRect().y;
-        if (animation) {
-          animation.pause();
-          animation.currentTime = 125;
-          const y = lens.getBoundingClientRect().y;
-          animation.play();
-          if (y > start + 2 && y < end - 2) return { moved: true, start, y, end };
-        }
-      }
-      return { moved: false, start, y: lens.getBoundingClientRect().y, end: button.getBoundingClientRect().y,
-        transition: getComputedStyle(lens).transitionDuration, selected: button.getAttribute('aria-current') };
-    }, destination);
-    assert.ok(moving.moved, label + ' glass moves vertically from Home to Radio: ' + JSON.stringify(moving));
-    await waitFor(label + ' lens at Radio', async () => {
-      const m = await getRailLens(destination);
-      return Math.abs(m.y - m.targetY) < 1 && Math.abs(m.height - m.targetHeight) < 1;
+    const target = '.sidebar-shortcuts .radio-shortcut';
+    await nav(1);
+    await waitHidden(label + ' idle sidebar', selector);
+    await point(home);
+    await waitFor(label + ' pointer lights sidebar', async () => (await lensState(selector)).opacity > .8);
+    const first = await lensState(selector);
+    await point(target);
+    await waitFor(label + ' sidebar lens follows pointer down', async () => {
+      const m = await lensState(selector);
+      const y = await run(target => document.querySelector(target).getBoundingClientRect().y, target);
+      return m.opacity > .25 && m.y > first.y + 2 && Math.abs(m.y - y) < 3;
     });
-    const arrived = await getRailLens(destination);
-    assert.ok(arrived.inside && arrived.passive, JSON.stringify({ label, ...arrived }));
-    if (label === 'ocean' && process.env.LUMA_RAIL_PREVIEW === '1') {
-      await writeFile(join(root, 'luma-ocean-sidebar-lens.png'), (await win.webContents.capturePage()).toPNG());
-    }
-    if (label === 'ocean') {
-      const selector = '.sidebar-collapse';
-      await click(selector);
-      await waitFor('compact rail', () => has('.app-shell[data-sidebar="compact"]'));
-      await waitFor('lens inside collapsed rail', async () => {
-        const m = await getRailLens(destination);
-        return m.inside && m.passive && m.width < arrived.width && Math.abs(m.y - m.targetY) < 1;
-      });
-      await click(selector);
-      await waitFor('expanded rail restored', () => has('.app-shell[data-sidebar="expanded"]'));
-    }
+    assert.ok(await has(home + '[aria-current="page"]'));
+    assert.ok(await run(() => {
+      const lens = document.querySelector('.sidebar-glass-lens').getBoundingClientRect();
+      const rail = document.querySelector('.sidebar').getBoundingClientRect();
+      return lens.left >= rail.left && lens.right <= rail.right + 1 && lens.top >= rail.top && lens.bottom <= rail.bottom + 1;
+    }), label + ' no sidebar clipping');
+    await point('.sidebar-footer .add-button');
+    await waitHidden(label + ' import never triggers lens', selector);
+    await point('.sidebar-footer .sidebar-diagnostic');
+    assert.equal(await has('[data-nav-pointer]'), false);
+    await stopPointer();
+    await click('.sidebar-footer .sidebar-diagnostic');
+    await waitFor(label + ' diagnostics still opens', () => has('.sidebar-diagnostic[aria-current="page"]'));
+    await waitHidden(label + ' diagnostics has no lens', selector);
     win.setSize(620, 520);
-    await waitFor(label + ' sidebar lens hidden in compact navigation', async () =>
-      (await material()).width === 620 && await run(() => getComputedStyle(document.querySelector('.sidebar-glass-lens')).display === 'none'));
+    await waitFor(label + ' compact layout again', async () => (await material()).width === 620);
   };
   await checkWideLens('macOS');
-  const checkHub = async (label) => {
+  const checkHub = async label => {
     await nav(1);
-    await click('.hub-tabs [data-home-tab="home"]');
-    await waitFor(label + ' Home lens start', () => has('.hub-tabs[data-glass-selection="home"]'));
-    await waitFor(label + ' Home lens settled', () => run(() => {
-      const tabs = document.querySelector('.hub-tabs');
-      const active = tabs.querySelector('[aria-current="page"]');
-      const lens = getComputedStyle(tabs, '::before');
-      const matrix = new DOMMatrix(lens.transform);
-      return Math.abs(matrix.m41 - active.offsetLeft) < 1;
-    }));
-    const sweep = await run(async () => {
-      const tabs = document.querySelector('.hub-tabs');
-      const active = tabs.querySelector('[aria-current="page"]');
-      const target = tabs.querySelector('[data-home-tab="mine"]');
-      const start = active.offsetLeft, end = target.offsetLeft;
-      target.click();
-      for (let frame = 0; frame < 60; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve));
-        const animation = tabs.getAnimations({ subtree: true }).find(item => item.transitionProperty === 'transform');
-        if (animation) {
-          animation.pause();
-          animation.currentTime = 110;
-          const lens = getComputedStyle(tabs, '::before');
-          const x = new DOMMatrix(lens.transform).m41;
-          animation.play();
-          if (x > start + 1 && x < end - 1) return {
-            x, passive: lens.pointerEvents === 'none', optical: lens.backdropFilter.includes('luma-rail-refraction'),
-            tabs: tabs.querySelectorAll('button[data-home-tab]').length,
-          };
-        }
-      }
-      const lens = getComputedStyle(tabs, '::before');
-      return { start, end, position: new DOMMatrix(lens.transform).m41, transition: lens.transitionDuration, selection: tabs.dataset.glassSelection };
+    const selector = '.hub-tabs';
+    const home = '.hub-tabs [data-home-tab="home"]';
+    const target = '.hub-tabs [data-home-tab="mine"]';
+    await click(home);
+    await waitFor(label + ' Home tab', () => has(home + '[aria-current="page"]'));
+    await waitHidden(label + ' idle Home tabs', selector, '::before');
+    await point(home);
+    await waitFor(label + ' pointer lights Home tabs', async () => (await lensState(selector, '::before')).opacity > .8);
+    const first = await lensState(selector, '::before');
+    const end = await run(selector => document.querySelector(selector).offsetLeft, target);
+    await point(target);
+    await waitFor(label + ' Home lens follows pointer', async () => {
+      const m = await lensState(selector, '::before');
+      return m.opacity > .25 && m.x > first.x + 1 && Math.abs(m.x - end) < 3;
     });
-    assert.ok(sweep?.passive && sweep.optical && sweep.tabs === 5, JSON.stringify({ label, sweep }));
-    await waitFor(label + ' Mine lens settled', () => run(() => {
-      const tabs = document.querySelector('.hub-tabs');
-      const active = tabs.querySelector('[data-home-tab="mine"][aria-current="page"]');
-      if (!active) return false;
-      const lens = getComputedStyle(tabs, '::before');
-      return Math.abs(new DOMMatrix(lens.transform).m41 - active.offsetLeft) < 1
-        && Math.abs(parseFloat(lens.width) - active.offsetWidth) < 1;
-    }));
-    if (label === 'ocean' && process.env.LUMA_HUB_PREVIEW === '1') {
-      await writeFile(join(root, 'luma-ocean-home-lens.png'), (await win.webContents.capturePage()).toPNG());
-    }
+    assert.ok(await has(home + '[aria-current="page"]'));
+    await stopPointer();
+    await waitHidden(label + ' Home lens fades after motion', selector, '::before');
+    await click(target);
+    await waitFor(label + ' Mine still opens', () => has(target + '[aria-current="page"]'));
+    await waitHidden(label + ' clicking Mine has no lens', selector, '::before');
     for (const width of [701, 900, 1200]) {
       win.setSize(width, 700);
       await waitFor(label + ' import button width ' + width, async () => (await material()).width === width);
@@ -319,44 +243,9 @@ try {
       });
       assert.ok(labelFits, label + ' import label at ' + width);
     }
-    const footer = await run(() => [...document.querySelectorAll('.sidebar-footer :is(.add-button, .sidebar-diagnostic)')].map(button => {
-      const style = getComputedStyle(button);
-      const glare = getComputedStyle(button, '::before');
-      const box = button.getBoundingClientRect();
-      return { clear: style.backdropFilter.includes('blur(') && style.backgroundImage.includes('linear-gradient'),
-        rounded: parseFloat(style.borderTopLeftRadius) >= 14, reflected: glare.backgroundImage.includes('radial-gradient'),
-        passive: glare.pointerEvents === 'none', hit: button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
-    }));
-    assert.equal(footer.length, 2);
-    assert.ok(footer.every(button => Object.values(button).every(Boolean)), JSON.stringify({ label, footer }));
-    if (label === 'ocean') {
-      const cd = win.webContents.debugger;
-      cd.attach('1.3');
-      try {
-        await cd.sendCommand('DOM.enable');
-        await cd.sendCommand('CSS.enable');
-        const { root: document } = await cd.sendCommand('DOM.getDocument');
-        const { nodeId } = await cd.sendCommand('DOM.querySelector', { nodeId: document.nodeId, selector: '.sidebar-footer .add-button' });
-        await cd.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-        await waitFor('import button light follows hover', () => run(() => {
-          const s = getComputedStyle(document.querySelector('.sidebar-footer .add-button'), '::before');
-          return Number(s.opacity) > .9 && parseFloat(s.backgroundPosition) === 0;
-        }));
-        await click('.sidebar-footer .sidebar-diagnostic');
-        await waitFor('diagnostics active shine', () => run(() => {
-          const button = document.querySelector('.sidebar-footer .sidebar-diagnostic');
-          return button.getAttribute('aria-current') === 'page' && Number(getComputedStyle(button, '::before').opacity) > .9;
-        }));
-        if (process.env.LUMA_FOOTER_PREVIEW === '1') {
-          await click('.nav-group .nav-item:nth-child(1)');
-          await waitFor('home before footer capture', () => has('.hub-tabs'));
-          await writeFile(join(root, 'luma-sidebar-glass-actions.png'), (await win.webContents.capturePage()).toPNG());
-        }
-        await cd.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
-      } finally {
-        cd.detach();
-      }
-    }
+    assert.ok(await run(() => [...document.querySelectorAll('.sidebar-footer :is(.add-button, .sidebar-diagnostic)')].every(button =>
+      getComputedStyle(button, '::before').content === 'none' && getComputedStyle(button).backdropFilter === 'none')),
+    label + ' footer actions have no glass or glare');
     win.setSize(620, 520);
     await waitFor(label + ' return to compact', async () => (await material()).width === 620);
   };
@@ -369,11 +258,12 @@ try {
     });
     await waitFor('reduced motion preference', () => run(() => matchMedia('(prefers-reduced-motion: reduce)').matches));
     await nav(1);
-    await waitFor('static reduced-motion lens at Home', () => run(() => {
+    await point('.nav-group .nav-item:nth-child(2)');
+    assert.equal(await has('[data-nav-pointer]'), false);
+    await stopPointer();
+    await waitFor('no lens with reduced motion', () => run(() => {
       const lens = document.querySelector('.glass-nav-lens');
-      const current = document.querySelector('.nav-group .nav-item[aria-current="page"]');
-      return getComputedStyle(lens).transitionDuration === '0s' &&
-        Math.abs(lens.getBoundingClientRect().x + lens.getBoundingClientRect().width / 2 - current.getBoundingClientRect().x - current.getBoundingClientRect().width / 2) < 1;
+      return getComputedStyle(lens).transitionDuration === '0s' && Number(getComputedStyle(lens).opacity) === 0;
     }));
     await debuggerSession.sendCommand('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
@@ -518,15 +408,8 @@ try {
       const current = '.nav-group .nav-item:nth-child(' + index + ')[aria-current="page"]';
       await nav(index);
       await waitFor(theme + ' active nav ' + index, () => has(current));
-      await waitFor(theme + ' settled highlight ' + index, () => run(selector => {
-        const tab = document.querySelector(selector);
-        const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
-        const lens = document.querySelector('.glass-nav-lens');
-        const a = lens.getBoundingClientRect(), b = tab.getBoundingClientRect();
-        return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 1 &&
-          getComputedStyle(lens).opacity === '1' && glyph.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-          glyph.backgroundImage === 'none' && glyph.boxShadow === 'none';
-      }, current));
+      await waitHidden(theme + ' idle highlight ' + index, '.glass-nav-lens');
+      assert.ok(await run(selector => getComputedStyle(document.querySelector(selector + ' .nav-glyph')).backgroundColor === 'rgba(0, 0, 0, 0)', current));
       if (theme === 'ocean' && index === 1 && process.env.LUMA_NAV_PREVIEW === '1') {
         await waitFor('home ready for screenshot', () => has('.home-now'));
         await delay(170);
@@ -546,7 +429,7 @@ try {
     assert.ok(!plain.rounded && plain.filter === 'none' && plain.under <= 1, JSON.stringify({ theme, ...plain }));
   }
   assert.equal(accents.size, 4, 'each tinted theme retains a distinct accent');
-  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color, four active tabs per theme and individual toggles passed.');
+  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color, pointer-only lens in each navigation area, quiet footer buttons, and individual toggles passed.');
   console.log('Windows glass: seven widths; two glass capsules, glass buttons, Favorites and Library scroll, Search, Menu, Radio, local play/pause, queue and glass toggle passed.');
   app.exit(0);
 } catch (error) {

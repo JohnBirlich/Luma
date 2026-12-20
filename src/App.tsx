@@ -49,6 +49,7 @@ import type { TrackDetails } from './data/track-details';
 import { useMediaSession } from './player/mediaSession';
 import { activeOnlineRefs, catalogQueueRefs, clearListeningHistory, listeningHistorySize, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
 import { useLiquidGlassMotion } from './player/useLiquidGlassMotion';
+import { usePointerGlassNavigation } from './player/usePointerGlassNavigation';
 import { useSleepTimer } from './player/useSleepTimer';
 import { useUpdateAvailable } from './player/useUpdateAvailable';
 import { verifiedLocalReplacement } from './shared/recording-match';
@@ -227,6 +228,7 @@ export default function App() {
   const glass = effectiveAppearance.theme === 'macos';
   const liquid = liquidGlassEnabled(effectiveAppearance);
   useLiquidGlassMotion(shellRef, liquid && appearance.motion, queueOpen, widget);
+  usePointerGlassNavigation(shellRef, liquid && appearance.motion && appearance.tabMotion && !widget);
   useEffect(() => { void window.luma?.window?.setMacRounded?.(glass).catch(() => {}); }, [glass]);
   const metered = useSyncExternalStore(subscribeNetwork, dataSaving);
   const connected = useSyncExternalStore(subscribeConnection, connectionState);
