@@ -256,6 +256,73 @@ try {
       (await material()).width === 620 && await run(() => getComputedStyle(document.querySelector('.sidebar-glass-lens')).display === 'none'));
   };
   await checkWideLens('macOS');
+  const checkHub = async (label) => {
+    await nav(1);
+    await click('.hub-tabs [data-home-tab="home"]');
+    await waitFor(label + ' Home lens start', () => has('.hub-tabs[data-glass-selection="home"]'));
+    await waitFor(label + ' Home lens settled', () => run(() => {
+      const tabs = document.querySelector('.hub-tabs');
+      const active = tabs.querySelector('[aria-current="page"]');
+      const lens = getComputedStyle(tabs, '::before');
+      const matrix = new DOMMatrix(lens.transform);
+      return Math.abs(matrix.m41 - active.offsetLeft) < 1;
+    }));
+    const sweep = await run(async () => {
+      const tabs = document.querySelector('.hub-tabs');
+      const active = tabs.querySelector('[aria-current="page"]');
+      const target = tabs.querySelector('[data-home-tab="mine"]');
+      const start = active.offsetLeft, end = target.offsetLeft;
+      target.click();
+      for (let frame = 0; frame < 60; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const animation = tabs.getAnimations({ subtree: true }).find(item => item.transitionProperty === 'transform');
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 110;
+          const lens = getComputedStyle(tabs, '::before');
+          const x = new DOMMatrix(lens.transform).m41;
+          animation.play();
+          if (x > start + 1 && x < end - 1) return {
+            x, passive: lens.pointerEvents === 'none', optical: lens.backdropFilter.includes('luma-rail-refraction'),
+            tabs: tabs.querySelectorAll('button[data-home-tab]').length,
+          };
+        }
+      }
+      const lens = getComputedStyle(tabs, '::before');
+      return { start, end, position: new DOMMatrix(lens.transform).m41, transition: lens.transitionDuration, selection: tabs.dataset.glassSelection };
+    });
+    assert.ok(sweep?.passive && sweep.optical && sweep.tabs === 5, JSON.stringify({ label, sweep }));
+    await waitFor(label + ' Mine lens settled', () => run(() => {
+      const tabs = document.querySelector('.hub-tabs');
+      const active = tabs.querySelector('[data-home-tab="mine"][aria-current="page"]');
+      if (!active) return false;
+      const lens = getComputedStyle(tabs, '::before');
+      return Math.abs(new DOMMatrix(lens.transform).m41 - active.offsetLeft) < 1
+        && Math.abs(parseFloat(lens.width) - active.offsetWidth) < 1;
+    }));
+    if (label === 'ocean' && process.env.LUMA_HUB_PREVIEW === '1') {
+      await writeFile(join(root, 'luma-ocean-home-lens.png'), (await win.webContents.capturePage()).toPNG());
+    }
+    for (const width of [701, 900, 1200]) {
+      win.setSize(width, 700);
+      await waitFor(label + ' import button width ' + width, async () => (await material()).width === width);
+      const labelFits = await run(() => {
+        const button = document.querySelector('.sidebar-footer .add-button');
+        const label = button.querySelector('span');
+        if (button.getClientRects().length === 0 || getComputedStyle(label).display === 'none') return true;
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return icon.width >= 17 && [...range.getClientRects()].every(r => r.left >= icon.right + 4 &&
+          r.right <= rect.right - 4 && r.top >= rect.top + 2 && r.bottom <= rect.bottom - 2);
+      });
+      assert.ok(labelFits, label + ' import label at ' + width);
+    }
+    win.setSize(620, 520);
+    await waitFor(label + ' return to compact', async () => (await material()).width === 620);
+  };
+  await checkHub('macOS');
   const debuggerSession = win.webContents.debugger;
   debuggerSession.attach('1.3');
   try {
@@ -430,6 +497,7 @@ try {
     }
     await checkLens(theme);
     await checkWideLens(theme);
+    await checkHub(theme);
     win.setSize(1440, 520);
     await waitFor(theme + ' wide settings', async () => (await material()).width === 1440);
     await click('.title-settings');

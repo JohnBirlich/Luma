@@ -295,3 +295,66 @@
     }
   }
 }
+
+/* Keep the import label legible when the rail narrows; the compact rail still shows only its icon. */
+.sidebar .sidebar-footer .add-button {
+  min-width: 0;
+  height: auto;
+  min-height: 42px;
+  padding: 8px 10px;
+  gap: 8px;
+  text-align: start;
+  line-height: 1.24;
+  white-space: normal;
+}
+.sidebar .sidebar-footer .add-button > svg { flex: 0 0 18px; }
+.sidebar .sidebar-footer .add-button > span { min-width: 0; overflow-wrap: anywhere; }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) .hub-tabs {
+      border: 1px solid var(--tinted-glass-edge);
+      border-radius: 999px;
+      background: var(--tinted-glass);
+      backdrop-filter: var(--tinted-glass-filter);
+    }
+    .app-shell[data-liquid-glass] .hub-tabs button {
+      position: relative;
+      z-index: 1;
+    }
+    .app-shell[data-liquid-glass] .hub-tabs[data-glass-selection]::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto auto 0;
+      z-index: 2;
+      width: var(--hub-glass-width);
+      height: var(--hub-glass-height);
+      transform: translate(var(--hub-glass-x), var(--hub-glass-y));
+      pointer-events: none;
+      border: 1px solid #ffffff79;
+      border-radius: 999px;
+      background: radial-gradient(ellipse 42% 26% at var(--glass-light-x) 0%, #ffffff8a, transparent 90%),
+        linear-gradient(173deg, #ffffff1f, transparent 41% 68%, #ffffff1a);
+      backdrop-filter: saturate(1.13);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.13);
+      box-shadow: inset 0 1px 2px #ffffff42, inset 0 -2px 3px #00000043, 0 2px 6px #00000036;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs[data-glass-selection]::before {
+      border-color: #ffffffcf;
+      background: radial-gradient(ellipse 46% 31% at var(--glass-light-x) 0%, #ffffffd9, transparent 94%),
+        linear-gradient(170deg, #ffffff62, #ffffff26 70%, #ffffff57);
+      box-shadow: inset 0 1px 2px #ffffff82, inset 0 -2px 3px #00000024, 0 2px 6px #00000029;
+    }
+    .app-shell[data-liquid-glass] .hub-tabs[data-glass-selection] button[aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .hub-tabs[data-glass-selection]::before {
+        transition: transform 390ms cubic-bezier(.22, .82, .25, 1),
+          width 360ms cubic-bezier(.22, .82, .25, 1), height 300ms ease-out;
+      }
+    }
+  }
+}
