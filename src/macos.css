@@ -814,6 +814,23 @@
 
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    /* Use the same artwork coordinate space for cards and controls. A second
+       surface in the scroll pane would leave a hard line above the dock. */
+    .app-shell[data-layout='glass'][data-liquid-glass]:has(> .main-pane[data-collection-surface]) {
+      background-image: linear-gradient(160deg, #f8fbffcf, #edf5ffc4 60%, #dcecffb8), url('./assets/liquid-wallpaper.webp');
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane[data-collection-surface] {
+      background: transparent;
+    }
+    @media (max-width: 700px) {
+      .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane[data-collection-surface] {
+        margin-block: 8px 10px;
+        scroll-padding-block: 6px;
+      }
+      .app-shell[data-layout='glass'][data-liquid-glass] .main-pane[data-collection-surface] .library-grid .card-image {
+        aspect-ratio: 1.3;
+      }
+    }
     .app-shell[data-layout='glass'][data-liquid-glass] .library-grid > .track-card {
       padding: 7px;
       color: var(--text);

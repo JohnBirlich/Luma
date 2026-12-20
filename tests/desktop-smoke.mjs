@@ -2888,9 +2888,11 @@ async function smoke() {
               : nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
-            const underCapsules = innerWidth <= 700 && document.querySelector('.main-pane').matches('[data-dock-underlay]:not(.vk-pane,.web-pane)');
-            const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom)
-              && nearly(main.bottom, underCapsules ? shell.bottom : player.top);
+            const mainPane = document.querySelector('.main-pane');
+            const mainStyle = getComputedStyle(mainPane);
+            const underCapsules = innerWidth <= 700 && mainPane.matches('[data-dock-underlay]:not(.vk-pane,.web-pane)');
+            const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom + parseFloat(mainStyle.marginTop))
+              && nearly(main.bottom, underCapsules ? shell.bottom : player.top - parseFloat(mainStyle.marginBottom));
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
                 && sidebar.left - shell.left >= 12 && nearly(sidebar.left - shell.left, shell.right - sidebar.right)
@@ -3039,8 +3041,14 @@ async function smoke() {
           const main = document.querySelector('.main-pane');
           const player = document.querySelector('.player-bar');
           const heading = main.querySelector('.library-page h1');
+          const style = getComputedStyle(main);
+          const glass = !!document.querySelector('[data-layout="glass"][data-liquid-glass]')
+            && CSS.supports('backdrop-filter', 'blur(1px)')
+            && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
+          const clearance = player.getBoundingClientRect().top - main.getBoundingClientRect().bottom;
           return heading?.textContent === ${JSON.stringify(section)} && !main.hasAttribute('data-dock-underlay')
-            && Math.abs(main.getBoundingClientRect().bottom - player.getBoundingClientRect().top) < 2;
+            && Math.abs(clearance - (glass ? 10 : 0)) < 2
+            && (!glass || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'));
         })()`));
       }
       const layoutGrid = '.layout-toggle button:nth-child(2)';
