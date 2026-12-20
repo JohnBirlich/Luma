@@ -5,7 +5,7 @@
 .hub-heading { display: flex; justify-content: space-between; align-items: end; gap: 14px; }
 .hub-heading h1 { font-size: clamp(32px, 4.5vw, 57px); }
 .hub-topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; }
-.hub-tabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: auto; scrollbar-width: none; padding: 4px; margin: -4px; }
+.hub-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; overflow: auto; scrollbar-width: none; padding: 4px; margin: -4px; }
 .hub-tabs button { white-space: nowrap; padding: 8px 13px; border: 1px solid transparent; border-radius: 999px; background: transparent; font-size: 12px; font-weight: 680; color: var(--muted); }
 .hub-tabs button:hover { color: var(--text); background: var(--hover-bg); }
 .hub-tabs [aria-current] { color: var(--accent-light); background: var(--accent-fill); border-color: var(--accent-border); }

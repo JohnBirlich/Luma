@@ -218,7 +218,9 @@ export interface DesktopBridge {
     close(): void;
     isMaximized(): Promise<boolean>;
     setFullscreen(fullscreen: boolean): Promise<void>;
+    setMacRounded(enabled: boolean): Promise<void>;
     setWidget(enabled: boolean): Promise<boolean>;
+    onGlassMotion(callback: (dx: number, dy: number) => void): () => void;
     onWidgetShortcut(callback: () => void): () => void;
     onResume(callback: () => void): () => void;
     onFullscreen(callback: (fullscreen: boolean) => void): () => void;

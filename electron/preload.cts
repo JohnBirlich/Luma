@@ -182,12 +182,18 @@ const bridge: DesktopBridge = {
     toggleMaximize: () => { void ipcRenderer.invoke('window:toggle-maximize'); },
     close: () => { void ipcRenderer.invoke('window:close'); },
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+    setMacRounded: (enabled) => ipcRenderer.invoke('window:mac-rounded', enabled),
     setWidget: (enabled) => ipcRenderer.invoke('window:widget', enabled),
     setFullscreen: (fullscreen) => ipcRenderer.invoke('window:set-fullscreen', fullscreen),
     onResume: (callback) => {
       const listener = () => callback();
       ipcRenderer.on('player:resume', listener);
       return () => ipcRenderer.removeListener('player:resume', listener);
+    },
+    onGlassMotion: (callback) => {
+      const listener = (_event: IpcRendererEvent, dx: number, dy: number) => callback(dx, dy);
+      ipcRenderer.on('window:glass-motion', listener);
+      return () => ipcRenderer.removeListener('window:glass-motion', listener);
     },
     onWidgetShortcut: (callback) => {
       const listener = () => callback();

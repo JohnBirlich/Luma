@@ -30,6 +30,7 @@ import { DesktopLabs } from './labs.js';
 import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
 import { MAIN_MINIMUM, widgetController } from './desktop-widget.js';
+import { bindMacWindowCorners } from './window-corners.js';
 import { bindWindowMinimum } from './window-size.js';
 import { createMetadataService, validAcoustidClient } from '../src/shared/metadata-service.js';
 import { createMusicBrainzLookup } from '../src/shared/musicbrainz.js';
@@ -69,6 +70,7 @@ let journal: DesktopDiagnostics | undefined;
 let updates: WindowsUpdates | undefined;
 let pendingMusicLink = musicLinkArgument(process.argv.slice(1));
 let desktopWidget: ReturnType<typeof widgetController> | undefined;
+let windowCorners: ReturnType<typeof bindMacWindowCorners> | undefined;
 let changeFullscreen: ((fullscreen: boolean) => void) | undefined;
 const floatOutput = new DesktopFloatOutput(process.platform === 'win32' ? (app.isPackaged
   ? join(process.resourcesPath, 'audio', 'LumaFloat.exe') : join(app.getAppPath(), 'dist-native', 'LumaFloat.exe')) : undefined);
@@ -365,6 +367,7 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('window:minimize', (event) => appWindow(event).minimize());
   ipcMain.handle('window:toggle-maximize', (event) => {
     const owner = appWindow(event);
+    windowCorners?.beforeBoundsChange();
     if (owner.isMaximized()) owner.unmaximize();
     else owner.maximize();
   });
@@ -374,10 +377,18 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     if (typeof fullscreen !== 'boolean') throw new TypeError('Expected a fullscreen state');
     changeFullscreen?.(fullscreen);
   });
+  ipcMain.handle('window:mac-rounded', (event, enabled: unknown) => {
+    appWindow(event);
+    if (typeof enabled !== 'boolean') throw new TypeError('Expected a window theme state');
+    windowCorners?.setEnabled(enabled);
+  });
   ipcMain.handle('window:widget', (event, enabled: unknown) => {
     appWindow(event);
     if (typeof enabled !== 'boolean') throw new TypeError('Expected widget state');
-    return desktopWidget?.toggle(enabled) ?? false;
+    windowCorners?.beforeBoundsChange();
+    const shown = desktopWidget?.toggle(enabled) ?? false;
+    windowCorners?.setWidget(shown);
+    return shown;
   });
   ipcMain.handle('window:close', (event) => appWindow(event).close());
 }
@@ -392,7 +403,10 @@ async function createWindow() {
       autoplayPolicy: 'no-user-gesture-required', // App-controlled local autoplay, off by default.
     },
   });
-  if (process.platform === 'win32') bindWindowMinimum(owner, MAIN_MINIMUM);
+  if (process.platform === 'win32') {
+    bindWindowMinimum(owner, MAIN_MINIMUM);
+    windowCorners = bindMacWindowCorners(owner, screen);
+  }
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
   });
@@ -440,6 +454,7 @@ async function createWindow() {
       transitioning = true;
       settle = setTimeout(() => { transitioning = false; }, 3000);
     }
+    windowCorners?.beforeBoundsChange();
     owner.setFullScreen(goal);
   }
   changeFullscreen = (fullscreen) => { goal = fullscreen; applyFullscreen(); };
@@ -455,7 +470,20 @@ async function createWindow() {
   owner.on('closed', () => {
     clearTimeout(settle);
     webSites.close();
-    if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; }
+    if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; windowCorners = undefined; }
+  });
+  // Publish a bounded relative movement, never screen coordinates or pointer data.
+  let previousMotion = owner.getBounds();
+  let lastMotion = 0;
+  owner.on('move', () => {
+    const now = performance.now();
+    if (now - lastMotion < 32 || owner.isDestroyed() || owner.webContents.isDestroyed() || !isAppPage(owner.webContents.getURL())) return;
+    const next = owner.getBounds();
+    const dx = Math.max(-40, Math.min(40, next.x - previousMotion.x));
+    const dy = Math.max(-40, Math.min(40, next.y - previousMotion.y));
+    lastMotion = now;
+    previousMotion = next;
+    if (dx || dy) owner.webContents.send('window:glass-motion', dx, dy);
   });
   const sendMaximized = () => owner.webContents.send('window:maximized', owner.isMaximized());
   owner.on('maximize', sendMaximized);
