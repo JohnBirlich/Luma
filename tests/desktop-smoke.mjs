@@ -3043,6 +3043,26 @@ async function smoke() {
             && Math.abs(main.getBoundingClientRect().bottom - player.getBoundingClientRect().top) < 2;
         })()`));
       }
+      const layoutGrid = '.layout-toggle button:nth-child(2)';
+      const wasGrid = await run(`document.querySelector('${layoutGrid}')?.getAttribute('aria-pressed') === 'true'`);
+      if (!wasGrid) await click(layoutGrid);
+      await waitFor('compact MacOS library keeps glass tile actions inside each card', () => run(`(() => {
+        const tiles = [...document.querySelectorAll('.library-grid > .track-card')];
+        if (!tiles.length) return false;
+        const glass = !!document.querySelector('[data-layout="glass"][data-liquid-glass]')
+          && CSS.supports('backdrop-filter', 'blur(1px)')
+          && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
+        return tiles.every(tile => {
+          const rect = tile.getBoundingClientRect();
+          return (getComputedStyle(tile).borderTopLeftRadius === '22px') === glass
+            && [...tile.querySelectorAll('.card-details > button')].every(button => {
+              const bounds = button.getBoundingClientRect();
+              return bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
+                && bounds.top >= rect.top - 1 && bounds.bottom <= rect.bottom + 1;
+            });
+        });
+      })()`));
+      if (!wasGrid) await click('.layout-toggle button:first-child');
     } finally { window.setBounds(beforeCompactRadio); }
     const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
     window.webContents.reload();
