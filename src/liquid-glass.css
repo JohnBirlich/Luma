@@ -93,6 +93,10 @@
         border-radius: 999px;
         background: color-mix(in srgb, var(--accent) 23%, transparent);
       }
+      .app-shell[data-liquid-glass]:not([data-layout='glass'], .classic-dock) .sidebar .nav-item[aria-current='page'] .nav-glyph {
+        background: transparent;
+        box-shadow: none;
+      }
       .app-shell[data-liquid-glass]:not([data-layout='glass']) > .player-bar {
         grid-template-rows: 44px auto;
         padding: 8px clamp(36px, 7vw, 52px) 7px;

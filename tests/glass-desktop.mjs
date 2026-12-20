@@ -207,6 +207,30 @@ try {
         }
       }
     }
+    win.setSize(620, 520);
+    await waitFor(theme + ' compact navigation', async () => (await material()).width === 620);
+    for (const index of [1, 2, 3, 4]) {
+      const current = '.nav-group .nav-item:nth-child(' + index + ')[aria-current="page"]';
+      await nav(index);
+      await waitFor(theme + ' active nav ' + index, () => has(current));
+      const highlight = await run(selector => {
+        const tab = document.querySelector(selector);
+        const glyph = getComputedStyle(tab.querySelector('.nav-glyph'));
+        const style = getComputedStyle(tab);
+        return { rounded: style.borderTopLeftRadius === '999px', bg: style.backgroundColor,
+          glyphBg: glyph.backgroundColor, glyphImage: glyph.backgroundImage, glyphShadow: glyph.boxShadow };
+      }, current);
+      assert.ok(highlight.rounded && highlight.bg !== 'rgba(0, 0, 0, 0)' &&
+        highlight.glyphBg === 'rgba(0, 0, 0, 0)' && highlight.glyphImage === 'none' && highlight.glyphShadow === 'none',
+      JSON.stringify({ theme, index, ...highlight }));
+      if (theme === 'ocean' && index === 1 && process.env.LUMA_NAV_PREVIEW === '1') {
+        await waitFor('home ready for screenshot', () => has('.home-now'));
+        await delay(170);
+        await writeFile(join(root, 'luma-ocean-active-home.png'), (await win.webContents.capturePage()).toPNG());
+      }
+    }
+    win.setSize(1440, 520);
+    await waitFor(theme + ' wide settings', async () => (await material()).width === 1440);
     await click('.title-settings');
     await click('.settings-page [aria-label="Внешний вид"]');
     await click('button[aria-label="Жидкое стекло интерфейса"]');
@@ -215,7 +239,7 @@ try {
     assert.ok(!plain.rounded && plain.filter === 'none' && plain.under <= 1, JSON.stringify({ theme, ...plain }));
   }
   assert.equal(accents.size, 4, 'each tinted theme retains a distinct accent');
-  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color and individual toggles passed.');
+  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color, four active tabs per theme and individual toggles passed.');
   console.log('Windows glass: seven widths; two glass capsules, glass buttons, Favorites and Library scroll, Search, Menu, Radio, local play/pause, queue and glass toggle passed.');
   app.exit(0);
 } catch (error) {
