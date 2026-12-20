@@ -153,6 +153,69 @@ try {
   assert.equal((await material()).filter, 'none');
   await click('button[aria-label="Жидкое стекло интерфейса"]');
   await waitFor('glass toggle on', async () => (await material()).glass);
+  const accents = new Set();
+  for (const theme of ['amber', 'ocean', 'violet', 'pine']) {
+    await click('[data-theme-choice="' + theme + '"]');
+    await waitFor(theme + ' theme', () => has('.app-shell[data-theme="' + theme + '"]'));
+    assert.equal((await material()).glass, false, theme + ' starts with glass off');
+    await click('button[aria-label="Жидкое стекло интерфейса"]');
+    await waitFor(theme + ' glass enabled', async () => (await material()).glass);
+    accents.add(await run(() => getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--accent').trim()));
+    await nav(3);
+    await waitFor(theme + ' library', () => has('.library-grid .track-card'));
+    for (const width of [620, 700, 701, 1080, 1440]) {
+      win.setSize(width, 520);
+      await waitFor(theme + ' window ' + width, async () => (await material()).width === width);
+      const m = await material();
+      const inset = width <= 700 ? m.compactInset : 10;
+      assert.ok(m.rounded && m.filter.includes('contrast') && m.navFilter === m.filter
+        && m.flatLabels && m.buttonsFit && Math.abs(m.leftGap - inset) < 1 && Math.abs(m.rightGap - inset) < 1, JSON.stringify({ theme, ...m }));
+      assert.ok(m.under >= (width <= 700 ? 195 : 64), JSON.stringify({ theme, ...m }));
+      if (width <= 700) {
+        assert.ok(Math.abs(m.navLeftGap - inset) < 1 && Math.abs(m.navRightGap - inset) < 1, JSON.stringify({ theme, ...m }));
+        const scroll = await run(() => {
+          const main = document.querySelector('.main-pane');
+          const player = document.querySelector('.player-bar').getBoundingClientRect();
+          const nav = document.querySelector('.sidebar').getBoundingClientRect();
+          const first = main.querySelector('.card-image');
+          const cards = main.querySelectorAll('.track-card');
+          const last = cards[cards.length - 1];
+          const initialScroll = main.scrollTop;
+          main.scrollTop = Math.max(0, first.getBoundingClientRect().top + initialScroll - player.top + 34);
+          const art = first.getBoundingClientRect();
+          const artworkBehind = art.top < player.bottom && art.bottom > player.top;
+          const targets = ['.player-bar .play-button', '.sidebar .nav-item'].map(s => document.querySelector(s));
+          const controlsClickable = targets.every(target => {
+            const rect = target.getBoundingClientRect();
+            return target.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          });
+          main.scrollTop = main.scrollHeight;
+          const tailClear = last.getBoundingClientRect().bottom <= player.top;
+          main.scrollTop = initialScroll;
+          return { artworkBehind, controlsClickable, tailClear, navBelow: player.bottom <= nav.top };
+        });
+        assert.ok(scroll.artworkBehind && scroll.controlsClickable && scroll.tailClear && scroll.navBelow, JSON.stringify({ theme, width, ...scroll }));
+        if (width === 620 && process.env.LUMA_GLASS_PREVIEW === '1') {
+          await run(() => {
+            const main = document.querySelector('.main-pane');
+            const art = main.querySelector('.card-image').getBoundingClientRect();
+            const top = document.querySelector('.player-bar').getBoundingClientRect().top;
+            main.scrollTop += Math.max(0, art.top - top + 44);
+          });
+          await delay(170);
+          await writeFile(join(root, 'luma-glass-' + theme + '.png'), (await win.webContents.capturePage()).toPNG());
+        }
+      }
+    }
+    await click('.title-settings');
+    await click('.settings-page [aria-label="Внешний вид"]');
+    await click('button[aria-label="Жидкое стекло интерфейса"]');
+    await waitFor(theme + ' glass disabled', async () => !(await material()).glass);
+    const plain = await material();
+    assert.ok(!plain.rounded && plain.filter === 'none' && plain.under <= 1, JSON.stringify({ theme, ...plain }));
+  }
+  assert.equal(accents.size, 4, 'each tinted theme retains a distinct accent');
+  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color and individual toggles passed.');
   console.log('Windows glass: seven widths; two glass capsules, glass buttons, Favorites and Library scroll, Search, Menu, Radio, local play/pause, queue and glass toggle passed.');
   app.exit(0);
 } catch (error) {
