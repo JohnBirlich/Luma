@@ -831,8 +831,18 @@
         aspect-ratio: 1.3;
       }
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .library-grid > .track-card {
-      padding: 7px;
+    .app-shell[data-layout='glass'][data-liquid-glass] .radio-shelves > .hub-shelf {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .radio-shelves .station-grid {
+      gap: 12px;
+      padding-block: 2px 6px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-grid > .track-card { padding: 7px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.library-grid > .track-card, .radio-shelves .station-tile) {
       color: var(--text);
       border-color: transparent;
       border-radius: 22px;
@@ -840,12 +850,12 @@
       background: linear-gradient(148deg, #fbfdffe0, #e6f1ffac 66%, #f0f7ffd0);
       box-shadow: inset 0 1px 2px #ffffff76, var(--tile-glass-depth);
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .library-grid > .track-card:is(:hover, :focus-within) {
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.library-grid > .track-card, .radio-shelves .station-tile):is(:hover, :focus-within) {
       /* Blur the card in use rather than promoting the entire library. */
       backdrop-filter: blur(12px) saturate(1.24);
       --tile-glass-depth: 0 9px 18px -10px #27446b8c, 0 2px 8px -4px #27446b40;
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .library-grid > .track-card.track-card-active {
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.library-grid > .track-card.track-card-active, .radio-shelves .station-tile[data-active]) {
       background: linear-gradient(148deg, #fcfdffed, #e0edffd1 66%, #edf5ffe8);
     }
     .app-shell[data-layout='glass'][data-liquid-glass] .library-grid .card-image {

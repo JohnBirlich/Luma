@@ -3035,6 +3035,21 @@ async function smoke() {
       await waitFor('MacOS compact title Radio opens the stations without playback', () => run(`!!document.querySelector('.radio-shelves')
         && document.querySelector('.title-bar .radio-title')?.getAttribute('aria-current') === 'page'
         && document.querySelector('${onlineAudio}').paused`));
+      await waitFor('compact MacOS radio station cards share the glass surface', () => run(`(() => {
+        const main = document.querySelector('.main-pane');
+        const player = document.querySelector('.player-bar');
+        const cards = [...document.querySelectorAll('.radio-shelves .station-tile')];
+        if (!cards.length || !main.hasAttribute('data-collection-surface')) return false;
+        const glass = !!document.querySelector('[data-layout="glass"][data-liquid-glass]')
+          && CSS.supports('backdrop-filter', 'blur(1px)')
+          && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
+        const clearance = player.getBoundingClientRect().top - main.getBoundingClientRect().bottom;
+        return Math.abs(clearance - (glass ? 10 : 0)) < 2 && cards.every(card => {
+          const style = getComputedStyle(card);
+          return (style.borderTopLeftRadius === '22px') === glass
+            && (!glass || style.borderTopColor === 'rgba(0, 0, 0, 0)');
+        });
+      })()`));
       for (const section of ['Search', 'Library']) {
         await go(section);
         await waitFor(`compact MacOS ${section} keeps content above the playback capsule`, () => run(`(() => {

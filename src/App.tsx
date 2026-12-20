@@ -1391,7 +1391,7 @@ export default function App() {
         compact={appearance.compactSidebar} toggleCompact={toggleCompact} />)}
       <main className={`main-pane${vkVisible ? ' vk-pane' : ''}${webVisible ? ' web-pane' : ''}`} ref={scrollArea}
         data-dock-underlay={page === 'player' && homeTab === 'home' && !homeQuery.trim() ? '' : undefined}
-        data-collection-surface={page === 'search' || page === 'library' || page === 'favorites' || page === 'recent' ? '' : undefined}>
+        data-collection-surface={radioActive || page === 'search' || page === 'library' || page === 'favorites' || page === 'recent' ? '' : undefined}>
         <div key={basePage} className="page-body" hidden={widget || page === 'settings'}>
         {basePage === 'player' ? <Suspense fallback={<p className="page" role="status">{t('Загружаем…')}</p>}>
           <HomePage tracks={collection} recent={recent} vkRecent={preferences.vkRecent} openRecent={() => navigate('recent')}
