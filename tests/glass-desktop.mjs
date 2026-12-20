@@ -42,12 +42,19 @@ try {
     const player = document.querySelector('.player-bar');
     const nav = document.querySelector('.sidebar');
     const box = player.getBoundingClientRect();
+    const frame = shell.getBoundingClientRect();
+    const navBox = nav.getBoundingClientRect();
     const flow = main.getBoundingClientRect();
     const control = [...player.querySelectorAll('.transport-controls button')];
     const labels = [...player.querySelectorAll('.playing-mini strong, .playing-mini small')];
     return {
       width: innerWidth,
       height: innerHeight,
+      leftGap: box.left - frame.left,
+      rightGap: frame.right - box.right,
+      navLeftGap: navBox.left - frame.left,
+      navRightGap: frame.right - navBox.right,
+      compactInset: parseFloat(getComputedStyle(player).marginLeft),
       rounded: parseFloat(getComputedStyle(player).borderTopLeftRadius) >= 70,
       filter: getComputedStyle(player).backdropFilter,
       navFilter: getComputedStyle(nav).backdropFilter,
@@ -84,7 +91,12 @@ try {
     assert.equal(m.height, 520);
     assert.ok(m.rounded && m.flatLabels && m.buttonsFit && m.filter.includes('contrast'), JSON.stringify(m));
     assert.ok(m.under >= (width <= 700 ? 195 : 64), JSON.stringify(m));
-    if (width <= 700) assert.equal(m.navFilter, m.filter);
+    const inset = width <= 700 ? m.compactInset : 10;
+    assert.ok(inset >= 10 && Math.abs(m.leftGap - inset) < 1 && Math.abs(m.rightGap - inset) < 1, JSON.stringify(m));
+    if (width <= 700) {
+      assert.equal(m.navFilter, m.filter);
+      assert.ok(Math.abs(m.navLeftGap - inset) < 1 && Math.abs(m.navRightGap - inset) < 1, JSON.stringify(m));
+    }
   }
   win.setSize(620, 520);
   await waitFor('compact favorites', async () => (await material()).width === 620);

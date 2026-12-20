@@ -2857,8 +2857,12 @@ async function smoke() {
       const bar = document.querySelector('.sidebar').getBoundingClientRect();
       const main = document.querySelector('.main-pane').getBoundingClientRect();
       const player = document.querySelector('.player-bar').getBoundingClientRect();
-      return bar.right <= main.left + 1 && main.width > bar.width * 2 && Math.abs(player.width - (shell.clientWidth - (getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px' ? 20 : 0))) < 2;
-    })()`), true, 'the source list sits beside the content and the transport spans the window');
+      const bounds = shell.getBoundingClientRect();
+      const inset = getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px' ? 10 : 0;
+      return bar.right <= main.left + 1 && main.width > bar.width * 2
+        && Math.abs(player.left - bounds.left - inset) < 2
+        && Math.abs(bounds.right - player.right - inset) < 2;
+    })()`), true, 'the source list sits beside the content and the transport has balanced side insets');
     assert.equal(await run(`(() => {
       const title = document.querySelector('.settings-preview-caption > strong');
       const style = getComputedStyle(title);

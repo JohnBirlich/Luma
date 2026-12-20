@@ -823,6 +823,7 @@
     .app-shell[data-layout='glass'][data-liquid-glass] .player-bar .playing-mini small { font-weight: 550; }
     @media (min-width: 701px) {
       .app-shell[data-layout='glass'][data-liquid-glass] > .player-bar {
+        width: auto;
         margin: 4px 10px 6px;
       }
       .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane[data-dock-underlay]:not(.vk-pane,.web-pane) {
