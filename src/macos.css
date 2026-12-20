@@ -524,12 +524,10 @@
   .app-shell[data-layout='glass'],
   .app-shell[data-layout='glass'].queue-visible {
     --frame-height: 48px;
-    --nav-inset: clamp(12px, 2.7vw, 20px);
-    --nav-gap: 6px;
-    --nav-bottom: 10px;
-    --playback-gap: 2px;
-    --dock-height: calc(58px + var(--nav-gap) + var(--nav-bottom));
+    --playback-inset: clamp(12px, 2.7vw, 20px);
+    --playback-gap: 8px;
     --player-height: calc(136px + var(--playback-gap));
+    --dock-height: 54px;
     grid-template: var(--frame-height) minmax(0, 1fr) var(--player-height) var(--dock-height) / minmax(0, 1fr);
   }
   [data-layout='glass'] > .title-bar { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 10px 12px; }
@@ -678,13 +676,12 @@
     gap: 6px 12px;
     align-content: center;
     width: auto;
-    margin: 0 var(--nav-inset) var(--playback-gap);
-    padding: 8px clamp(32px, 6vw, 46px) 6px;
+    margin: 0 var(--playback-inset) var(--playback-gap);
+    padding: 8px clamp(36px, 7vw, 52px) 6px;
     border: 1px solid #ffffffbd;
-    border-radius: 54px;
-    background: var(--panel-bg);
-    backdrop-filter: none;
+    border-radius: 999px;
     box-shadow: inset 0 1px 2px #ffffffd6, 0 6px 16px -6px #243a5a58;
+    background: var(--playback-material, var(--liquid-dock));
   }
   [data-layout='glass'] .player-bar .playing-mini .artwork { width: 44px; height: 44px; }
   [data-layout='glass'] .player-bar .playing-mini strong { font-size: 15px; }
@@ -710,22 +707,33 @@
   [data-layout='glass'] .player-bar .timeline .range::-moz-range-track { height: 5px; }
   [data-layout='glass'] .player-bar .timeline .range::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; }
   [data-layout='glass'] .player-bar .timeline .range::-moz-range-thumb { width: 15px; height: 15px; }
-  [data-layout='glass'] > .sidebar {
-    margin: var(--nav-gap) var(--nav-inset) var(--nav-bottom);
-    padding: 3px 8px;
-    border: 1px solid #ffffffbd;
-    border-radius: 999px;
-    background: var(--nav-material, var(--liquid-sidebar));
-    box-shadow: inset 0 1px 2px #ffffffd6, 0 6px 14px -6px #243a5a64;
+  /* The playback pill floats over local content only. Native site guests
+     stay rectangular above it, and the navigation keeps its opaque strip. */
+  [data-layout='glass'] > .main-pane:not(.vk-pane,.web-pane) {
+    grid-area: 2 / 1 / 4 / 2;
+    padding-bottom: var(--player-height);
+    scroll-padding-bottom: var(--player-height);
   }
   @supports (backdrop-filter: blur(1px)) {
     @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-      .app-shell[data-layout='glass'][data-liquid-glass] > .sidebar {
-        --nav-material: linear-gradient(148deg, #f8fcffac, #e8f2ff85 58%, #eaf3ff75), #ddeafd3d;
+      .app-shell[data-layout='glass'][data-liquid-glass] > .player-bar {
+        --playback-material: linear-gradient(148deg, #f8fcffb8, #e8f2ff86 58%, #eaf3ff75), #ddeafd3d;
       }
     }
   }
-  [data-layout='glass'] .nav-group .nav-item { height: 50px; border-radius: 999px; }
+  [data-layout='glass'] > .sidebar {
+    position: relative;
+    background: var(--sidebar-bg);
+    backdrop-filter: none;
+    box-shadow: inset 0 1px var(--line);
+  }
+  [data-layout='glass'] > .sidebar::before {
+    content: ''; pointer-events: none; position: absolute;
+    inset-inline: 0; bottom: 100%; height: var(--playback-gap);
+    background: linear-gradient(transparent, var(--sidebar-bg) 65%);
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] > .sidebar::after { content: none; }
+  [data-layout='glass'] .nav-group .nav-item { border-radius: 10px; }
   [data-layout='glass'] .nav-item[aria-current='page'] {
     background: transparent;
     border-color: transparent;
