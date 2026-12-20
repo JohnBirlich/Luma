@@ -2835,18 +2835,18 @@ async function smoke() {
       return isAppropriateMaterial && railMaterial.borderRadius === '24px'
         && railMaterial.boxShadow !== 'none'
         && (glass ? railMaterial.backdropFilter.includes('blur(') : railMaterial.backdropFilter === 'none')
-        && material.borderRadius === '0px' && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
+        && material.borderRadius === (glass ? '999px' : '0px') && parseFloat(getComputedStyle(card).borderTopLeftRadius) >= 14;
     })()`), true, 'wide MacOS has a rounded floating sidebar and respects transparency preferences');
     assert.equal(await run(`(() => {
       if (matchMedia('(forced-colors: active)').matches) return true;
-      return ['.title-bar', '.player-bar', '.main-pane'].every(selector => {
+      return ['.title-bar', '.main-pane'].every(selector => {
         const style = getComputedStyle(document.querySelector(selector));
         return style.borderRadius === '0px'
           && ['Top', 'Right', 'Bottom', 'Left'].every(side =>
             parseFloat(style['border' + side + 'Width']) === 0 || style['border' + side + 'Color'] === 'rgba(0, 0, 0, 0)')
           && (selector === '.main-pane' || style.boxShadow !== 'none');
       });
-    })()`), true, 'wide MacOS title, dock and content keep flush joins without hard outlines');
+    })()`), true, 'wide MacOS title and content keep flush joins without hard outlines');
     // MacOS is a real window: traffic lights, a source list on the left, the dock bar.
     assert.equal(await run(`document.querySelector('.app-shell').dataset.layout === 'glass' && !!document.querySelector('.sidebar')
       && !document.querySelector('.glass-navigation') && getComputedStyle(document.querySelector('.app-shell')).colorScheme === 'light'`), true);
@@ -2857,7 +2857,7 @@ async function smoke() {
       const bar = document.querySelector('.sidebar').getBoundingClientRect();
       const main = document.querySelector('.main-pane').getBoundingClientRect();
       const player = document.querySelector('.player-bar').getBoundingClientRect();
-      return bar.right <= main.left + 1 && main.width > bar.width * 2 && Math.abs(player.width - shell.clientWidth) < 2;
+      return bar.right <= main.left + 1 && main.width > bar.width * 2 && Math.abs(player.width - (shell.clientWidth - (getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px' ? 20 : 0))) < 2;
     })()`), true, 'the source list sits beside the content and the transport spans the window');
     assert.equal(await run(`(() => {
       const title = document.querySelector('.settings-preview-caption > strong');
@@ -2886,16 +2886,18 @@ async function smoke() {
             const player = document.querySelector('.player-bar').getBoundingClientRect();
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
+            const capsule = getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px';
             const dockFits = innerWidth <= 700
               ? nearly(player.left, sidebar.left) && nearly(player.right, sidebar.right)
-              : nearly(player.left, shell.left) && nearly(player.right, shell.right);
+              : nearly(player.left - shell.left, capsule ? 10 : 0) && nearly(shell.right - player.right, capsule ? 10 : 0);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
             const mainPane = document.querySelector('.main-pane');
             const mainStyle = getComputedStyle(mainPane);
-            const underCapsules = innerWidth <= 700 && mainPane.matches('[data-dock-underlay]:not(.vk-pane,.web-pane)');
+            const playerMargin = parseFloat(getComputedStyle(document.querySelector('.player-bar')).marginTop);
+            const underCapsules = parseFloat(mainStyle.scrollPaddingBottom) >= player.height && mainPane.hasAttribute('data-dock-underlay');
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom + parseFloat(mainStyle.marginTop))
-              && nearly(main.bottom, underCapsules ? shell.bottom : player.top - parseFloat(mainStyle.marginBottom));
+              && nearly(main.bottom, (underCapsules ? shell.bottom : player.top - playerMargin) - parseFloat(mainStyle.marginBottom));
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
                 && sidebar.left - shell.left >= 12 && nearly(sidebar.left - shell.left, shell.right - sidebar.right)
@@ -2911,7 +2913,7 @@ async function smoke() {
                 })
               : dockFits && contentFits && nearly(main.left - sidebar.right, 8)
                 && nearly(sidebar.left - shell.left, 10) && nearly(sidebar.top - header.bottom, 10)
-                && nearly(player.top - sidebar.bottom, 10)
+                && nearly(player.top - sidebar.bottom, 10 + playerMargin)
                 && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '24px'
                 && shortcut.getBoundingClientRect().width === 0;
           })()`);
@@ -2946,7 +2948,8 @@ async function smoke() {
               return style.borderTopRightRadius === '0px' && style.borderBottomRightRadius === '0px'
                 && (innerWidth <= 1079 ? parseFloat(style.borderTopLeftRadius) >= 20 : style.borderTopLeftRadius === '0px')
                 && close.right <= panel.right && Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - (innerWidth <= 700
-                  ? document.querySelector('.player-bar').getBoundingClientRect().top : main.bottom)) < 2
+                  ? document.querySelector('.player-bar').getBoundingClientRect().top
+                  : document.querySelector('.player-bar').getBoundingClientRect().top - parseFloat(getComputedStyle(document.querySelector('.player-bar')).marginTop))) < 2
                 && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
             })()`), true, 'the MacOS overlay fills the content height and contains its footer');
             if (width <= 1079) {
@@ -3047,7 +3050,8 @@ async function smoke() {
           && CSS.supports('backdrop-filter', 'blur(1px)')
           && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
         const clearance = player.getBoundingClientRect().top - main.getBoundingClientRect().bottom;
-        return Math.abs(clearance - (glass ? 10 : 0)) < 2 && cards.every(card => {
+        return (glass ? clearance < -130 && parseFloat(getComputedStyle(main).scrollPaddingBottom) >= 210 : Math.abs(clearance) < 2)
+          && cards.every(card => {
           const style = getComputedStyle(card);
           return (style.borderTopLeftRadius === '22px') === glass
             && (!glass || style.borderTopColor === 'rgba(0, 0, 0, 0)');
@@ -3055,7 +3059,7 @@ async function smoke() {
       })()`));
       for (const section of ['Search', 'Library']) {
         await go(section);
-        await waitFor(`compact MacOS ${section} keeps content above the playback capsule`, () => run(`(() => {
+        await waitFor(`compact MacOS ${section} keeps content reachable with the floating playback capsule`, () => run(`(() => {
           const main = document.querySelector('.main-pane');
           const player = document.querySelector('.player-bar');
           const heading = main.querySelector('.library-page h1');
@@ -3064,9 +3068,15 @@ async function smoke() {
             && CSS.supports('backdrop-filter', 'blur(1px)')
             && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
           const clearance = player.getBoundingClientRect().top - main.getBoundingClientRect().bottom;
-          return heading?.textContent === ${JSON.stringify(section)} && !main.hasAttribute('data-dock-underlay')
-            && Math.abs(clearance - (glass ? 10 : 0)) < 2
-            && (!glass || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'));
+          const play = player.querySelector('.play-button');
+          const caps = document.querySelector('.sidebar');
+          return heading?.textContent === ${JSON.stringify(section)} && main.hasAttribute('data-dock-underlay')
+            && (glass ? clearance < -130 && parseFloat(style.scrollPaddingBottom) >= 210 : Math.abs(clearance) < 2)
+            && (!glass || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'
+              && getComputedStyle(player).backdropFilter.includes('contrast')
+              && getComputedStyle(caps).backdropFilter === getComputedStyle(player).backdropFilter
+              && getComputedStyle(play).borderTopLeftRadius === '50%'
+              && getComputedStyle(play).backgroundImage.startsWith('linear-gradient')));
         })()`));
       }
       const layoutGrid = '.layout-toggle button:nth-child(2)';
@@ -3078,6 +3088,17 @@ async function smoke() {
         const glass = !!document.querySelector('[data-layout="glass"][data-liquid-glass]')
           && CSS.supports('backdrop-filter', 'blur(1px)')
           && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
+        const main = document.querySelector('.main-pane');
+        const player = document.querySelector('.player-bar');
+        if (glass) {
+          const previousScroll = main.scrollTop;
+          main.scrollTop = 0;
+          const scrollable = main.scrollHeight > main.clientHeight;
+          main.scrollTop = main.scrollHeight;
+          const tailClear = tiles.at(-1).getBoundingClientRect().bottom <= player.getBoundingClientRect().top + 1;
+          main.scrollTop = previousScroll;
+          if (!scrollable || !tailClear) return false;
+        }
         return tiles.every(tile => {
           const rect = tile.getBoundingClientRect();
           const style = getComputedStyle(tile);

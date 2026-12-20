@@ -72,3 +72,39 @@
     backdrop-filter: none;
   }
 }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
+      --glass-button-tone: color-mix(in srgb, var(--raised-bg) 75%, var(--accent) 25%);
+      --glass-button-rim: color-mix(in srgb, white 40%, var(--accent) 22%);
+      --glass-button-fill: linear-gradient(152deg, #ffffff35, #ffffff06 43%, #ffffff00 57%),
+        color-mix(in srgb, var(--glass-button-tone) 52%, transparent);
+      border: 1px solid var(--glass-button-rim);
+      border-radius: 50%;
+      background: var(--glass-button-fill);
+      color: var(--text);
+      box-shadow: inset 0 1px 1px #ffffff7d, inset 0 -1px 1px #253e703a, 0 2px 5px -2px #1c385d60;
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
+      --glass-button-tone: #b7d7fa;
+      --glass-button-rim: #ffffffce;
+      --glass-button-fill: linear-gradient(152deg, #ffffff83, #ffffff19 45%, #6497d83b),
+        color-mix(in srgb, var(--glass-button-tone) 40%, transparent);
+      color: #102743;
+    }
+    .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
+      background: linear-gradient(150deg, #ffffff66, #ffffff0f 54%, transparent),
+        color-mix(in srgb, var(--accent) 42%, transparent);
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
+      color: #10366d;
+      border-color: #edf8ff;
+      background: linear-gradient(150deg, #ffffffa6, #a4d1ff71 51%, #4f94e074);
+    }
+    .app-shell[data-liquid-glass] .player-bar :is(.play-button, .icon-button):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}

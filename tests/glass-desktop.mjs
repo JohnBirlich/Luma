@@ -1,0 +1,152 @@
+// Run with the repository's Electron after npm run build. This test never uses the installed profile.
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow } from 'electron';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const profile = await mkdtemp(join(tmpdir(), 'luma-glass-desktop-'));
+app.setAppPath(root);
+app.setPath('appData', profile);
+delete process.env.PORTABLE_EXECUTABLE_FILE;
+delete process.env.LUMA_DEV_SERVER_URL;
+await import('../dist-electron/electron/main.js');
+const waitFor = async (label, check) => {
+  for (let attempt = 0; attempt < 160; attempt++) {
+    if (await check()) return;
+    await delay(50);
+  }
+  throw Error('Timed out: ' + label);
+};
+async function smoke() {
+try {
+  await app.whenReady();
+  let win;
+  await waitFor('source window', () => (win = BrowserWindow.getAllWindows()[0]));
+  assert.ok(app.getPath('userData').startsWith(profile));
+  win.webContents.setAudioMuted(true);
+  const run = (fn, ...args) =>
+    win.webContents.executeJavaScript('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', true);
+  const has = (selector) => run(selector => !!document.querySelector(selector), selector);
+  const click = async (selector) => {
+    await waitFor(selector, () => has(selector));
+    await run(selector => document.querySelector(selector).click(), selector);
+  };
+  const nav = (n) => click('.nav-group .nav-item:nth-child(' + n + ')');
+  const material = () => run(() => {
+    const shell = document.querySelector('.app-shell');
+    const main = document.querySelector('.main-pane');
+    const player = document.querySelector('.player-bar');
+    const nav = document.querySelector('.sidebar');
+    const box = player.getBoundingClientRect();
+    const flow = main.getBoundingClientRect();
+    const control = [...player.querySelectorAll('.transport-controls button')];
+    const labels = [...player.querySelectorAll('.playing-mini strong, .playing-mini small')];
+    return {
+      width: innerWidth,
+      height: innerHeight,
+      rounded: parseFloat(getComputedStyle(player).borderTopLeftRadius) >= 70,
+      filter: getComputedStyle(player).backdropFilter,
+      navFilter: getComputedStyle(nav).backdropFilter,
+      under: flow.bottom - box.top,
+      glass: shell.hasAttribute('data-liquid-glass'),
+      reserve: parseFloat(getComputedStyle(main).scrollPaddingBottom),
+      flatLabels: labels.every(label => getComputedStyle(label).backgroundImage === 'none'
+        && getComputedStyle(label).backgroundColor === 'rgba(0, 0, 0, 0)'),
+      buttonsFit: control.length === 5 && control.every(button => {
+        const rect = button.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        return style.borderTopLeftRadius === '50%' && style.backgroundImage.startsWith('linear-gradient')
+          && rect.x >= box.x && rect.right <= box.right && rect.y >= box.y && rect.bottom <= box.bottom
+          && (innerWidth > 700 || (rect.width >= 44 && rect.height >= 44));
+      }),
+    };
+  });
+  await click('.title-settings');
+  await click('.settings-page [aria-label="Внешний вид"]');
+  await click('[data-theme-choice="macos"]');
+  await waitFor('macOS theme', () => has('.app-shell[data-theme="macos"][data-liquid-glass]'));
+  if (!await run(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches
+      && CSS.supports('backdrop-filter', 'blur(1px)'))) throw Error('Glass compositor unavailable in this test session');
+  if (await has('#play-queue')) await click('#play-queue .queue-close');
+  await nav(1);
+  await click('.home-now .favorite-toggle');
+  await click('.sidebar-shortcuts .nav-item:first-of-type');
+  await click('.layout-toggle button:nth-child(2)');
+  await waitFor('one favorite tile', () => has('.library-grid .track-card'));
+  for (const width of [620, 699, 700, 701, 1079, 1080, 1440]) {
+    win.setSize(width, 520);
+    await waitFor('window ' + width, async () => (await material()).width === width);
+    const m = await material();
+    assert.equal(m.height, 520);
+    assert.ok(m.rounded && m.flatLabels && m.buttonsFit && m.filter.includes('contrast'), JSON.stringify(m));
+    assert.ok(m.under >= (width <= 700 ? 195 : 64), JSON.stringify(m));
+    if (width <= 700) assert.equal(m.navFilter, m.filter);
+  }
+  win.setSize(620, 520);
+  await waitFor('compact favorites', async () => (await material()).width === 620);
+  await run(() => {
+    const main = document.querySelector('.main-pane');
+    const card = main.querySelector('.card-image');
+    const bar = document.querySelector('.player-bar');
+    main.scrollTop += Math.max(0, card.getBoundingClientRect().top - bar.getBoundingClientRect().top + 64);
+  });
+  const overlap = await run(() => {
+    const art = document.querySelector('.card-image').getBoundingClientRect();
+    const player = document.querySelector('.player-bar').getBoundingClientRect();
+    return art.bottom - player.top;
+  });
+  assert.ok(overlap > 15, 'favorite artwork overlaps the glass from behind: ' + overlap);
+  if (process.env.LUMA_GLASS_PREVIEW === '1') {
+    await delay(170);
+    await writeFile(join(root, 'luma-compact-glass-windows.png'), (await win.webContents.capturePage()).toPNG());
+  }
+  await nav(3);
+  await waitFor('ten demo tiles', () => run(() => document.querySelectorAll('.library-grid .track-card').length === 10));
+  const tail = await run(() => {
+    const main = document.querySelector('.main-pane');
+    const player = document.querySelector('.player-bar');
+    const last = [...main.querySelectorAll('.library-grid .track-card')].at(-1);
+    main.scrollTop = main.scrollHeight;
+    const rect = last.getBoundingClientRect();
+    return { gap: player.getBoundingClientRect().top - rect.bottom, fullHeight: rect.height,
+      actionsAboveDock: [...last.querySelectorAll('button')].every(button => button.getBoundingClientRect().bottom < player.getBoundingClientRect().top) };
+  });
+  assert.ok(tail.gap >= 0 && tail.actionsAboveDock, JSON.stringify(tail));
+  await nav(2);
+  assert.ok((await material()).under >= 195);
+  await nav(4);
+  await waitFor('menu present', () => has('.menu-page'));
+  assert.ok((await material()).under >= 195);
+  await click('.title-bar .radio-title');
+  await waitFor('radio present', () => has('.radio-shelves .station-tile'));
+  assert.ok((await material()).under >= 195);
+  await click('.player-bar .play-button');
+  await waitFor('demo plays', () => run(() => [...document.querySelectorAll('audio')].some(audio => !audio.paused && audio.currentTime > .1)));
+  await click('.player-bar .play-button');
+  await waitFor('demo pauses', () => run(() => [...document.querySelectorAll('audio')].every(audio => audio.paused)));
+  await click('.player-bar .queue-toggle');
+  await waitFor('compact queue opens', () => has('#play-queue[aria-modal=true]'));
+  await click('#play-queue .queue-close');
+  await waitFor('compact queue closes', async () => !await has('#play-queue'));
+  win.setSize(1200, 700);
+  await waitFor('wide window', async () => (await material()).width === 1200);
+  await click('.title-settings');
+  await click('.settings-page [aria-label="Внешний вид"]');
+  await click('button[aria-label="Жидкое стекло интерфейса"]');
+  await waitFor('glass toggle off', async () => !(await material()).glass);
+  assert.equal((await material()).filter, 'none');
+  await click('button[aria-label="Жидкое стекло интерфейса"]');
+  await waitFor('glass toggle on', async () => (await material()).glass);
+  console.log('Windows glass: seven widths; two glass capsules, glass buttons, Favorites and Library scroll, Search, Menu, Radio, local play/pause, queue and glass toggle passed.');
+  app.exit(0);
+} catch (error) {
+  console.error(error);
+  app.exit(1);
+}
+
+}
+void smoke();
