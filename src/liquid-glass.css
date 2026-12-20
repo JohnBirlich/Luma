@@ -149,31 +149,21 @@
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
-      --glass-button-tone: color-mix(in srgb, var(--raised-bg) 75%, var(--accent) 25%);
-      --glass-button-rim: color-mix(in srgb, white 40%, var(--accent) 22%);
-      --glass-button-fill: linear-gradient(152deg, #ffffff35, #ffffff06 43%, #ffffff00 57%),
-        color-mix(in srgb, var(--glass-button-tone) 52%, transparent);
-      border: 1px solid var(--glass-button-rim);
-      border-radius: 50%;
-      background: var(--glass-button-fill);
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
       color: var(--text);
-      box-shadow: inset 0 1px 1px #ffffff7d, inset 0 -1px 1px #253e703a, 0 2px 5px -2px #1c385d60;
-    }
-    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
-      --glass-button-tone: #b7d7fa;
-      --glass-button-rim: #ffffffce;
-      --glass-button-fill: linear-gradient(152deg, #ffffff83, #ffffff19 45%, #6497d83b),
-        color-mix(in srgb, var(--glass-button-tone) 40%, transparent);
-      color: #102743;
+      box-shadow: none;
     }
     .app-shell[data-liquid-glass] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
-      background: linear-gradient(150deg, #ffffff66, #ffffff0f 54%, transparent),
-        color-mix(in srgb, var(--accent) 42%, transparent);
+      background: transparent;
+      color: var(--accent);
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, .icon-button) {
+      color: #102743;
     }
     .app-shell[data-liquid-glass][data-layout='glass'] .player-bar :is(.transport-controls, .player-side-controls) :is(.play-button, [aria-pressed='true'], [aria-expanded='true'], .icon-button:hover:not(:disabled)) {
       color: #10366d;
-      border-color: #edf8ff;
-      background: linear-gradient(150deg, #ffffffa6, #a4d1ff71 51%, #4f94e074);
     }
     .app-shell[data-liquid-glass] .player-bar :is(.play-button, .icon-button):focus-visible {
       outline: 2px solid var(--accent);
@@ -196,7 +186,7 @@
     .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .nav-group > .nav-item[aria-current='page'] {
       border-color: transparent;
       border-radius: 999px;
-      background: var(--accent-fill);
+      background: transparent;
       box-shadow: none;
     }
     .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens {
@@ -245,6 +235,7 @@
       --lens-rim-dark: #0000004a;
       --lens-sheen: #ffffffe8;
     }
+    .app-shell[data-liquid-glass] .nav-item[aria-current='page'] ~ .glass-nav-lens,
     .app-shell[data-liquid-glass] .nav-group[data-nav-pointer] > .glass-nav-lens { opacity: 1; }
     .app-shell[data-liquid-glass] .nav-item:nth-child(2)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 1; }
     .app-shell[data-liquid-glass] .nav-item:nth-child(3)[aria-current='page'] ~ .glass-nav-lens { --lens-slot: 2; }
@@ -283,11 +274,17 @@
       box-shadow: inset 0 1px 2px #ffffff38, inset 0 -2px 3px #00000059, 0 2px 7px #0000002f;
     }
     .app-shell[data-layout='glass'][data-liquid-glass] .sidebar-glass-lens { border-color: #ffffffcf; }
+    .app-shell[data-liquid-glass] .sidebar-glass-lens[data-aligned],
     .app-shell[data-liquid-glass] .sidebar-sections[data-nav-pointer] > .sidebar-glass-lens { opacity: 1; }
+    .app-shell[data-liquid-glass] .sidebar .sidebar-sections .nav-item[aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
   }
   @media (min-width: 701px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .sidebar-glass-lens {
-      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), height 300ms ease-out, opacity 120ms ease-out;
+      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), width 300ms ease-out, height 300ms ease-out, opacity 120ms ease-out;
     }
   }
 }
@@ -342,7 +339,12 @@
         linear-gradient(170deg, #ffffff62, #ffffff26 70%, #ffffff57);
       box-shadow: inset 0 1px 2px #ffffff82, inset 0 -2px 3px #00000024, 0 2px 6px #00000029;
     }
-    .app-shell[data-liquid-glass] .hub-tabs[data-nav-pointer]::before { opacity: 1; }
+    .app-shell[data-liquid-glass] .hub-tabs:is([data-glass-selection], [data-nav-pointer])::before { opacity: 1; }
+    .app-shell[data-liquid-glass] .hub-tabs > button[data-home-tab][aria-current='page'] {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
     @media (prefers-reduced-motion: no-preference) {
       .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .hub-tabs::before {
         transition: transform 390ms cubic-bezier(.22, .82, .25, 1),

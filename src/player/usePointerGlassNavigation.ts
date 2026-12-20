@@ -16,14 +16,20 @@ export function usePointerGlassNavigation(shell: RefObject<HTMLDivElement | null
 
     function clear() {
       window.clearTimeout(quiet);
-      scope?.removeAttribute('data-nav-pointer');
+      if (scope) {
+        scope.removeAttribute('data-nav-pointer');
+        for (const axis of ['x', 'y', 'width', 'height']) scope.style.removeProperty(`--hover-lens-${axis}`);
+      }
       scope = null;
       last = null;
     }
     function move(event: PointerEvent) {
       if (event.pointerType !== 'mouse' || reduce.matches || !(event.target instanceof Element)) return;
       const button = event.target.closest<HTMLElement>(TARGET);
-      if (!button || button.matches(':disabled')) return clear();
+      if (!button || button.matches(':disabled')) {
+        if (!scope?.contains(event.target)) clear();
+        return;
+      }
       const hub = button.closest<HTMLElement>('.hub-tabs');
       const group = hub ?? button.closest<HTMLElement>(compact.matches ? '.nav-group' : '.sidebar-sections');
       if (!group || (!hub && compact.matches && root?.classList.contains('classic-dock'))) return clear();
@@ -47,6 +53,8 @@ export function usePointerGlassNavigation(shell: RefObject<HTMLDivElement | null
 
     root.addEventListener('pointermove', move, { passive: true });
     root.addEventListener('pointerleave', clear);
+    root.addEventListener('click', clear, true);
+    root.addEventListener('keydown', clear, true);
     window.addEventListener('blur', clear);
     window.addEventListener('resize', clear);
     reduce.addEventListener('change', clear);
@@ -55,6 +63,8 @@ export function usePointerGlassNavigation(shell: RefObject<HTMLDivElement | null
       clear();
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerleave', clear);
+      root.removeEventListener('click', clear, true);
+      root.removeEventListener('keydown', clear, true);
       window.removeEventListener('blur', clear);
       window.removeEventListener('resize', clear);
       reduce.removeEventListener('change', clear);
