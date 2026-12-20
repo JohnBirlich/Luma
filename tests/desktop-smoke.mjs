@@ -2884,22 +2884,21 @@ async function smoke() {
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
             const dockFits = innerWidth <= 700
-              ? player.left - shell.left >= 12 && nearly(player.left - shell.left, shell.right - player.right)
+              ? nearly(player.left, sidebar.left) && nearly(player.right, sidebar.right)
               : nearly(player.left, shell.left) && nearly(player.right, shell.right);
             const queue = document.querySelector('#play-queue');
             const right = queue && innerWidth >= 1080 ? queue.getBoundingClientRect().left : shell.right;
-            const underDock = innerWidth <= 700 && !document.querySelector('.main-pane').matches('.vk-pane,.web-pane');
+            const underCapsules = innerWidth <= 700 && !document.querySelector('.main-pane').matches('.vk-pane,.web-pane');
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom)
-              && nearly(main.bottom, underDock ? sidebar.top : player.top);
+              && nearly(main.bottom, underCapsules ? shell.bottom : player.top);
             return innerWidth <= 700
               ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
-                && nearly(sidebar.left, shell.left) && nearly(sidebar.right, shell.right)
+                && sidebar.left - shell.left >= 12 && nearly(sidebar.left - shell.left, shell.right - sidebar.right)
+                && nearly(shell.bottom - sidebar.bottom, 10) && shortcut.getBoundingClientRect().width > 0
+                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '999px'
                 && getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px'
-                && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '0px'
-                && getComputedStyle(document.querySelector('.sidebar')).backdropFilter === 'none'
                 && document.querySelectorAll('.sidebar .nav-group .nav-item').length === 4
                 && document.querySelectorAll('.sidebar .nav-group .nav-item')[1].getAttribute('aria-label') === 'Поиск'
-                && nearly(sidebar.bottom, shell.bottom) && shortcut.getBoundingClientRect().width > 0
                 && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
                   const rect = item.getBoundingClientRect();
                   return rect.left >= sidebar.left - 1 && rect.right <= sidebar.right + 1
@@ -2937,8 +2936,8 @@ async function smoke() {
               const close = queue.querySelector('.queue-close').getBoundingClientRect();
               return style.borderTopRightRadius === '0px' && style.borderBottomRightRadius === '0px'
                 && (innerWidth <= 1079 ? parseFloat(style.borderTopLeftRadius) >= 20 : style.borderTopLeftRadius === '0px')
-                && close.right <= panel.right && Math.abs(panel.top - main.top) < 2
-                && Math.abs(panel.bottom - (innerWidth <= 700 ? document.querySelector('.player-bar').getBoundingClientRect().top : main.bottom)) < 2
+                && close.right <= panel.right && Math.abs(panel.top - main.top) < 2 && Math.abs(panel.bottom - (innerWidth <= 700
+                  ? document.querySelector('.player-bar').getBoundingClientRect().top : main.bottom)) < 2
                 && (tip.height === 0 || tip.bottom <= panel.bottom + 1);
             })()`), true, 'the MacOS overlay fills the content height and contains its footer');
             if (width <= 1079) {
@@ -3045,6 +3044,27 @@ async function smoke() {
     await click('[data-home-tab="mine"]');
     await waitFor('English My Music still has local playlists, without the old VK shelves', () => run(`!!document.querySelector('[aria-label="My playlists"]')
       && !document.querySelector('.hub-bookmarks, .vk-track-shelf')`));
+    await click('[data-home-tab="home"]');
+    await waitFor('the glass tab highlight settles on For You', () => run(`(() => {
+      const strip = document.querySelector('.hub-tabs');
+      const active = strip?.querySelector('[aria-current="page"]');
+      if (!active || active.dataset.homeTab !== 'home') return false;
+      const style = getComputedStyle(strip, '::before');
+      return style.content === 'none' || Math.abs(new DOMMatrixReadOnly(style.transform).m41 - active.offsetLeft) <= 1;
+    })()`));
+    await click('[data-home-tab="mine"]');
+    await waitFor('the glass highlight follows selection to My Music', () => run(`(() => {
+      const strip = document.querySelector('.hub-tabs');
+      const active = strip?.querySelector('[aria-current="page"]');
+      if (!active || active.dataset.homeTab !== 'mine') return false;
+      const style = getComputedStyle(strip, '::before');
+      if (style.content === 'none') return !document.querySelector('[data-layout="glass"][data-liquid-glass]')
+        || !CSS.supports('backdrop-filter', 'blur(1px)')
+        || matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
+      const position = new DOMMatrixReadOnly(style.transform);
+      return Math.abs(position.m41 - active.offsetLeft) <= 1 && Math.abs(position.m42 - active.offsetTop) <= 1
+        && Math.abs(parseFloat(style.width) - active.offsetWidth) <= 1 && style.pointerEvents === 'none';
+    })()`));
     assert.deepEqual(await oldVkData(), { bookmarks: legacyBookmarks, tracks: legacyTracks });
     await click('.title-settings');
     await waitFor('English settings index', () => run(`!!document.querySelector('.settings-page [aria-label="Appearance"]')`));

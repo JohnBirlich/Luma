@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AudioLines, ChevronRight, Headphones, Link2, ListEnd, Play, Plus, Search, Settings2, X } from 'lucide-react';
 import { useText } from '../i18n/context';
@@ -97,6 +97,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
   const [mixType, setMixType] = useState<MixType>('library');
   const [justFiles, setJustFiles] = useState(false);
   const formInput = useRef<HTMLInputElement>(null);
+  const tabStrip = useRef<HTMLElement>(null);
   const data = useMemo(() => hubMusic(tracks, recent, disliked, !connected || justFiles, favorites), [tracks, recent, disliked, connected, justFiles, favorites]);
   const discoveryTracks = useMemo(() => [...data.personal, ...data.demos], [data]);
   const sources = data.personal.length ? data.personal : data.demos;
@@ -106,6 +107,23 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
     text: musicSearchKey([track.title, track.artist, track.album, ...(track.genres ?? [])].join(' ')) })), [tracks]);
   const term = musicSearchKey(query);
   const catalogTerm = catalogQuery(query);
+  const activeTab = !term && tab !== 'radio' ? tab : null;
+  useLayoutEffect(() => {
+    const strip = tabStrip.current;
+    const active = strip?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+    if (!strip || !active) return;
+    const measure = () => {
+      strip.style.setProperty('--hub-glass-x', `${active.offsetLeft}px`);
+      strip.style.setProperty('--hub-glass-y', `${active.offsetTop}px`);
+      strip.style.setProperty('--hub-glass-width', `${active.offsetWidth}px`);
+      strip.style.setProperty('--hub-glass-height', `${active.offsetHeight}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    for (const button of strip.querySelectorAll('button')) observer.observe(button);
+    return () => observer.disconnect();
+  }, [activeTab, visible]);
   const found = useMemo(() => {
     if (!term) return [];
     const words = searchWords(term);
@@ -138,8 +156,8 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
         onKeyDown={(event) => { if (event.key === 'Enter' && !composing && !event.nativeEvent.isComposing) props.rememberSearch(query); }}
         onChange={(event) => setQuery(event.currentTarget.value)} onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)} />{query && <button type="button" className="icon-button" aria-label={t('Очистить поиск')} onClick={() => { setQuery(''); formInput.current?.focus(); }}><X size={14} /></button>}</div></div>}
-      <div className="hub-topline"><nav aria-label={t('Разделы на главной')} className="hub-tabs">
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((id) => <button type="button" key={id} data-home-tab={id} aria-current={tab === id && !term ? 'page' : undefined} onClick={() => selectTab(id)}>{t(TABS[id])}</button>)}
+      <div className="hub-topline"><nav aria-label={t('Разделы на главной')} className="hub-tabs" ref={tabStrip} data-glass-selection={activeTab ?? undefined}>
+        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((id) => <button type="button" key={id} data-home-tab={id} aria-current={activeTab === id ? 'page' : undefined} onClick={() => selectTab(id)}>{t(TABS[id])}</button>)}
       </nav><div className="hub-top-actions">
         <button type="button" className="icon-button" disabled={props.busy} onClick={addMusic}
           aria-label={t('Добавить музыку')} title={t('Добавить музыку (Ctrl+O)')}><Plus size={18} aria-hidden="true" /></button>
