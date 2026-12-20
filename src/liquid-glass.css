@@ -358,3 +358,51 @@
     }
   }
 }
+
+/* Footer actions share the rail material without distorting labels or status text. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 701px) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .sidebar .sidebar-footer :is(.add-button, .sidebar-diagnostic) {
+      --footer-glass-edge: color-mix(in srgb, var(--accent) 35%, #ffffff60);
+      --footer-glass-reflection: color-mix(in srgb, var(--accent) 12%, #ffffff63);
+      --footer-glass-base: color-mix(in srgb, var(--panel-bg) 47%, transparent);
+      --footer-glass-finish: inset 0 1px 2px #ffffff36, inset 0 -1px 2px #00000052, 0 4px 11px -5px #0009;
+      position: relative;
+      isolation: isolate;
+      background: linear-gradient(151deg,
+        color-mix(in srgb, var(--accent) 15%, transparent), transparent 49% 66%,
+        color-mix(in srgb, var(--accent) 7%, transparent)), var(--footer-glass-base);
+      backdrop-filter: blur(7px) saturate(1.24);
+      border-color: var(--footer-glass-edge);
+      border-radius: 15px;
+      box-shadow: var(--footer-glass-finish);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .sidebar-footer :is(.add-button, .sidebar-diagnostic) {
+      --footer-glass-edge: #ffffffc4;
+      --footer-glass-reflection: #ffffffb3;
+      --footer-glass-base: #f5fbff65;
+      --footer-glass-finish: inset 0 1px 2px #ffffff9b, inset 0 -1px 2px #00000026, 0 4px 11px -5px #0006;
+    }
+    .app-shell[data-liquid-glass] .sidebar .sidebar-footer :is(.add-button, .sidebar-diagnostic)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: inherit;
+      opacity: .46;
+      background: radial-gradient(ellipse 32% 75% at var(--glass-light-x) 0%, var(--footer-glass-reflection), transparent 90%);
+      background-size: 155% 100%;
+      background-position: 100% 0;
+    }
+    .app-shell[data-liquid-glass] .sidebar .sidebar-footer :is(.add-button, .sidebar-diagnostic):is(:hover:not(:disabled), :focus-visible, [aria-current='page'])::before {
+      opacity: .95;
+      background-position: 0 0;
+    }
+  }
+  @media (min-width: 701px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:not(.motion-off) .sidebar .sidebar-footer :is(.add-button, .sidebar-diagnostic)::before {
+      transition: opacity 180ms ease-out, background-position 340ms cubic-bezier(.22, .82, .25, 1);
+    }
+  }
+}

@@ -319,6 +319,44 @@ try {
       });
       assert.ok(labelFits, label + ' import label at ' + width);
     }
+    const footer = await run(() => [...document.querySelectorAll('.sidebar-footer :is(.add-button, .sidebar-diagnostic)')].map(button => {
+      const style = getComputedStyle(button);
+      const glare = getComputedStyle(button, '::before');
+      const box = button.getBoundingClientRect();
+      return { clear: style.backdropFilter.includes('blur(') && style.backgroundImage.includes('linear-gradient'),
+        rounded: parseFloat(style.borderTopLeftRadius) >= 14, reflected: glare.backgroundImage.includes('radial-gradient'),
+        passive: glare.pointerEvents === 'none', hit: button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
+    }));
+    assert.equal(footer.length, 2);
+    assert.ok(footer.every(button => Object.values(button).every(Boolean)), JSON.stringify({ label, footer }));
+    if (label === 'ocean') {
+      const cd = win.webContents.debugger;
+      cd.attach('1.3');
+      try {
+        await cd.sendCommand('DOM.enable');
+        await cd.sendCommand('CSS.enable');
+        const { root: document } = await cd.sendCommand('DOM.getDocument');
+        const { nodeId } = await cd.sendCommand('DOM.querySelector', { nodeId: document.nodeId, selector: '.sidebar-footer .add-button' });
+        await cd.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+        await waitFor('import button light follows hover', () => run(() => {
+          const s = getComputedStyle(document.querySelector('.sidebar-footer .add-button'), '::before');
+          return Number(s.opacity) > .9 && parseFloat(s.backgroundPosition) === 0;
+        }));
+        await click('.sidebar-footer .sidebar-diagnostic');
+        await waitFor('diagnostics active shine', () => run(() => {
+          const button = document.querySelector('.sidebar-footer .sidebar-diagnostic');
+          return button.getAttribute('aria-current') === 'page' && Number(getComputedStyle(button, '::before').opacity) > .9;
+        }));
+        if (process.env.LUMA_FOOTER_PREVIEW === '1') {
+          await click('.nav-group .nav-item:nth-child(1)');
+          await waitFor('home before footer capture', () => has('.hub-tabs'));
+          await writeFile(join(root, 'luma-sidebar-glass-actions.png'), (await win.webContents.capturePage()).toPNG());
+        }
+        await cd.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+      } finally {
+        cd.detach();
+      }
+    }
     win.setSize(620, 520);
     await waitFor(label + ' return to compact', async () => (await material()).width === 620);
   };
