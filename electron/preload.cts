@@ -11,6 +11,11 @@ import type { VkSiteState } from '../src/shared/vk-site.js';
 import type { WebSiteState } from '../src/shared/web-site.js';
 
 const bridge: DesktopBridge = {
+  ...(process.platform === 'win32' && process.arch === 'x64' ? { edgeMedia: {
+    request: (command, revision, artRevision, target) => ipcRenderer.invoke('edge-media:request', command, revision, artRevision, target),
+    close: () => ipcRenderer.invoke('edge-media:close'),
+    openSpotify: () => ipcRenderer.invoke('edge-media:open-spotify'),
+  } } satisfies Pick<DesktopBridge, 'edgeMedia'> : {}),
   setUiLanguage: (language) => ipcRenderer.invoke('ui:language', language),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   probeNetwork: () => ipcRenderer.invoke('system:network'),
@@ -182,7 +187,6 @@ const bridge: DesktopBridge = {
     toggleMaximize: () => { void ipcRenderer.invoke('window:toggle-maximize'); },
     close: () => { void ipcRenderer.invoke('window:close'); },
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
-    setMacRounded: (enabled) => ipcRenderer.invoke('window:mac-rounded', enabled),
     setWidget: (enabled) => ipcRenderer.invoke('window:widget', enabled),
     setFullscreen: (fullscreen) => ipcRenderer.invoke('window:set-fullscreen', fullscreen),
     onResume: (callback) => {

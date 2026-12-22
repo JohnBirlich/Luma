@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { GlassDeckOptics } from './GlassNavOptics';
 import type { CSSProperties } from 'react';
 import { ArrowUpRight, Check, Pause, Play, Plus, Search, X } from 'lucide-react';
 import { useText } from '../i18n/context';
@@ -20,6 +21,23 @@ export function RadioStations({ saved, activeId, playing, loading, connected, bu
 }) {
   const t = useText();
   const [scope, setScope] = useState<'directory' | 'saved' | 'browser'>('directory');
+  const views = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const rail = views.current;
+    const active = rail?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!rail || !active) return;
+    const measure = () => {
+      rail.style.setProperty('--radio-lens-x', `${active.offsetLeft}px`);
+      rail.style.setProperty('--radio-lens-y', `${active.offsetTop}px`);
+      rail.style.setProperty('--radio-lens-width', `${active.offsetWidth}px`);
+      rail.style.setProperty('--radio-lens-height', `${active.offsetHeight}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(rail);
+    for (const button of rail.querySelectorAll('button')) observer.observe(button);
+    return () => observer.disconnect();
+  }, [scope]);
   const [genre, setGenre] = useState<keyof typeof RADIO_GENRES>('all');
   const [mode, setMode] = useState<keyof typeof modes>('all');
   const [query, setQuery] = useState('');
@@ -63,12 +81,13 @@ export function RadioStations({ saved, activeId, playing, loading, connected, bu
     })}</ul>;
   }
   return <div className="radio-shelves">
+    <GlassDeckOptics id="luma-radio-refraction" />
     <section className="hub-shelf" aria-labelledby={heading}>
       <header className="hub-shelf-head"><div><h2 id={heading}>{t(remote ? 'Поиск станций · Radio Browser' : savedOnly ? 'Добавленные' : 'Радиостанции')}</h2>
         {scope === 'directory' && <p>{t('{0} в Luma · {1} в браузере', nativeCount, RADIO_DIRECTORY.length - nativeCount)}</p>}</div>
         {!remote && <span className="hub-badge">{savedOnly ? added.length : RADIO_DIRECTORY.length}</span>}
       </header>
-      <div className="radio-views" role="group" aria-label={t('Списки радиостанций')}>
+      <div className="radio-views" ref={views} data-glass-selection={scope} role="group" aria-label={t('Списки радиостанций')}>
         <button type="button" data-radio-view="directory" aria-pressed={scope === 'directory'} onClick={() => setScope('directory')}>{t('Все станции')}</button>
         <button type="button" data-radio-view="saved" aria-pressed={savedOnly} onClick={() => setScope('saved')}>{t('Добавленные')} <span>{added.length}</span></button>
         <button type="button" data-radio-view="browser" aria-pressed={remote} onClick={() => setScope('browser')}>{t('Поиск станций')}</button>

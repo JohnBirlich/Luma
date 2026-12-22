@@ -19,4 +19,5 @@ export const AMBIENT_EFFECTS = ['aurora', 'waves', 'stars', 'orbits', 'prism', '
   'fireworks', 'rain', 'solar', 'meteors', 'notes', 'mix-flow', 'tunnel', 'liquid'] as const satisfies readonly BackgroundEffect[];
 const ambient = new Set<BackgroundEffect>(AMBIENT_EFFECTS);
 export const isAmbientEffect = (effect: BackgroundEffect) => ambient.has(effect);
-export const sceneRuns = (effect: BackgroundEffect, playing: boolean) => effect !== 'off' && (playing || isAmbientEffect(effect));
+export const isStaticScene = (effect: BackgroundEffect) => effect === 'off' || effect === 'track-art';
+export const sceneRuns = (effect: BackgroundEffect, playing: boolean) => !isStaticScene(effect) && (playing || isAmbientEffect(effect));

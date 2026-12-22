@@ -1,5 +1,6 @@
 // Run with Electron after `npm run build`. Uses a temporary profile, not the user's library.
 import assert from 'node:assert/strict';
+import { assertSpotifySourcePicker } from './spotify-source-picker-smoke.mjs';
 import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rmdir, writeFile } from 'node:fs/promises';
 import { release, tmpdir } from 'node:os';
@@ -349,6 +350,7 @@ async function smoke() {
   await click('.karaoke-custom button[type="submit"]');
   await waitFor('pasted LRC follows the same clock and returns focus', () => run(`document.querySelector('.karaoke-lyrics [aria-current="true"]')?.textContent === 'Своя строка'
     && document.activeElement?.matches('.karaoke-settings-toggle') && !document.querySelector('.karaoke-settings:popover-open')`));
+  console.log('Paused seek and karaoke synchronization passed.');
   await click('.karaoke-settings-toggle');
   await run(`[...document.querySelectorAll('.karaoke-sources button')].find((item) => item.textContent === 'Убрать свой текст').click()`);
   await click('.karaoke-settings-toggle');
@@ -504,11 +506,13 @@ async function smoke() {
     const player = document.querySelector('.hero .scene-mix-flow[data-cover-tone]');
     const banner = document.querySelector('.hub-hero .scene-mix-flow:not([data-cover-tone])');
     const light = (scene) => getComputedStyle(scene.querySelector('.mix-flow-light'));
-    return !!player && !!banner && light(player).backgroundImage.includes('radial-gradient')
-      && !light(player).backgroundImage.includes('conic-gradient') && light(player).backgroundImage !== light(banner).backgroundImage
-      && light(player).animationName === light(banner).animationName
-      && getComputedStyle(player).getPropertyValue('--scene-tone').trim() === getComputedStyle(document.querySelector('.hero')).getPropertyValue('--hero-tone').trim();
-  })()`), 'the softened mix effect shares motion with the banner and uses the current cover tone');
+    const field = (name) => getComputedStyle(player.querySelector('.flow-cloud-' + name)).backgroundImage;
+    return !!player && !!banner && getComputedStyle(player).backgroundColor === 'rgb(0, 0, 0)'
+      && !!player.querySelector('.flow-cloud-rose') && !!player.querySelector('.flow-cloud-gold')
+      && field('rose').includes('url(') && field('gold').includes('url(') && field('rose') !== field('gold')
+      && !banner.querySelector('.flow-cloud') && !!banner.querySelector('.mix-banner-light')
+      && light(banner).backgroundImage !== 'none';
+  })()`), 'the player uses independent rose and gold fields on black, while the original Luma Mix promotion keeps its material');
 
   assert.equal(await run(`document.querySelector('.home-now [aria-label="Эквалайзер"]')`), null);
   await click('.sidebar [aria-label="Эквалайзер из боковой панели"]');
@@ -970,7 +974,14 @@ async function smoke() {
     });
   };
   const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
-  yandexSession.protocol.handle('https', (request) => fixtureCover('yandex', request.url) ?? (new URL(request.url).origin === 'https://music.yandex.ru'
+  yandexSession.protocol.handle('https', (request) => {
+    // Serve the first album only at display resolution; the second has no large variant.
+    const primary = webCoverFixture.yandex[0];
+    const requestUrl = request.url;
+    const cover = requestUrl === primary.replace('/100x100', '/600x600')
+      ? fixtureCover('yandex', primary)
+      : requestUrl === primary ? new Response(null, { status: 404 }) : fixtureCover('yandex', requestUrl);
+    return cover ?? (new URL(request.url).origin === 'https://music.yandex.ru'
     ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a>
       <button id="outside-resume" aria-label="Продолжить воспроизведение" onclick="this.dataset.clicked = 'true'">Unrelated catalogue resume</button></main>
       <section aria-labelledby="player-region" data-test-id="PLAYERBAR_DESKTOP">
@@ -1011,7 +1022,8 @@ async function smoke() {
         }
       }
     </script>`, { headers: playerHeaders })
-    : new Response(null, { status: 404 })));
+    : new Response(null, { status: 404 }));
+  });
   const spotifySession = session.fromPartition(WEB_SITE_CONFIG.spotify.partition);
   spotifySession.protocol.handle('https', (request) => fixtureCover('spotify', request.url) ?? (new URL(request.url).origin === 'https://open.spotify.com'
     ? new Response(`<!doctype html><meta charset="utf-8">
@@ -1595,6 +1607,16 @@ async function smoke() {
         await run(`document.querySelector('${yandexSeek}')?.getAttribute('aria-valuetext')?.startsWith('2:03')`)
         && await coverAtWeb(`${webDock} .playing-mini img.artwork-in`, yandexFirst)
         && await coverAtWeb(homeArt, yandexFirst));
+      await click(webDock + ' .play-button');
+      await waitFor('parked Yandex is paused', () => yandexGuest("navigator.mediaSession.playbackState === 'paused'"));
+      await yandexGuest('(() => { const art = document.createElement("div"); art.dataset.testId = "PLAYERBAR_DESKTOP_COVER_CONTAINER"; art.style.backgroundImage = "url(https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-unavailable/100x100)"; document.querySelector("section[aria-labelledby=player-region]").prepend(art); })()');
+      await fill(yandexSeek, '124');
+      await waitFor('paused Yandex keeps the decoded cover when its replacement is unavailable', async () =>
+        await run("document.querySelector(" + JSON.stringify(yandexSeek) + ")?.getAttribute('aria-valuetext')?.startsWith('2:04')")
+        && await coverAtWeb(webDock + ' .playing-mini img.artwork-in', yandexFirst)
+        && await coverAtWeb(homeArt, yandexFirst));
+      await click(webDock + ' .play-button');
+      await waitFor('parked Yandex resumes again', () => yandexGuest("navigator.mediaSession.playbackState === 'playing'"));
       await setYandexArt(1, true);
       const yandexSecond = await checkWebCover('Yandex reads the new mobile srcset instead of stale currentSrc and Media Session artwork', 1, [homeArt]);
       await waitFor('Yandex mirrors the rendered alternate version and both current credits', () => run(`
@@ -1616,6 +1638,15 @@ async function smoke() {
       await click(`${webNow} [aria-label="Повтор: все треки сервиса"]`);
       await waitFor('Yandex repeat-one is read back in Now Playing', () => run(`
         !!document.querySelector('${webNow} [aria-label="Повтор: один трек"]')`));
+      const hasWindowsBridge = await run('!!window.luma?.edgeMedia');
+      assert.equal(hasWindowsBridge, process.platform === 'win32' && process.arch === 'x64',
+        'the production preload exposes the Windows media bridge only on the supported platform');
+      if (hasWindowsBridge) {
+        await assertSpotifySourcePicker({ click, run, waitFor, opened, yandexGuest, spotifyGuest: () =>
+          window.contentView.children.some(child => child.webContents?.session === spotifySession) });
+        await click('.web-site [aria-label="Закрыть веб-плеер"]');
+        await waitFor('closing the parked Yandex fixture destroys the guest', () => yandexContents.isDestroyed());
+      } else {
       await click('[data-home-tab="spotify"]');
       const spotifyView = await waitFor('the Spotify fixture opens in a separate guest', async () => {
         const view = window.contentView.children.find((child) => child.webContents?.session === spotifySession);
@@ -1736,6 +1767,7 @@ async function smoke() {
       await click('.web-site [aria-label="Закрыть веб-плеер"]');
       await waitFor('closing Spotify removes its guest and controls', async () => spotifyContents.isDestroyed()
         && await run(`!document.querySelector('${webDock}')`));
+      }
       if (await run(`document.querySelector('${onlineAudio}').paused`)) {
         await click('.player-bar .play-button');
         await waitFor('Luma resumes its own deck after the Yandex fixture', () => run(`!document.querySelector('${onlineAudio}').paused`));
@@ -3040,7 +3072,10 @@ async function smoke() {
       const art = widget.querySelector('.widget-track .artwork').getBoundingClientRect();
       const transport = widget.querySelector('.transport-controls').getBoundingClientRect();
       const seek = widget.querySelector('.timeline, .live-timeline').getBoundingClientRect();
-      return art.right < transport.left && transport.bottom <= seek.top && seek.bottom <= widget.getBoundingClientRect().bottom;
+      const play = widget.querySelector('.play-button').getBoundingClientRect();
+      const bounds = widget.getBoundingClientRect();
+      return art.bottom <= seek.top && seek.bottom <= transport.top && transport.bottom <= bounds.bottom
+        && Math.abs((play.left + play.right - bounds.left - bounds.right) / 2) <= 1;
     })()`), 'cover, transport and progress fit in the compact window');
     assert.ok(await run(`!!document.querySelector('${macWidget} [data-widget-window="restore"]:enabled')`),
       'the first visible widget layout is ready to restore');

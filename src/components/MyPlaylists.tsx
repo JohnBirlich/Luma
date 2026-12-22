@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useMemo, useState } from 'react';
 import { ChevronRight, FileUp, Heart, ListMusic, Pencil, Play, Plus, Share2, Trash2, X } from 'lucide-react';
 import { useText } from '../i18n/context';
@@ -68,12 +69,13 @@ export function MyPlaylists({ items, byId, collection, currentId, playing, busy,
   const available = tracks.filter((track) => connected || !track.online);
   const editingTracks = editor && editor !== 'new' ? editor.trackIds.flatMap((id) => byId.get(id) ?? []) : [];
   const source = editor ? [...new Map([...editingTracks, ...collection].map((track) => [track.id, track])).values()] : [];
-  return <Shelf title={t('Мои плейлисты')} detail={t('Списки Luma хранятся на этом устройстве.')}
+  return <Shelf className="playlist-shelf" title={t('Мои плейлисты')} detail={t('Списки Luma хранятся на этом устройстве.')}
     action={<div className="playlist-import-actions">
       <button type="button" className="text-button" disabled={busy || items.length >= MAX_PLAYLISTS} onClick={openImport} aria-haspopup="dialog"><FileUp size={16} />{t('Импортировать')}</button>
       <button type="button" className="text-button" disabled={busy || !collection.length || items.length >= MAX_PLAYLISTS} onClick={() => setEditor(editor === 'new' ? undefined : 'new')}><Plus size={16} />{t('Создать плейлист')}</button>
       <button type="button" className="text-button" onClick={openFavorites}><Heart size={16} />{t('Любимое Luma')}</button>
     </div>}>
+    <GlassDeckOptics id="luma-playlist-refraction" />
     {editor && <PlaylistEditor key={editor === 'new' ? 'new' : editor.id} close={() => setEditor(undefined)} playlist={editor === 'new' ? undefined : editor} save={save} source={source} />}
     {items.length > 0 ? <div className="hub-rail hub-topic-rail">{items.map((item, index) => <Tile key={item.id} title={item.title} description={t('Треков: {0}', item.trackIds.length)}
       color={['orchid', 'aqua', 'mango', 'blue'][index % 4]} symbol="♪" image={byId.get(item.trackIds[0])} open

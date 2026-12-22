@@ -10,13 +10,14 @@ import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
 import { webCosmeticScript, webParkScript } from './web-appearance.js';
 import { readWebProbe, webActionScript, webInspectScript, webLevelScript, webSeekScript } from './web-player.js';
 import type { WebControls, WebProbeResult } from './web-player.js';
-import { WebCoverCache, allowedWebCoverUrl, readWebCover, sameWebCoverTrack } from './web-cover-cache.js';
+import { WebCoverCache, readWebCover, webCoverTrackIdentity, webCoverCandidates } from './web-cover-cache.js';
 import type { WebCover, WebCoverTrack } from './web-cover-cache.js';
 
 import { readProviderCommandRequest } from '../src/shared/provider-command.js';
 import type { ProviderCommandResult } from '../src/shared/provider-command.js';
 import { ProviderCommandGate, commandLane, commandScript } from './provider-command.js';
 import { WEB_MARK, webCommandConfirmed } from './web-command-state.js';
+import { YandexTimelineGuard, yandexSameIdentity } from './yandex-timeline.js';
 
 interface Guest {
   id: number;
@@ -28,6 +29,7 @@ interface Guest {
   shown: boolean;
   /** Current cover: one per mirrored track, so a stale fetch can be dropped. */
   cover?: { key: string; id: string; track: WebCoverTrack; pending: boolean; retryAt?: number };
+  verifiedCover?: { id: string; track: WebCoverTrack };
   reading: boolean;
   /** Consecutive probes that found no player bar, so a redesign is reported once. */
   watch: PlayerWatch;
@@ -185,6 +187,7 @@ export class WebSites {
       guest.loaded = '';
       guest.controls = undefined;
       guest.cover = undefined;
+      guest.verifiedCover = undefined;
       guest.documentGeneration++;
       contents.setAudioMuted(true);
       this.publish(guest, { track: undefined, sample: undefined, playbackPlaying: undefined, playbackReadAt: undefined, playbackCanPause: undefined, cover: undefined });
@@ -413,6 +416,7 @@ export class WebSites {
     if (this.bySite.get(key) === guest) this.bySite.delete(key);
     if (guest.poll) clearInterval(guest.poll);
     guest.cover = undefined;
+    guest.verifiedCover = undefined;
     if (!guest.owner.isDestroyed()) parkGuestSurface(guest.owner, guest.view);
     if (!guest.view.webContents.isDestroyed()) {
       guest.view.webContents.setAudioMuted(true);
@@ -422,6 +426,13 @@ export class WebSites {
   }
 
   private readonly commandGates = new WeakMap<Guest, ProviderCommandGate>();
+  private readonly timelines = new WeakMap<Guest, YandexTimelineGuard>();
+
+  private timeline(guest: Guest) {
+    let guard = this.timelines.get(guest);
+    if (!guard) { guard = new YandexTimelineGuard(); this.timelines.set(guest, guard); }
+    return guard;
+  }
 
   private commandGate(guest: Guest) {
     let gate = this.commandGates.get(guest);
@@ -481,21 +492,35 @@ export class WebSites {
     const ratio = typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
     if ((command === 'seek' || command === 'volume') && ratio === undefined) return 'rejected';
     const contents = guest.view.webContents, url = contents.getURL();
+    const document = guest.documentGeneration;
+    const expected = guest.site === 'yandex' && command === 'seek' ? guest.state.track : undefined;
+    const timeline = guest.site === 'yandex' ? this.timeline(guest) : undefined;
+    const readSnapshot = (rawSnapshot: unknown) => {
+      const probe = readWebProbe(rawSnapshot);
+      return probe && timeline ? timeline.check(probe, document) : probe;
+    };
+    if (guest.site === 'yandex' && command === 'seek' && (!expected?.duration || !expected.transport?.seek)) return 'unconfirmed';
     const lease = this.commandGate(guest).begin(commandLane(command), request,
-      () => this.playerPage(guest) && contents.getURL() === url);
+      () => this.playerPage(guest) && contents.getURL() === url && guest.documentGeneration === document);
     try {
       const snapshotScript = webInspectScript(guest.site);
       const sample = contents.executeJavaScript(`({ originTime: performance.timeOrigin, probe: (${snapshotScript}) })`, true)
         .catch(() => undefined);
       const first = await Promise.race([sample, delay(1200).then(() => undefined)]);
       if (!lease.live()) return 'cancelled';
-      const before = readWebProbe(first?.probe);
+      const before = readSnapshot(first?.probe);
       if (!before || (!before.title && command !== 'pause') || typeof first?.originTime !== 'number' || !Number.isFinite(first.originTime)) return 'unconfirmed';
       if ((command === 'pause' || command === 'toggle' || (command === 'play' && !before.mediaResume)) && !before.playbackKnown) return 'unconfirmed';
       if (command === 'pause' && !before.playing) {
         return !contents.isAudioMuted() && contents.isCurrentlyAudible() ? 'unconfirmed' : 'applied';
       }
       if (command === 'play' && before.playing) return 'applied';
+      if (expected) {
+        const beforeIdentity = { ...splitCredit(before.title, before.artist), titleLink: webTrackLink(guest.site, before.titleLink) };
+        if (!yandexSameIdentity({ ...expected, titleLink: expected.link }, beforeIdentity)
+          || before.duration === undefined || Math.abs(before.duration - (expected.duration ?? 0)) > 2
+          || (!before.controls.progress && before.mediaSeekable !== true)) return 'unconfirmed';
+      }
       const mark = WEB_MARK[command];
       const mode = command === 'repeat' || command === 'shuffle';
       if ((mode && !before.controls[command]) || (mark && before[mark] === undefined)
@@ -515,6 +540,8 @@ export class WebSites {
         if (${checkPlaying} && !live.playbackKnown && !(${command === 'play'} && live.mediaResume)) return false;
         if (${command === 'toggle'} && live.playing !== ${before.playing}) return false;
         if (${command === 'play' || command === 'pause'} && live.playing === ${command === 'play'}) return true;
+        if (${!!expected} && (typeof live.duration !== 'number' || Math.abs(live.duration - ${JSON.stringify(before.duration ?? 0)}) > 2
+          || !(live.controls.progress || live.mediaSeekable))) return false;
         return (${press}); })()`;
       const guarded = commandScript(script, url, first.originTime, request.expiresAt);
       if (!lease.live()) return 'cancelled';
@@ -532,7 +559,8 @@ export class WebSites {
           delay(350).then(() => undefined),
         ]);
         if (!lease.live()) return 'cancelled';
-        const after = readWebProbe(rawAfter);
+        const after = readSnapshot(rawAfter);
+        if (expected && after && (after.duration === undefined || Math.abs(after.duration - (before.duration ?? 0)) > 2)) continue;
         if (after && (!(command === 'pause' || command === 'play' || command === 'toggle') || after.playbackKnown) && webCommandConfirmed(command, before, after, ratio)) return 'applied';
       }
       return 'unconfirmed';
@@ -641,7 +669,8 @@ export class WebSites {
     if (guest.reading || !this.playerPage(guest)) return;
     guest.reading = true;
     try {
-      const result = await this.probe(guest);
+      const probe = await this.probe(guest);
+      const result = probe && guest.site === 'yandex' ? this.timeline(guest).observe(probe, guest.documentGeneration) : probe;
       if (!this.playerPage(guest)) return;
       const audible = !contents.isAudioMuted() && contents.isCurrentlyAudible();
       const sample = { guest: contents.id, at: performance.now(), audible };
@@ -723,25 +752,38 @@ export class WebSites {
 
   /** Return only cached artwork for the exact snapshot; fetch asynchronously on a miss. */
   private prepareCover(guest: Guest, result: WebProbeResult, track: WebCoverTrack) {
-    const urls = track.title ? result.artwork.filter((value) => allowedWebCoverUrl(value, guest.site)) : [];
+    const urls = track.title ? webCoverCandidates(result.artwork, guest.site) : [];
+    // Keep the last decoded image independent of the current candidate URLs. The
+    // parked player may switch artwork sources on pause, even on the same track.
+    const verified = guest.verifiedCover;
+    const identity = guest.site === 'yandex' && verified ? webCoverTrackIdentity(verified.track, track) : 'unknown';
+    const retained = identity === 'same' && verified && this.covers.get(verified.id) ? webCoverUrl(verified.id) : undefined;
+    // A partial probe must not erase the last proof. Do not send its cover until
+    // a later probe confirms the same recording; discard it on conflicting evidence.
+    if (identity === 'different' || (identity === 'same' && !retained)) guest.verifiedCover = undefined;
     if (!urls.length) {
-      // Yandex may drop the artwork node while its guest is hidden or updating the player.
-      // Keep only an already verified image for the same recording, never fetch a guess.
-      const current = guest.cover;
-      if (guest.site === 'yandex' && !result.artwork.length && current
-        && sameWebCoverTrack(current.track, track) && this.covers.get(current.id)) return webCoverUrl(current.id);
       guest.cover = undefined;
-      return undefined;
+      return retained;
     }
     const key = JSON.stringify([track.link, track.title, track.artist, urls]);
     if (guest.cover?.key === key) {
-      if (this.covers.get(guest.cover.id)) return webCoverUrl(guest.cover.id);
-      if (guest.cover.pending || (guest.cover.retryAt ?? 0) > Date.now()) return undefined;
+      const current = guest.cover;
+      // The exact artwork URLs, link and credit still agree. A cover often arrives
+      // before the duration during Next; remember the stronger sighting while that
+      // evidence is present, so a later paused probe without artwork can match it.
+      if (guest.site === 'yandex' && !(current.track.duration && current.track.duration > 0) && track.duration && track.duration > 0) {
+        current.track = { ...current.track, duration: track.duration };
+      }
+      if (this.covers.get(current.id)) {
+        if (guest.site === 'yandex') guest.verifiedCover = { id: current.id, track: current.track };
+        return webCoverUrl(current.id);
+      }
+      if (current.pending || (current.retryAt ?? 0) > Date.now()) return retained;
     }
     const cover: NonNullable<Guest['cover']> = { key, id: randomUUID(), track, pending: true };
     guest.cover = cover;
     void this.loadCover(guest, cover, urls).catch(() => {});
-    return undefined;
+    return retained;
   }
 
   private async loadCover(guest: Guest, cover: NonNullable<Guest['cover']>, urls: string[]) {
@@ -750,6 +792,7 @@ export class WebSites {
       if (this.guests.get(guest.id) !== guest || guest.cover !== cover || !this.playerPage(guest)) return;
       if (!image || !this.covers.put(guest.site, cover.id, image)) continue;
       cover.pending = false;
+      if (guest.site === 'yandex') guest.verifiedCover = { id: cover.id, track: cover.track };
       this.publish(guest, { cover: webCoverUrl(cover.id) });
       return;
     }

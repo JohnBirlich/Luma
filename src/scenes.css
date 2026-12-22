@@ -73,7 +73,7 @@
   --mix-blue: color-mix(in oklab, var(--scene-tone) 74%, #5aa2f2);
   --mix-aqua: color-mix(in oklab, var(--scene-tone) 56%, #63e2d5);
 }
-.mix-flow-light { position: absolute; inset: -30%; transform-origin: 52% 54%; will-change: transform;
+.mix-banner-light { position: absolute; inset: -30%; transform-origin: 52% 54%; will-change: transform;
   background:
     radial-gradient(ellipse 48% 46% at calc(28% + var(--flow-drift)) calc(34% + var(--flow-drift) * .5), color-mix(in oklab, var(--mix-rose) 92%, transparent), transparent 86%),
     radial-gradient(ellipse 40% 44% at calc(58% - var(--flow-drift) * .6) calc(80% - var(--flow-drift) * .4), color-mix(in oklab, var(--mix-aqua) 86%, transparent), transparent 88%),
@@ -88,7 +88,7 @@
 }
 /* The blurred colour wheel slides the hue across the mesh; that is what reads as
    a live iridescent перелив rather than blobs that only move. */
-.mix-flow-light::before { content: ''; position: absolute; inset: 0 -6%;
+.mix-banner-light::before { content: ''; position: absolute; inset: 0 -6%;
   background: conic-gradient(from 214deg at 54% 48%,
     transparent 0deg, color-mix(in oklab, var(--mix-rose) 88%, transparent) 52deg,
     color-mix(in oklab, var(--mix-lilac) 76%, transparent) 116deg, transparent 166deg,
@@ -98,14 +98,14 @@
   animation: mix-flow-shimmer calc(29s * var(--scene-tempo)) linear infinite paused;
 }
 /* A wide, soft highlight crossing the surface, as caught light on water. */
-.mix-flow-light::after { content: ''; position: absolute; inset: -6%;
+.mix-banner-light::after { content: ''; position: absolute; inset: -6%;
   background: linear-gradient(104deg, transparent 30%, #ffffff2e 43%, #ffffff59 50%, #ffffff1f 58%, transparent 70%);
   mix-blend-mode: soft-light;
   animation: mix-flow-sheen calc(11s * var(--scene-tempo)) ease-in-out infinite alternate paused;
 }
-.scene-moving .mix-flow-light,
-.scene-moving .mix-flow-light::before,
-.scene-moving .mix-flow-light::after { animation-play-state: running; }
+.scene-moving .mix-banner-light,
+.scene-moving .mix-banner-light::before,
+.scene-moving .mix-banner-light::after { animation-play-state: running; }
 @keyframes mix-flow-remix {
   0% { transform: translate3d(-5%, -4%, 0) rotate(-7deg) scale(1.04, 1.06); }
   32% { transform: translate3d(4%, 5%, 0) rotate(5deg) scale(1.19, .96); }
@@ -124,8 +124,55 @@
   100% { transform: translate3d(15%, -7%, 0); opacity: .48; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.mix-flow-light, .mix-flow-light::before, .mix-flow-light::after) { animation: none; }
+  :is(.mix-banner-light, .mix-banner-light::before, .mix-banner-light::after) { animation: none; }
 }
+
+/* Selected player effect, independent from the Luma Mix promotion. A solid
+   black floor remains black when brightness changes; only the light attenuates. */
+.scene-mix-flow[data-flow-variant='player'] {
+  background: #000;
+  /* Layout-specific surfaces must not apply the brightness a second time. */
+  opacity: 1 !important;
+}
+.flow-current {
+  position: absolute; inset: 0; overflow: hidden; container-type: size;
+  opacity: var(--strength, .75);
+}
+.flow-cloud {
+  position: absolute; left: 56%; top: 50%;
+  width: clamp(93cqw, 150cqh, 118cqw); height: 134cqh; translate: -50% -50%;
+  background: center / 100% 100% no-repeat;
+  animation: flow-rose-breathe calc(12s * var(--scene-tempo)) ease-in-out infinite alternate paused;
+}
+.flow-cloud-rose { background-image: url('./assets/scenes/luma-glow-rose.png'); }
+.flow-cloud-gold {
+  background-image: url('./assets/scenes/luma-glow-gold.png');
+  transform-origin:58% 56%; animation-name:flow-gold-breathe;
+  animation-duration:calc(10s * var(--scene-tempo));
+}
+.immersive-stage .flow-cloud { top: 38%; height: 157cqh; }
+/* The gold passes behind the queue. Darken only its glass, not the artwork.
+   The negative stack layer stays below its rows, cover images and hit targets. */
+.app-shell[data-liquid-glass] .immersive-stage[data-effect='mix-flow'] :is(.immersive-upcoming,.immersive-main > .immersive-content) {
+  position: relative; isolation:isolate;
+}
+.app-shell[data-liquid-glass] .immersive-stage[data-effect='mix-flow'] :is(.immersive-upcoming,.immersive-main > .immersive-content)::before {
+  content: ''; position: absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
+  background:rgb(4 5 10 / var(--flow-label-shade,.57));
+}
+.app-shell[data-liquid-glass] .immersive-stage[data-effect='mix-flow'] .immersive-main > .immersive-content { --flow-label-shade:.39; }
+.scene-mix-flow.scene-moving .flow-cloud { animation-play-state:running; will-change:transform; }
+@keyframes flow-rose-breathe {
+  0% { transform:translate3d(-4%,2%,0) rotate(-5deg) scale(1.02,.93); }
+  45% { transform:translate3d(4%,-5%,0) rotate(3deg) scale(.96,1.10); }
+  100% { transform:translate3d(-1%,5%,0) rotate(7deg) scale(1.08,.97); }
+}
+@keyframes flow-gold-breathe {
+  0% { transform:translate3d(2%,0%,0) rotate(3deg) scale(.96,1.02); }
+  50% { transform:translate3d(-5%,3%,0) rotate(-6deg) scale(1.10,.92); }
+  100% { transform:translate3d(3%,-4%,0) rotate(4deg) scale(.96,1.12); }
+}
+@media (prefers-reduced-motion: reduce) { .scene-mix-flow .flow-cloud { animation:none; will-change:auto; } }
 @media (prefers-reduced-motion: reduce) { :is(.tunnel-frame) { animation: none; } }
 
 .scene-pulse { background: radial-gradient(ellipse at 65% 49%,#4e2f66,#201839 44%,#101426 75%); }
@@ -168,3 +215,79 @@
 .scene-meteors { background: url('./assets/scenes/stars.svg') center / cover no-repeat,radial-gradient(ellipse at 69% 31%,#303b76,#161c3d 51%,#0c1128); }
 
 .scene-fireworks { background: url('./assets/scenes/stars.svg') center / cover no-repeat,radial-gradient(ellipse at 72% 36%,#4c274f,transparent 50%),linear-gradient(140deg,#121a31,#17142e 80%); }
+
+/* Preview scenes over the same dark backing as the real player: reduced
+   effect strength mixes into darkness, not the light macOS UI paint.
+   The wallpaper used by the app and widget is deliberately unchanged. */
+.app-shell .scene-options .scene-choice-preview {
+  background: linear-gradient(140deg,#17263b,#0d1323);
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: #ecf4ff;
+}
+.app-shell .scene-dialog .scene-dialog-preview {
+  background: radial-gradient(ellipse at 74% 15%,color-mix(in srgb,var(--preview-tone,var(--accent)) 27%,#131a2d),#0d1322 79%);
+  border-color: transparent;
+  box-shadow: none;
+  color: #f7faff;
+}
+.app-shell .scene-dialog .scene-preview-copy :is(strong,span,.overline) {
+  color: #f7faff;
+}
+.app-shell:not([data-layout="glass"]) :is(.scene-choice-preview,.scene-dialog-preview,.settings-preview-hero,.home-now .hero,.immersive-stage) > .scene-liquid {
+  background-color: #426bab;
+  background-blend-mode: multiply;
+}
+.app-shell:not([data-layout="glass"]) :is(.scene-choice-preview,.scene-dialog-preview,.settings-preview-hero,.home-now .hero,.immersive-stage) > .scene-liquid .scene-liquid-light {
+  background: radial-gradient(ellipse at 71% 33%,#5599e86a,transparent 52%),
+    radial-gradient(ellipse at 27% 72%,#2cbad466,transparent 55%);
+}
+
+/* The MacOS theme keeps its original light liquid wallpaper; other scenes
+   are composed over a dark canvas at reduced intensity in all five themes.
+   The main application wallpaper, widget and Luma Mix are not repainted. */
+.app-shell .settings-preview-hero[data-effect]:not([data-effect='off']) {
+  background: radial-gradient(ellipse at 75% 36%,color-mix(in srgb,var(--sample-tone,var(--accent)) 27%,#131a2d),#0d1322 79%);
+}
+.app-shell .immersive-stage[data-effect]:not([data-effect='off']) {
+  background: radial-gradient(ellipse at 33% 62%,color-mix(in srgb,var(--immersive-tone),#17101d 72%),#141724 85%);
+}
+.app-shell .immersive-stage[data-effect]:not([data-effect='off']) > .immersive-scrim {
+  background: linear-gradient(0deg,#100c19a0,#140e1b08 38%,#140e1b12 70%,#130e1ca6),
+    linear-gradient(90deg,#0f0b1644,transparent 46%,#0f0b1638);
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .home-now .hero-with-effect {
+  --text: #f7faff;
+  --muted: #e9f0fc;
+  background: radial-gradient(ellipse at 77% 43%,color-mix(in srgb,var(--hero-tone) 28%,#18151d),#151221 77%);
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .home-now .hero-with-effect > .scene-background {
+  opacity: var(--strength);
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .home-now .hero-with-effect > .hero-scrim {
+  background: linear-gradient(90deg,#100d18cd,#110e189b 34%,#110e1724 63%,transparent 87%),
+    linear-gradient(0deg,#0e0b1459,transparent 44%);
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .home-now .hero-with-effect .icon-button {
+  background: #16243c8c;
+  border-color: transparent;
+  color: #f7faff;
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .karaoke-stage[data-effect]:not([data-effect='off']) .karaoke-meta :is(h1,p) {
+  color: #f7faff;
+  text-shadow: 0 1px 5px #090f20b0;
+}
+
+/* Karaoke must use the same scene backing even when the optional UI glass
+   is disabled. Preserve the ordinary non-glass controls and readable text. */
+.app-shell[data-theme] .immersive-stage.karaoke-stage[data-effect]:not([data-effect='off']) {
+  background: radial-gradient(ellipse at 33% 62%,color-mix(in srgb,var(--immersive-tone),#17101d 72%),#141724 85%);
+}
+.app-shell[data-theme] .immersive-stage.karaoke-stage[data-effect]:not([data-effect='off']) > .immersive-scrim {
+  background: linear-gradient(0deg,#100c19a0,#140e1b08 38%,#140e1b12 70%,#130e1ca6),
+    linear-gradient(90deg,#0f0b1644,transparent 46%,#0f0b1638);
+}
+.app-shell[data-layout='glass']:not([data-liquid-glass]) .karaoke-stage[data-effect]:not([data-effect='off'])
+  .karaoke-controls :is(.transport-controls .icon-button:not(.play-button),.timeline > span) {
+  color: #e9f0fc;
+}

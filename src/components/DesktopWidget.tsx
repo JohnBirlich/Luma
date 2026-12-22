@@ -21,8 +21,8 @@ function WidgetSurface({ track, tint, appearance, macos, label, preview = false,
   const { widgetBackground: background, widgetEffect, effectStrength, effectTempo, motion, audioReactive } = appearance;
   return <section className={`desktop-widget${preview ? ' widget-sample' : ''}`} aria-label={label} data-widget-layout={macos ? 'macos' : undefined}
     data-widget-background={background} data-effect={widgetEffect === 'off' ? undefined : widgetEffect} style={{ '--widget-tint': tint } as CSSProperties}>
-    {(background === 'blur' || background === 'album') && <Artwork track={track} imageUrl={track?.backdropUrl} className="widget-backdrop" />}
-    <SceneBackground effect={widgetEffect} tone={track ? tint : undefined} strength={effectStrength} tempo={effectTempo} visible={motion}
+    {widgetEffect !== 'track-art' && (background === 'blur' || background === 'album') && <Artwork track={track} imageUrl={track?.backdropUrl} className="widget-backdrop" />}
+    <SceneBackground effect={widgetEffect} track={widgetEffect === 'track-art' ? track : undefined} tone={track ? tint : undefined} strength={effectStrength} tempo={effectTempo} visible={motion}
       animate={playing} sample={audioReactive && !track?.online && playing ? sample : undefined} />
     {children}
   </section>;
@@ -60,7 +60,7 @@ export function WidgetPreview(look: WidgetLook) {
         <span className="icon-button mode-button"><Repeat size={15} /></span>
       </div>
       {track?.online?.source === 'broadcast' ? <div className="live-timeline" aria-hidden="true"><Radio size={14} />{t('Прямой эфир')}</div>
-        : <div className="timeline" aria-hidden="true"><span>0:28</span><i className="widget-sample-meter" /><span>3:12</span></div>}
+        : <div className="timeline" aria-hidden="true"><span>0:28</span><i className="widget-sample-meter" /><span>−2:44</span></div>}
     </>}
   </WidgetSurface>;
 }
@@ -90,6 +90,6 @@ export function DesktopWidget({ restore, controls, pending, ...look }: WidgetLoo
       <VolumeControl {...controls} />
     </WidgetTrack>
     <TransportControls {...controls} />
-    <SeekTimeline {...controls} />
+    <SeekTimeline {...controls} showRemaining={macos} />
   </WidgetSurface>;
 }

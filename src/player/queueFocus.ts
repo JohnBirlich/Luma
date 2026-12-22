@@ -20,6 +20,19 @@ export function containQueueFocus(panel: HTMLElement, background: HTMLElement[],
     const elements = targets();
     const active = doc.activeElement;
     const index = elements.findIndex((el) => el === active);
+    const row = active?.closest('[data-window-row]');
+    if (!event.shiftKey && index >= 0 && index === elements.length - 1 && row
+      && Number(row.getAttribute('aria-posinset')) < Number(row.getAttribute('aria-setsize'))) {
+      return; // Let the virtual list mount and focus the real next row.
+    }
+    if (event.shiftKey && index === 0) {
+      const windowed = panel.querySelector('.queue-list[data-windowed]');
+      if (windowed) {
+        event.preventDefault();
+        windowed.dispatchEvent(new (doc.defaultView?.Event ?? Event)('luma-focus-list-end'));
+        return;
+      }
+    }
     if (!elements.length || index === -1 || (event.shiftKey ? index === 0 : index === elements.length - 1)) {
       event.preventDefault();
       focus((event.shiftKey ? elements.at(-1) : elements[0]) ?? panel);

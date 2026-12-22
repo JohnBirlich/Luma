@@ -129,3 +129,9 @@ test('compact stars have bright visible cores and change position with the idle 
   assert.ok(a.length >= 20 && b.length >= 20);
   assert.notDeepEqual(a, b);
 });
+
+test('track artwork never schedules canvas frames', () => {
+  assert.equal(isCanvasEffect('track-art'), false);
+  assert.equal(sceneRuns('track-art', true), false);
+  assert.equal(sceneRuns('track-art', false), false);
+});

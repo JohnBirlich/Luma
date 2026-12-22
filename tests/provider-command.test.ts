@@ -76,3 +76,19 @@ test('real web adapter carries request identity and relays cancellation to the p
   pending.get(calls[2].request.id)?.('unconfirmed');
   assert.deepEqual(await pause, { ok: false, error: 'unconfirmed' });
 });
+
+test('track changes need affirmative evidence; Previous may restart the current recording', () => {
+  const a = { title: 'One', artist: 'Artist', titleLink: '/track/1', duration: 120, position: 52, playing: true };
+  const b = { ...a, position: 0 };
+  assert.equal(webCommandConfirmed('previous', a, b), true);
+  assert.equal(webCommandConfirmed('previous', b, b), false);
+  assert.equal(webCommandConfirmed('previous', { ...a, position: 119 }, b), false);
+  assert.equal(webCommandConfirmed('previous', a, { ...b, positionFromInputOnly: true }), false);
+  assert.equal(webCommandConfirmed('previous', { ...a, positionFromInputOnly: true }, b), false);
+  for (const command of ['next', 'previous'] as const) {
+    assert.equal(webCommandConfirmed(command, a, { ...b, titleLink: undefined }), false);
+    assert.equal(webCommandConfirmed(command, a, { ...b, titleLink: '/track/2' }), true);
+    assert.equal(webCommandConfirmed(command, a, { ...b, title: 'Transient metadata' }), false);
+  }
+  assert.equal(webCommandConfirmed('next', a, b), false);
+});

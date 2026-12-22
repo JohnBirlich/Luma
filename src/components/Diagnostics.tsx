@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useText } from '../i18n/context';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, Bug, Copy, Monitor, Radio, Terminal, Trash2 } from 'lucide-react';
@@ -77,6 +78,7 @@ export const DiagnosticsPage = memo(function DiagnosticsPage({ back, locale }: {
   const localTime = useMemo(() => new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }), [locale]);
   const system = snapshot?.environment;
   return <div className="page diagnostic-page">
+    <GlassDeckOptics id="luma-diagnostics-refraction" />
     <header className="page-header settings-header">
       <button type="button" className="icon-button settings-back" onClick={back} title={t("Назад")} aria-label={t("Назад в меню")}><ArrowLeft size={19} /></button>
       <div><p className="overline page-kicker"><span />{t("Инструменты Luma")}</p><h1>{t("Диагностика")}</h1></div>

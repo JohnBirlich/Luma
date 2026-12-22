@@ -1,10 +1,11 @@
 // This smoke modifies the current user's protocol registration. Only run on a clean, GitHub-hosted Windows runner.
 import assert from 'node:assert/strict';
+import { assertEdgeMediaPackage } from './package-edge-media.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, isAbsolute, join, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -201,6 +202,8 @@ try {
       console.log('::notice title=Windows v1.4 upgrade::Existing install location, profile and URL scheme preserved. Both shortcuts and the app registration now show Luma.');
     } else await install();
 
+    await assertEdgeMediaPackage(installed, { readSession: true });
+
     stage = 'real ShellExecute handoff';
     await openLink(456);
     await journal(profile, 'cold launch through Windows', (events) => count(events, 'desktop.ready') === 1 && count(events, delivered) === 1);
@@ -223,6 +226,13 @@ try {
     portableProcess = spawn(portable, [], { env, cwd: folder, stdio: 'ignore', windowsHide: true });
     await new Promise((resolve, reject) => { portableProcess.once('spawn', resolve); portableProcess.once('error', reject); });
     await journal(profile, 'Portable reached its window using the existing profile', (events) => count(events, 'desktop.ready') === 2);
+    const portableExe = await ps(`$paths = @(Get-Process -Name $env:LUMA_SMOKE_APP -ErrorAction SilentlyContinue | Where-Object {
+  $_.Path -and $_.Path.StartsWith($env:LUMA_SMOKE_TEMP_PREFIX, [StringComparison]::OrdinalIgnoreCase)
+} | Select-Object -ExpandProperty Path -Unique)
+if ($paths.Count -ne 1) { throw 'Expected one active extracted Portable application path' }
+$paths[0]`, { LUMA_SMOKE_TEMP_PREFIX: temp + sep });
+    assert.equal(basename(portableExe).toLowerCase(), APP_USER_MODEL_ID.toLowerCase(), 'extracted Portable process');
+    await assertEdgeMediaPackage(dirname(portableExe), { readSession: true });
     const portableState = await state();
     assert.ok(noInstall(portableState.user) && !portableState.user.scheme, 'Portable did not create a protocol or uninstall registration');
     await stopApps();

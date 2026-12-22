@@ -7,8 +7,8 @@ import type { Track } from '../shared/media';
 import { Artwork } from './Artwork';
 import { OnlineCredit } from './OnlineMusic';
 
-export function Shelf({ title, detail, children, action }: { title: string; detail?: string; children?: ReactNode; action?: ReactNode }) {
-  return <section className="hub-shelf" aria-label={title}>
+export function Shelf({ title, detail, children, action, className = '' }: { title: string; detail?: string; children?: ReactNode; action?: ReactNode; className?: string }) {
+  return <section className={`hub-shelf ${className}`} aria-label={title}>
     <header className="hub-shelf-head"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>{action}</header>
     {children}
   </section>;

@@ -1,5 +1,6 @@
 // Run with Electron so fs can read the packaged application manifest inside the ASAR.
 import assert from 'node:assert/strict';
+import { assertEdgeMediaPackage } from './package-edge-media.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -37,6 +38,7 @@ try {
   assert.ok(config.includes('include: Assets/installer.nsh') && associations.includes(`Software\\Classes\\${MUSIC_LINK_SCHEME}\\shell\\open\\command`));
   assert.ok(associations.includes('${APP_EXECUTABLE_FILENAME}" -- "%1"'));
   if (process.platform === 'win32') {
+    await assertEdgeMediaPackage(join(directory, 'win-unpacked'));
     assert.ok((await stat(join(directory, 'win-unpacked', 'resources', 'audio', 'LumaFloat.exe'))).isFile());
     const metadata = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       '(Get-Item -LiteralPath $env:LUMA_TEST_EXE).VersionInfo | Select-Object ProductName,FileDescription | ConvertTo-Json -Compress'], {

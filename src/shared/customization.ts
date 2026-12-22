@@ -15,13 +15,13 @@ export const ACCENTS = [
 ] as const;
 
 export const HERO_STYLES = ['cover', 'blur', 'vinyl', 'center'] as const;
-export const BACKGROUND_EFFECTS = ['off', 'tunnel', 'aurora', 'waves', 'stars', 'spectrum', 'columns', 'orbits', 'prism', 'pulse', 'nebula', 'horizon', 'kaleidoscope', 'rain', 'fireworks', 'solar', 'meteors', 'notes', 'liquid', 'mix-flow'] as const;
+export const BACKGROUND_EFFECTS = ['off', 'track-art', 'tunnel', 'aurora', 'waves', 'stars', 'spectrum', 'columns', 'orbits', 'prism', 'pulse', 'nebula', 'horizon', 'kaleidoscope', 'rain', 'fireworks', 'solar', 'meteors', 'notes', 'liquid', 'mix-flow'] as const;
 /**
  * One label per background effect, shared by the player's «Эффекты» list and the
  * desktop widget's «Фон», so both pickers offer exactly the same scenes.
  */
 export const EFFECT_LABELS = {
-  off: 'Без эффекта', tunnel: 'Тоннель', aurora: 'Сияние', waves: 'Волны', stars: 'Звёзды', spectrum: 'Спектр',
+  off: 'Без эффекта', 'track-art': 'Обложка трека', tunnel: 'Тоннель', aurora: 'Сияние', waves: 'Волны', stars: 'Звёзды', spectrum: 'Спектр',
   columns: 'Кристаллы', orbits: 'Орбиты', prism: 'Призма', pulse: 'Импульс', nebula: 'Туманность', horizon: 'Неон',
   kaleidoscope: 'Хромолинии', fireworks: 'Фейерверк', rain: 'Дождь', solar: 'Солнечный ветер', meteors: 'Метеоры',
   notes: 'Ноты', liquid: 'Жидкое стекло', 'mix-flow': 'Переливы Luma',
@@ -149,7 +149,7 @@ export function readAppearance(value: unknown): Appearance {
     autoTheme: data?.autoTheme === true,
     dayTheme: typeof data?.dayTheme === 'string' && Object.hasOwn(THEMES, data.dayTheme) ? data.dayTheme : defaultAppearance.dayTheme,
     widgetBackground: typeof data?.widgetBackground === 'string' && Object.hasOwn(WIDGET_BACKGROUNDS, data.widgetBackground) ? data.widgetBackground : 'blur',
-    widgetEffect: BACKGROUND_EFFECTS.includes(data?.widgetEffect as BackgroundEffect) ? data!.widgetEffect as BackgroundEffect : (BACKGROUND_EFFECTS.includes(effect as BackgroundEffect) ? effect as BackgroundEffect : defaultAppearance.widgetEffect),
+    widgetEffect: BACKGROUND_EFFECTS.includes(data?.widgetEffect as BackgroundEffect) ? data!.widgetEffect as BackgroundEffect : (effect !== 'track-art' && BACKGROUND_EFFECTS.includes(effect as BackgroundEffect) ? effect as BackgroundEffect : defaultAppearance.widgetEffect),
     libraryLayout: data?.libraryLayout === 'grid' ? 'grid' : 'list',
     coverRound: data?.coverRound !== false,
     coverOutline: data?.coverOutline !== false,

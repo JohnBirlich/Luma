@@ -51,6 +51,11 @@ export function useMusicControl(source: Sources) {
     execute: control.execute.bind(control),
     capabilitiesOf: control.capabilitiesOf.bind(control),
     stateOf: control.stateOf.bind(control),
+    select: (source: PlaybackSource) => {
+      const selected = control.select(source);
+      setOwner(control.playbackOwner());
+      return selected;
+    },
     prepare: control.prepare.bind(control),
     prepareLocal: control.prepareLocal.bind(control),
     stopAll: control.stopAll.bind(control),

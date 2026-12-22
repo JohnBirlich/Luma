@@ -3,6 +3,7 @@ import { ArrowUpCircle, Download, FolderOpen, History, RotateCw, X } from 'lucid
 import { useText } from '../i18n/context';
 import type { InstallResult, ReleaseHistoryEntry, UpdateDownloadState, UpdateReport } from '../shared/release-updates';
 import { ReleaseLink } from './About';
+import { GlassDeckOptics } from './GlassNavOptics';
 import { checkUpdates, lastSuccessfulUpdateCheck } from '../player/useUpdateAvailable';
 
 const installMessages = {
@@ -81,6 +82,7 @@ export function UpdatesPanel() {
     : available ? 'Доступна версия {0}.' : report.state === 'current' ? 'Установлена актуальная версия.' : 'Не удалось проверить релизы GitHub.';
 
   return <div className="update-status">
+    <GlassDeckOptics id="luma-update-refraction" />
     <p role="status">{t(message, available?.version ?? '')}</p>
     {lastSuccess !== undefined && <p><time dateTime={new Date(lastSuccess).toISOString()}>
       {t('Последняя успешная проверка: {0}', new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeStyle: 'short' }).format(lastSuccess))}

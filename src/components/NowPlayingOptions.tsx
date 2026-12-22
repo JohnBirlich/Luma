@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
 import { useEffect, useRef } from 'react';
@@ -5,6 +6,7 @@ import type { CSSProperties } from 'react';
 import { Activity, AudioLines, Check, CircleSlash, Diamond, CloudRain, Disc3, Focus, Grid2X2, Image, LayoutTemplate, Orbit, Palette, Wind, Music2, Droplets, Sparkles, Sunset, Hexagon, Triangle, Waves, Sun, Telescope, X } from 'lucide-react';
 import type { TrackDisplay } from '../shared/media';
 import type { ReadSpectrum } from '../player/useAudio';
+import { isStaticScene } from '../shared/scene-motion';
 import { EFFECT_LABELS, EFFECT_TEMPOS } from '../shared/customization';
 import type { Appearance, EffectTempo } from '../shared/customization';
 import { Artwork } from './Artwork';
@@ -19,6 +21,7 @@ const LAYOUTS = [
 ] as const;
 const EFFECTS = [
   { id: 'off', label: 'Без эффекта', description: 'Только оформление трека', icon: CircleSlash },
+  { id: 'track-art', label: EFFECT_LABELS['track-art'], description: 'Фон из обложки текущего трека', icon: Image },
   { id: 'tunnel', label: 'Тоннель', description: 'Световые грани уходят в глубину', icon: Hexagon },
   { id: 'aurora', label: 'Сияние', description: 'Зелёные и лиловые шторы северного сияния', icon: Sparkles },
   { id: 'waves', label: 'Волны', description: 'Морской прибой в сумерках', icon: Waves },
@@ -42,7 +45,7 @@ const EFFECTS = [
 
 export interface SceneOptionsProps { appearance: Appearance; change(value: Appearance): void }
 
-export function NowPlayingOptions({ appearance, change }: SceneOptionsProps) {
+export function NowPlayingOptions({ appearance, change, track }: SceneOptionsProps & { track?: TrackDisplay | null }) {
   const t = useText();
   return <div className="scene-options">
     <div className="scene-option-group">
@@ -57,9 +60,9 @@ export function NowPlayingOptions({ appearance, change }: SceneOptionsProps) {
       <h3>{t("Фоновый эффект")}</h3>
       <div className="scene-choice-grid" role="group" aria-label={t("Фон «Сейчас играет»")}>
         {EFFECTS.map(({ id, label, description, icon: Icon }) => <button key={id} type="button" aria-pressed={appearance.effect === id} aria-label={t(label)} title={t(description)}
-          className="scene-choice" onClick={() => change({ ...appearance, effect: id })}>
+          className="scene-choice" data-scene-choice={id} onClick={() => change({ ...appearance, effect: id })}>
           <span className="scene-choice-preview">
-            <SceneBackground effect={id} strength={0.82} visible={false} />
+            <SceneBackground effect={id} track={id === 'track-art' ? track : undefined} strength={0.82} visible={false} />
             <Icon size={16} aria-hidden="true" />{appearance.effect === id && <Check className="scene-choice-check" size={13} aria-hidden="true" />}
           </span>
           <strong>{t(label)}</strong><small>{t(description)}</small>
@@ -83,6 +86,7 @@ export function NowPlayingDialog({ appearance, change, close, tint, track, playi
   return (
     <dialog ref={ref} className="cover-dialog scene-dialog" aria-labelledby="scene-dialog-title"
       onCancel={(event) => { event.preventDefault(); dismiss(); }} onClick={(event) => { if (event.currentTarget === event.target) dismiss(); }}>
+      <GlassDeckOptics id="luma-scene-settings-refraction" />
       <div className="cover-editor">
         <header className="dialog-header">
           <div className="dialog-mark"><Palette size={21} /></div>
@@ -90,18 +94,18 @@ export function NowPlayingDialog({ appearance, change, close, tint, track, playi
           <button type="button" className="icon-button" aria-label={t("Закрыть оформление")} title={t("Закрыть")} onClick={dismiss}><X size={20} /></button>
         </header>
         <div data-effect={appearance.effect} className={`scene-dialog-preview scene-preview-${appearance.hero}`} style={{ '--preview-tone': tint } as CSSProperties} aria-hidden="true">
-          <SceneBackground effect={appearance.effect} tone={track ? tint : undefined} strength={appearance.effectStrength} tempo={appearance.effectTempo} visible={appearance.motion}
+          <SceneBackground effect={appearance.effect} track={appearance.effect === 'track-art' ? track : undefined} tone={track ? tint : undefined} strength={appearance.effectStrength} tempo={appearance.effectTempo} visible={appearance.motion}
             animate={playing} sample={appearance.audioReactive && playing ? sample : undefined} />
           {appearance.hero === 'vinyl' ? <VinylRecord className="scene-preview-record" track={track} animate={appearance.motion && playing} />
             : <Artwork track={track} imageUrl={appearance.effect === 'off' && (appearance.hero === 'blur' || appearance.hero === 'cover') ? track?.backdropUrl : undefined} className="scene-preview-art" />}
           <div className="scene-preview-copy"><p className="overline">{t("Предпросмотр")}</p><strong>{track?.title ?? t("Ваша музыка")}</strong><span>{track?.artist ?? APP_NAME}</span></div>
         </div>
-        <NowPlayingOptions appearance={appearance} change={change} />
+        <NowPlayingOptions appearance={appearance} change={change} track={track} />
         <div className="scene-dialog-tuning">
-          <label>{t("Темп фона")}{" "}<select aria-label={t("Темп фона")} value={appearance.effectTempo} disabled={appearance.effect === 'off'} onChange={(event) => change({ ...appearance, effectTempo: event.currentTarget.value as EffectTempo })}>
+          <label>{t("Темп фона")}{" "}<select aria-label={t("Темп фона")} value={appearance.effectTempo} disabled={isStaticScene(appearance.effect)} onChange={(event) => change({ ...appearance, effectTempo: event.currentTarget.value as EffectTempo })}>
             {Object.entries(EFFECT_TEMPOS).map(([id, { label }]) => <option key={id} value={id}>{t(label)}</option>)}
           </select></label>
-          <label><input type="checkbox" checked={appearance.audioReactive} disabled={appearance.effect === 'off'} onChange={(event) => change({ ...appearance, audioReactive: event.currentTarget.checked })} />{" "}{t("Реакция на локальный звук")}</label>
+          <label><input type="checkbox" checked={appearance.audioReactive} disabled={isStaticScene(appearance.effect)} onChange={(event) => change({ ...appearance, audioReactive: event.currentTarget.checked })} />{" "}{t("Реакция на локальный звук")}</label>
         </div>
         <footer className="dialog-footer cover-footer">
           <span className="scene-dialog-hint">{t("Применяется сразу и сохраняется автоматически.")}</span>

@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useText } from '../i18n/context';
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, RotateCcw, Upload, X } from 'lucide-react';
@@ -76,6 +77,7 @@ export function CoverEditor({ target, currentUrl, update, close }: CoverEditorPr
       onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onDragLeave={(event) => { event.stopPropagation(); if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOver(false); }}
       onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setOver(false); void choose(event.dataTransfer.files[0]); }}>
+      <GlassDeckOptics id="luma-cover-refraction" />
       <div className="cover-editor">
         <header className="dialog-header">
           <div className="dialog-mark"><ImagePlus size={22} /></div>

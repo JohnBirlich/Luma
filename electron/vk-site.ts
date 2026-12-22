@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { LEGACY_VK_SESSION } from '../src/shared/vk.js';
 import { proxyRules, vkMusicUrlFor } from '../src/shared/labs.js';
 import type { LabSettings } from '../src/shared/labs.js';
-import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, readVkTrackId, vkArtworkPixels, vkArtworkUrl, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
+import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, readVkTrackId, rankVkArtwork, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
 import type { VkHistoryFeedbackResult, VkNowPlaying, VkPlaybackAction, VkSiteState } from '../src/shared/vk-site.js';
 import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
 import { vkAppearanceScript } from './vk-appearance.js';
@@ -73,14 +73,8 @@ export class VkSite {
     active.cover = undefined;
   }
 
-  private publishTrack(active: VkView, track: VkNowPlaying | undefined, engaged: boolean | undefined, candidates: unknown) {
-    // Sharpest first: the page reports every rendition it can see, including the
-    // small thumbnail it happens to draw, and the largest one is the one to keep.
-    const urls = engaged && track?.title && Array.isArray(candidates)
-      ? [...new Set(candidates.slice(0, 12).flatMap(value => vkArtworkUrl(value) ?? []))]
-        .map((url, index) => ({ url, index, pixels: vkArtworkPixels(url) }))
-        .sort((a, b) => b.pixels - a.pixels || a.index - b.index)
-        .slice(0, 4).map(({ url }) => url) : [];
+  private publishTrack(active: VkView, track: VkNowPlaying | undefined, engaged: boolean | undefined, candidates: string[]) {
+    const urls = engaged && track?.title ? candidates : [];
     const key = urls.length ? JSON.stringify([track?.title, track?.artist, urls]) : '';
     if (key !== (active.cover?.key ?? '')) {
       this.dropCover(active);
@@ -510,7 +504,8 @@ export class VkSite {
       }
       // A saved listen keeps an opaque key into the bounded cover cache, so no
       // VK address ever leaves this process. Only cached keys are published.
-      const source = Array.isArray(snapshot?.artwork) ? snapshot.artwork.map(vkArtworkUrl).find(Boolean) : undefined;
+      const candidates = rankVkArtwork(snapshot?.artwork, snapshot?.artworkSizes);
+      const source = candidates[0];
       const key = source && vkCoverKey(source);
       const cover = key && this.cached.has(key) ? key : undefined;
       const visible = readVkNowPlaying({ ...snapshot, artwork: cover });
@@ -545,7 +540,7 @@ export class VkSite {
       }
       const engaged = track?.playing ? true : active.state.engaged;
       if (!active.foreground && !engaged && !active.historyOperation) { this.dispose(active); return; }
-      this.publishTrack(active, track, engaged, snapshot?.artwork);
+      this.publishTrack(active, track, engaged, candidates);
       this.visibility(active);
     } catch {
       // Navigation can replace the frame before the read finishes.

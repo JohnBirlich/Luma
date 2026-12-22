@@ -8,6 +8,7 @@ import type { KaraokeStyle } from '../shared/karaoke-style';
 import { activeLyricLine, activeLyricWord } from '../shared/lyrics';
 import type { LyricLine, LyricSource } from '../shared/lyrics';
 import { KaraokeTextSettings } from './KaraokeTextSettings';
+import { GlassDeckOptics } from './GlassNavOptics';
 
 const SOURCE_NAMES = {
   auto: 'Авто', local: 'Из файла', attached: 'Открытый файл', lrclib: 'LRCLIB', lyricsovh: 'Lyrics.ovh',
@@ -117,6 +118,7 @@ export function LyricsPanel({ state, elapsed, clock, seek, karaoke, demo = false
   return <section className={`lyrics-card${karaoke ? ' karaoke-lyrics' : ''}`} aria-labelledby={id} aria-busy={busy || loadingLocal}
     style={karaoke && { '--karaoke-size': `${karaoke.style.size}px`, '--karaoke-weight': karaoke.style.weight,
       '--karaoke-spacing': `${karaoke.style.spacing}px`, '--karaoke-align': karaoke.style.align } as CSSProperties}>
+    {!karaoke && <GlassDeckOptics id="luma-lyrics-refraction" />}
     <header><AlignLeft size={19} aria-hidden="true" /><div><h2 id={id}>{t('Текст песни')}</h2><p>{description}{timing && ` · ${timing}`}</p></div>
       {!karaoke && search}
     </header>

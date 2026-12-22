@@ -1,4 +1,6 @@
+import { useWindowRows } from './useWindowRows';
 import { useText } from '../i18n/context';
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Check, Cloud, CloudOff, Clock3, Link2, Sparkles, UserRound, ArrowRight, Disc3, ExternalLink, Globe2, Headphones, Heart, History, ImagePlus, LayoutGrid, List, ListPlus, Maximize2, MicVocal, Music2, Palette, Pause, Pencil, Play, Plus, Radio, Search, Share2, SquareDashedMousePointer, Trash2, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
@@ -35,6 +37,7 @@ import type { ReadSpectrum } from '../player/useAudio';
 import { useVisualMotion } from '../player/useVisualMotion';
 
 interface TrackCardProps {
+  windowMeta?: ReturnType<ReturnType<typeof useWindowRows>['meta']>;
   track: Track;
   active: boolean;
   playing: boolean;
@@ -54,10 +57,10 @@ interface TrackCardProps {
   select?(id: string, shift: boolean): void;
 }
 
-function TrackCard({ track, active, playing, row, play, add, editCover, editDetails, remove, favorite, disliked, toggleFavorite, toggleDislike, selecting, selected, select }: TrackCardProps) {
+function TrackCard({ windowMeta, track, active, playing, row, play, add, editCover, editDetails, remove, favorite, disliked, toggleFavorite, toggleDislike, selecting, selected, select }: TrackCardProps) {
   const t = useText();
   return (
-    <article className={`track-card${row ? ' track-list-item' : ''}${active ? ' track-card-active' : ''}${active && playing ? ' track-card-playing' : ''}${selecting ? ' track-card-selecting' : ''}${selecting && selected ? ' track-card-selected' : ''}`}>
+    <article {...windowMeta} role={windowMeta ? 'listitem' : undefined} className={`track-card${row ? ' track-list-item' : ''}${active ? ' track-card-active' : ''}${active && playing ? ' track-card-playing' : ''}${selecting ? ' track-card-selecting' : ''}${selecting && selected ? ' track-card-selected' : ''}`}>
       <button type="button" className="card-play" aria-pressed={selecting ? Boolean(selected) : undefined}
         onClick={(event) => { if (selecting && select) select(track.id, event.shiftKey); else play(track.id); }}
         aria-label={selecting ? (selected ? t("Убрать {0} из выделения", track.title) : t("Выбрать {0}", track.title)) : `${active && playing ? t("Приостановить") : t("Воспроизвести")} ${track.title}`}>
@@ -88,6 +91,9 @@ function TrackCard({ track, active, playing, row, play, add, editCover, editDeta
   );
 }
 
+
+
+
 interface NowPlayingProps {
   track: PlayingTrack | null;
   /** The playing service's own controls, when a guest owns the sound. */
@@ -107,6 +113,7 @@ interface NowPlayingProps {
   openKaraoke(): void;
   openVk(): void;
   closeVk(): void;
+  closeSourceLabel?: string;
   /** ВК/Яндекс/Spotify: «поделиться» copies the service's own page of the track. */
   shareSite?(): void;
   sceneVisible: boolean;
@@ -133,17 +140,20 @@ export function NowPlayingCard(props: NowPlayingProps) {
   const native = site ? null : track;
   // VK keeps its own short name; the other services are named in full.
   const returnLabel = remote === 'vk' ? t('Вернуться к сайту VK') : t('Вернуться к сайту {0}', siteName ?? t('Сервис'));
-  const closeLabel = remote === 'vk' ? t('Закрыть сайт VK и остановить воспроизведение')
-    : t('Закрыть сайт {0} и остановить воспроизведение', siteName ?? t('Сервис'));
+  const closeLabel = props.closeSourceLabel ?? (remote === 'vk' ? t('Закрыть сайт VK и остановить воспроизведение')
+    : t('Закрыть сайт {0} и остановить воспроизведение', siteName ?? t('Сервис')));
   const radio = track?.online?.source === 'broadcast';
-  const showPicture = !!track && effect === 'off' && (hero === 'cover' || hero === 'blur');
   const centered = hero === 'center';
   const featured = (radio || site) && (hero === 'cover' || hero === 'blur');
+  // Use the approved Cover layout itself (72% square / full-width panoramic with the native crop).
+  const referenceCover = effect === 'track-art' && hero === 'cover' && !featured && !!(track?.backdropUrl || track?.artworkUrl || track?.fallbackArtworkUrl);
+  const showPicture = !!track && ((effect === 'off' && (hero === 'cover' || hero === 'blur')) || referenceCover);
   const toggleLabel = track ? props.loading ? t('Отменить загрузку') : playing ? t('Пауза') : t('Воспроизвести') : t('Добавить музыку');
   return (
     <section className="home-now" aria-labelledby="home-now-title" data-playback-source={remote ?? (radio ? 'radio' : undefined)}>
       <header className="home-now-header">
         <h2 id="home-now-title">{t("Сейчас играет")}</h2>
+
         <div className="page-actions">
           <button type="button" className="button outline-button scene-open" onClick={props.openAppearance} aria-label={t("Оформление экрана «Сейчас играет»")} title={t("Оформление")} aria-haspopup="dialog"><Palette size={17} /></button>
           <button type="button" className="button outline-button sleep-timer-open" onClick={props.openSleepTimer} aria-pressed={props.sleepActive}
@@ -160,10 +170,10 @@ export function NowPlayingCard(props: NowPlayingProps) {
 
         </div>
       </header>
-      <section aria-label={t("Текущий трек")} data-effect={effect} data-track-motion={reveal || undefined} className={`hero hero-style-${hero}${effect !== 'off' ? ' hero-with-effect' : ''}${track?.backdropUrl ? ' hero-wide' : ''}${!track ? ' hero-empty' : ''}${featured ? ' hero-featured-art' : ''}`} style={{ '--hero-track-tone': tint, '--hero-tone': 'var(--hero-track-tone)' } as CSSProperties}>
-        <SceneBackground effect={effect} tone={track ? 'var(--hero-track-tone)' : undefined} strength={effectStrength} tempo={appearance.effectTempo} animate={playing} visible={motion && props.sceneVisible} sample={!site && playing && appearance.audioReactive && !track?.online ? props.readSpectrum : undefined} />
-        {showPicture && !featured && <Artwork className="hero-image" track={track} imageUrl={track?.backdropUrl} reveal={reveal} />}
-        {hero === 'vinyl' && <VinylRecord className="hero-disc" track={track} reveal={reveal} animate={hero === 'vinyl' && motion && playing && props.sceneVisible} />}
+      <section aria-label={t("Текущий трек")} data-effect={effect} data-track-art-cover={referenceCover || undefined} data-track-motion={reveal || undefined} className={`hero hero-style-${hero}${effect !== 'off' && !referenceCover ? ' hero-with-effect' : ''}${track?.backdropUrl ? ' hero-wide' : ''}${!track ? ' hero-empty' : ''}${featured ? ' hero-featured-art' : ''}`} style={{ '--hero-track-tone': tint, '--hero-tone': 'var(--hero-track-tone)', '--track-cover-filter': effectStrength === 0.75 ? 'none' : 'brightness(' + (0.4 + 0.8 * effectStrength) + ')' } as CSSProperties}>
+        <SceneBackground effect={referenceCover ? 'off' : effect} track={effect === 'track-art' ? track : undefined} tone={track ? 'var(--hero-track-tone)' : undefined} strength={effectStrength} tempo={appearance.effectTempo} animate={playing} visible={motion && props.sceneVisible} sample={!site && playing && appearance.audioReactive && !track?.online ? props.readSpectrum : undefined} />
+        {showPicture && !featured && <Artwork key={referenceCover ? JSON.stringify([track?.backdropUrl, track?.artworkUrl, track?.fallbackArtworkUrl]) : undefined} className={referenceCover ? "hero-image track-art-cover-image" : "hero-image"} track={track} imageUrl={track?.backdropUrl} reveal={reveal} />}
+        {hero === 'vinyl' && <VinylRecord className="hero-disc" track={track ?? null} reveal={reveal} animate={hero === 'vinyl' && motion && playing && props.sceneVisible} />}
         <div className="hero-scrim" aria-hidden="true" />
         {centered && <Artwork track={track} className="hero-center-art" reveal={reveal} />}
         <div className="hero-content">
@@ -175,9 +185,9 @@ export function NowPlayingCard(props: NowPlayingProps) {
                 {track.artist && <span className="hero-dot" />}{track.online ? <OnlineCredit track={{ online: track.online }} /> : <span>{track.album}</span>}</>}</> : <span>{t("Добавьте аудиофайлы, чтобы начать.")}</span>}
             </div>
           </div>
-          {site && props.siteControls && <div className="hero-vk-timeline"><SeekTimeline {...props.siteControls} /></div>}
+                    {site && props.siteControls && <div className="hero-vk-timeline"><SeekTimeline {...props.siteControls} /></div>}
           <div className="hero-actions-row">
-            {props.siteControls ? <TransportControls {...props.siteControls} /> : <button type="button" className="button primary-button hero-action" aria-label={toggleLabel} disabled={props.canToggle === false} onClick={track ? props.toggle : props.addMusic}>
+                        {props.siteControls ? <TransportControls {...props.siteControls} /> : <button type="button" className="button primary-button hero-action" aria-label={toggleLabel} disabled={props.canToggle === false} onClick={track ? props.toggle : props.addMusic}>
               {track ? playing || props.loading ? <Pause size={16} fill="currentColor" /> : <Play className="play-icon" size={16} fill="currentColor" /> : <Plus size={18} />}
               <span>{toggleLabel}</span>
             </button>}
@@ -306,6 +316,7 @@ export function LibraryPage(props: LibraryPageProps) {
   }, [isRecent, props.webRecent, term]);
   const hasGuestHistory = vkResults.length > 0 || webResults.length > 0;
   const isList = props.layout === 'list';
+  const listRows = useWindowRows<Track, HTMLDivElement>(results, '.main-pane', 66, 62, isList);
   const libraryResults = (items: Track[]) => <>
       {(!isSearch || items.length > 0) && (items.length > 0 || !hasGuestHistory) && <div className="library-caption">
         <div><Disc3 size={16} />{trackCount(items.length, props.fullNumbers, t.language)}</div>
@@ -343,11 +354,11 @@ export function LibraryPage(props: LibraryPageProps) {
           </>}
         </div>
       </div>}
-      {items.length ? <div className={isList ? 'track-list' : 'track-grid library-grid'}>
-        {items.map((track) => <TrackCard key={track.id} track={track} active={track.id === props.currentId} playing={props.playing} row={isList}
+      {items.length ? <div className={isList ? 'track-list' : 'track-grid library-grid'} {...(listRows.virtual ? listRows.containerProps : {})} role={listRows.virtual ? 'list' : undefined}>
+        {(listRows.virtual && items === results ? listRows.entries : items.map((_, index) => index)).map(index => { const track = items[index]; return <TrackCard key={track.id} windowMeta={items === results ? listRows.meta(index) : undefined} track={track} active={track.id === props.currentId} playing={props.playing} row={isList}
           play={(id) => { if (isSearch) props.rememberSearch(search); props.play(id); }} add={props.add} editCover={props.editCover} editDetails={props.editDetails} remove={props.remove}
           favorite={props.favorites.has(track.id)} toggleFavorite={props.toggleFavorite} disliked={props.disliked.has(track.id)} toggleDislike={props.toggleDislike}
-          selecting={selecting && !isSearch} selected={chosen.has(track.id)} select={pick} />)}
+          selecting={selecting && !isSearch} selected={chosen.has(track.id)} select={pick} />; })}
       </div> : isSearch && term && !results.length ? <p className="search-local-empty">{t("В медиатеке нет совпадений.")}</p> : !isSearch && !hasGuestHistory && <div className="empty-library">
         <div>{isRecent ? <History size={27} /> : isFavorites ? <Heart size={27} /> : scopeId === 'online' ? <Cloud size={27} /> : <Music2 size={27} />}</div><h2>{term ? t("Ничего не нашлось") : isRecent ? t("История пока пуста") : isFavorites ? t("Сохраните любимые треки") : scopeId === 'online' ? t("Нет сохранённых онлайн-треков") : t("Здесь будет ваша музыка")}</h2>
         <p>{term ? t("Попробуйте поискать по части названия или имени исполнителя.") : isRecent ? t("Прослушанные треки появятся здесь, если в настройках включена история.") : isFavorites ? t("Нажмите на сердце рядом с треком или на экране «Сейчас играет».") : scopeId === 'online' ? t("Найдите запись в онлайн-поиске или вставьте ссылку Openverse выше.") : t("Перетащите аудиофайлы в окно или выберите их на компьютере.")}</p>
@@ -357,7 +368,8 @@ export function LibraryPage(props: LibraryPageProps) {
       </div>}
   </>;
   return (
-    <div className="page library-page">
+    <div className="page library-page" data-library-mode={props.mode}>
+      {!isSearch && <GlassDeckOptics id="luma-library-refraction" />}
       <header className="page-header">
         <div><p className="overline page-kicker"><span />{isSearch ? t("Найти трек") : t("Коллекция Luma")}</p><h1>{isRecent ? t("Недавно слушали") : isFavorites ? t("Избранное") : isSearch ? t("Поиск") : t("Медиатека")}</h1></div>
         {isLibrary && <button type="button" className="button primary-button" onClick={props.addMusic} disabled={props.busy}><Plus size={18} />{" "}{t("Добавить музыку")}</button>}

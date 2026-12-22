@@ -9,7 +9,7 @@ import { app, BrowserWindow } from 'electron';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'luma-glass-desktop-'));
-app.setAppPath(root);
+app.setAppPath(process.env.LUMA_PERF_BASELINE === "1" ? join(root, "perf-before") : process.env.LUMA_PERF_LEAN === "1" ? join(root, "perf-lean") : root);
 app.setPath('appData', profile);
 delete process.env.PORTABLE_EXECUTABLE_FILE;
 delete process.env.LUMA_DEV_SERVER_URL;
@@ -30,6 +30,16 @@ try {
   win.webContents.setAudioMuted(true);
   const run = (fn, ...args) =>
     win.webContents.executeJavaScript('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', true);
+  const assertLensOnly = async selector => {
+    const layers = await run(selector => {
+      const button = document.querySelector(selector);
+      return [button, button.querySelector('.nav-glyph')].filter(Boolean).map(node => {
+        const style = getComputedStyle(node);
+        return [style.backgroundColor, style.backgroundImage, style.boxShadow];
+      });
+    }, selector);
+    for (const layer of layers) assert.deepEqual(layer, ['rgba(0, 0, 0, 0)', 'none', 'none'], selector);
+  };
   const has = (selector) => run(selector => !!document.querySelector(selector), selector);
   const click = async (selector) => {
     await waitFor(selector, () => has(selector));
@@ -80,6 +90,71 @@ try {
   if (!await run(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches
       && CSS.supports('backdrop-filter', 'blur(1px)'))) throw Error('Glass compositor unavailable in this test session');
   if (await has('#play-queue')) await click('#play-queue .queue-close');
+  if (process.env.LUMA_BENCHMARK === '1') {
+    const wc = win.webContents;
+    wc.setBackgroundThrottling(false);
+    const evaluate = run;
+    await click('.nav-group .nav-item:nth-child(1)');
+    await waitFor('home page', () => has('.home-now'));
+    console.log('Glass and Home ready');
+  const session = wc.debugger;
+  session.attach('1.3');
+  await session.sendCommand('Performance.enable');
+  const metrics = async () => Object.fromEntries((await session.sendCommand('Performance.getMetrics')).metrics.map(({name,value}) => [name, value]));
+  await delay(600);
+  async function measure(kind, i) {
+    await delay(320);
+    const before = await metrics();
+    const timing = await evaluate((kind) => new Promise(resolve => {
+      const rail = document.querySelector('.nav-group');
+      const tabs = Array.from(rail.querySelectorAll('.nav-item'));
+      const pane = document.querySelector('.main-pane');
+      const clock = document.querySelector('.player-bar .timeline .range');
+      const positionBefore = Number(clock?.value);
+      const frames = [];
+      const start = performance.now();
+      let priorFrame = start, count = 0, lastTab = -1;
+      const timer = kind === 'navigation' ? setInterval(() => {
+        const tab = Math.floor((performance.now() - start) / 500) % tabs.length;
+        tabs[tab].dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+        if (tab !== lastTab) { count++; lastTab = tab; }
+      }, 8) : kind === 'scroll' ? setInterval(() => {
+        pane.scrollTop = Math.abs(Math.sin((performance.now() - start) / 650)) * Math.min(650, pane.scrollHeight - pane.clientHeight);
+      }, 16) : 0;
+      const tick = (now) => {
+        frames.push(now - priorFrame);
+        priorFrame = now;
+        if (now - start < 3600) return requestAnimationFrame(tick);
+        clearInterval(timer);
+        const intervals = frames.slice(1).sort((a,b) => a-b);
+        resolve({ frames: intervals.length, p95: +intervals[Math.floor(intervals.length * .95)].toFixed(2), over25: intervals.filter(v => v > 25).length, targets: count, seconds: +(Number(clock?.value) - positionBefore).toFixed(2) });
+      };
+      requestAnimationFrame(tick);
+    }), kind);
+    const after = await metrics();
+    const keys = ['TaskDuration','ScriptDuration','RecalcStyleDuration','LayoutDuration','LayoutCount','RecalcStyleCount'];
+    const delta = Object.fromEntries(keys.map(k => [k, +((after[k]-before[k])*(k.endsWith('Duration')?1000:1)).toFixed(2)]));
+    console.log(JSON.stringify({ kind, run: i, ...timing, ...delta }));
+    if (kind === 'playing') assert.ok(timing.seconds > 2.8 && timing.seconds < 4.5, 'the player clock must advance at real speed');
+  }
+  for(let i=0;i<3;i++) {
+    await measure('navigation',i);
+    await measure('scroll',i);
+  }
+  const queueOn = await evaluate(() => document.querySelector('.queue-toggle').getAttribute('aria-pressed') === 'true');
+  if (!queueOn) await click('.queue-toggle');
+  await click('.player-bar .play-button');
+  await waitFor('benchmark playback', () => evaluate(() => Number(document.querySelector('.player-bar .timeline .range')?.value) > 0.3));
+  for(let i=0;i<3;i++) await measure('playing',i);
+  await click('.player-bar .play-button');
+  await delay(350);
+  const before = await evaluate(() => document.querySelector('.player-bar .timeline .range').value);
+  await delay(440);
+  assert.equal(await evaluate(() => document.querySelector('.player-bar .timeline .range').value), before);
+  session.detach();
+    app.exit(0);
+    return;
+  }
   const point = selector => run(selector => {
     const node = document.querySelector(selector);
     clearInterval(window.qaPointerMotion);
@@ -93,7 +168,7 @@ try {
     const style = getComputedStyle(node, pseudo);
     const rect = node.getBoundingClientRect();
     const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
-    return { x: pseudo ? matrix.m41 : rect.x + rect.width / 2, y: rect.y,
+    return { x: pseudo ? matrix.m41 : rect.x + rect.width / 2, y: pseudo ? matrix.m42 : rect.y,
       opacity: Number(style.opacity), passive: style.pointerEvents === 'none',
       filter: style.backdropFilter, radius: style.borderTopLeftRadius };
   }, selector, pseudo);
@@ -102,7 +177,7 @@ try {
       const item = document.querySelector(target);
       if (!item) return null;
       const bounds = item.getBoundingClientRect();
-      if (pseudo) return { x: item.offsetLeft };
+      if (pseudo) return { x: item.offsetLeft, y: item.offsetTop };
       if (selector === '.sidebar-glass-lens') return { y: bounds.top };
       return { x: bounds.left + bounds.width / 2 };
     }, selector, target, pseudo);
@@ -116,6 +191,7 @@ try {
     const target = '.nav-group .nav-item:nth-child(2)';
     await nav(1);
     await waitOnTab(label + ' idle bottom', selector, home);
+    await assertLensOnly(home);
     await point(home);
     await waitFor(label + ' pointer activates bottom lens', async () => (await lensState(selector)).opacity > .8);
     const from = await lensState(selector);
@@ -193,6 +269,7 @@ try {
     const target = '.sidebar-shortcuts .radio-shortcut';
     await nav(1);
     await waitOnTab(label + ' idle sidebar', selector, home);
+    await assertLensOnly(home);
     await point(home);
     await waitFor(label + ' pointer lights sidebar', async () => (await lensState(selector)).opacity > .8);
     const first = await lensState(selector);
@@ -228,15 +305,26 @@ try {
     await click(home);
     await waitFor(label + ' Home tab', () => has(home + '[aria-current="page"]'));
     await waitOnTab(label + ' idle Home tabs', selector, home, '::before');
+    await assertLensOnly(home);
     await point(home);
     await waitFor(label + ' pointer lights Home tabs', async () => (await lensState(selector, '::before')).opacity > .8);
     const first = await lensState(selector, '::before');
-    const end = await run(selector => document.querySelector(selector).offsetLeft, target);
+    const end = await run(selector => {
+      const tab = document.querySelector(selector);
+      return { x: tab.offsetLeft, y: tab.offsetTop };
+    }, target);
     await point(target);
-    await waitFor(label + ' Home lens follows pointer', async () => {
-      const m = await lensState(selector, '::before');
-      return m.opacity > .25 && m.x > first.x + 1 && Math.abs(m.x - end) < 3;
-    });
+    let sample;
+    try {
+      await waitFor(label + ' Home lens follows pointer', async () => {
+        sample = await lensState(selector, '::before');
+        return sample.opacity > .25 && Math.hypot(sample.x - first.x, sample.y - first.y) > 1
+          && Math.abs(sample.x - end.x) < 3 && Math.abs(sample.y - end.y) < 3;
+      });
+    } catch (error) {
+      console.error(label, { first, end, sample });
+      throw error;
+    }
     assert.ok(await has(home + '[aria-current="page"]'));
     await stopPointer();
     await waitOnTab(label + ' Home lens returns after motion', selector, home, '::before');

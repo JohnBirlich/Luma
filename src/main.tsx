@@ -9,6 +9,7 @@ import './components/home.css';
 import './macos.css';
 import './liquid-glass.css';
 import './themes.css';
+import './track-art-scene.css';
 
 startDiagnostics();
 createRoot(document.getElementById('root')!).render(<App />);

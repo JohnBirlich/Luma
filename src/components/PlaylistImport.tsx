@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileMusic, FileText, FileUp, Link2, ListMusic, X } from 'lucide-react';
@@ -68,7 +69,7 @@ function MatchOptions({ title, choices, candidates, match, choice, change }: {
 }
 
 export function PlaylistImport({ collection, save, close }: {
-  collection: readonly Track[]; save(title: string, tracks: readonly Track[]): 'saved' | 'invalid' | 'playlist-limit' | 'online-limit'; close(): void;
+  collection: readonly Track[]; save(title: string, tracks: readonly Track[]): 'saved' | 'invalid' | 'playlist-limit' | 'online-limit' | 'storage-error'; close(): void;
 }) {
   const t = useText();
   const id = useId();
@@ -155,6 +156,7 @@ export function PlaylistImport({ collection, save, close }: {
   }
 
   return <dialog ref={dialog} className="playlist-import" aria-labelledby={id} onCancel={(event) => { event.preventDefault(); close(); }}>
+    <GlassDeckOptics id="luma-import-refraction" />
     <header className={`playlist-import-head${step === 1 ? ' is-first-step' : ''}`}>
       {step > 1 && <div className="online-mark" aria-hidden="true"><ListMusic size={20} /></div>}
       <div className="playlist-import-title">
@@ -243,6 +245,7 @@ export function PlaylistImport({ collection, save, close }: {
         const result = save(title, preview.items);
         if (result !== 'saved') setError(result === 'playlist-limit'
           ? 'Не удалось сохранить плейлист. Достигнут лимит плейлистов.'
+          : result === 'storage-error' ? 'Не удалось записать плейлист. Проверьте свободное место и повторите сохранение.'
           : result === 'online-limit' ? 'Достигнут лимит онлайн-ссылок. Пропустите часть онлайн-треков или освободите место в коллекции.'
             : 'Не удалось сохранить плейлист. Проверьте название и выбранные треки.');
       }}>{t('Сохранить плейлист')}</button>}

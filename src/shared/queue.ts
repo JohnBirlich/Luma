@@ -15,7 +15,19 @@ export function startQueue(ids: string[], currentId: string | null = ids[0] ?? n
 }
 
 export function appendToQueue(queue: QueueState, ids: string[]): QueueState {
-  const newIds = [...new Set(ids)].filter((id) => !queue.order.includes(id));
+  if (!ids.length) return queue;
+  const newIds: string[] = [];
+  if (ids.length === 1) {
+    if (queue.order.includes(ids[0])) return queue;
+    newIds.push(ids[0]);
+  } else {
+    const seen = new Set(queue.order);
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      newIds.push(id);
+    }
+  }
   if (!newIds.length) return queue;
   return {
     ...queue,
@@ -100,12 +112,13 @@ export function moveUpcoming(queue: QueueState, fromId: string, toId: string): Q
 }
 
 export function reconcileQueue(queue: QueueState, available: Set<string>): QueueState {
-  const order = [...new Set(queue.order.filter((id) => available.has(id)))];
-  const currentId = queue.currentId && order.includes(queue.currentId) ? queue.currentId : order[0] ?? null;
-  const before = queue.beforeShuffle && [...new Set(queue.beforeShuffle.filter((id) => order.includes(id)))];
+  const orderSet = new Set(queue.order.filter((id) => available.has(id)));
+  const order = [...orderSet];
+  const currentId = queue.currentId && orderSet.has(queue.currentId) ? queue.currentId : order[0] ?? null;
+  const before = queue.beforeShuffle && new Set(queue.beforeShuffle.filter((id) => orderSet.has(id)));
   return {
     order, currentId,
     repeat: queue.repeat,
-    beforeShuffle: before && order.length ? [...before, ...order.filter((id) => !before.includes(id))] : null,
+    beforeShuffle: before && order.length ? [...before, ...order.filter((id) => !before.has(id))] : null,
   };
 }

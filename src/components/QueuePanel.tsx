@@ -1,5 +1,6 @@
+import { useWindowRows } from './useWindowRows';
 import { useText } from '../i18n/context';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, ListMusic, MoreHorizontal, X } from 'lucide-react';
 import { formatCount } from '../shared/customization';
 import { formatTime, trackCount } from '../shared/media';
@@ -34,9 +35,18 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
   const [drag, setDrag] = useState<string>();
   const [over, setOver] = useState<string>();
   const [menu, setMenu] = useState<string>();
+  const panel = useRef<HTMLElement>(null);
+  function nudge(id: string, otherId: string, keyboard: boolean) {
+    move(id, otherId);
+    setMenu(undefined);
+    if (keyboard) requestAnimationFrame(() => {
+      panel.current?.querySelector<HTMLElement>('[data-queue-id="' + CSS.escape(id) + '"] .queue-options')?.focus();
+    });
+  }
+  const windowRows = useWindowRows<Track, HTMLOListElement>(upcoming, '.queue-body', 56, 55, true, drag ?? menu);
   function clearDrag() { setDrag(undefined); setOver(undefined); }
   return (
-    <aside className="queue-panel" id="play-queue" inert={exiting} data-exiting={exiting || undefined} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} tabIndex={modal ? -1 : undefined} aria-label={t("Очередь воспроизведения")}>
+    <aside ref={panel} className="queue-panel" id="play-queue" inert={exiting} data-exiting={exiting || undefined} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} tabIndex={modal ? -1 : undefined} aria-label={t("Очередь воспроизведения")}>
       <header className="queue-header">
         <div>
           <p className="overline">{t(foreignPlayback ? 'Воспроизведение Luma' : 'Воспроизведение')}</p>
@@ -59,9 +69,9 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
         </> : <div className="empty-queue"><ListMusic size={25} /><p>{t("Очередь пока пуста")}</p><button className="text-button" type="button" onClick={goToLibrary}>{t("К медиатеке")}</button></div>}
         {active && <div className="queue-next-heading"><p className="overline queue-section">{t("Далее")}</p><span>{formatCount(upcoming.length, fullNumbers, t.language).padStart(2, '0')}</span></div>}
         {active && !upcoming.length && <p className="no-next">{t("Следующих треков нет. Добавьте музыку из медиатеки.")}</p>}
-        {upcoming.length > 0 && <ol className="queue-list">
-          {upcoming.map((track, index) => (
-            <li className={`queue-row${drag === track.id ? ' dragging' : ''}${over === track.id && drag !== track.id ? ' drop-target' : ''}`} key={track.id}
+        {upcoming.length > 0 && <ol className="queue-list" {...(windowRows.virtual ? windowRows.containerProps : {})}>
+          {windowRows.entries.map(index => { const track = upcoming[index]; return (
+            <li {...windowRows.meta(index)} data-queue-id={track.id} className={`queue-row${drag === track.id ? ' dragging' : ''}${over === track.id && drag !== track.id ? ' drop-target' : ''}`} key={track.id}
               onDragOver={(event) => {
                 if (!drag || !event.dataTransfer.types.includes(DROP_TYPE)) return;
                 event.preventDefault();
@@ -96,14 +106,14 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
                 title={t("Действия с треком")} onClick={() => setMenu((id) => id === track.id ? undefined : track.id)}><MoreHorizontal size={16} /></button>
               {menu === track.id && <div className="queue-menu" role="group" aria-label={t("Порядок: {0}", track.title)}>
                 <button type="button" className="icon-button" aria-label={t("Поднять {0}", track.title)} title={t("Выше")} disabled={!index}
-                  onClick={() => { move(track.id, upcoming[index - 1].id); setMenu(undefined); }}><ArrowUp size={15} /></button>
+                  onClick={(event) => nudge(track.id, upcoming[index - 1].id, event.detail === 0)}><ArrowUp size={15} /></button>
                 <button type="button" className="icon-button" aria-label={t("Опустить {0}", track.title)} title={t("Ниже")} disabled={index === upcoming.length - 1}
-                  onClick={() => { move(track.id, upcoming[index + 1].id); setMenu(undefined); }}><ArrowDown size={15} /></button>
+                  onClick={(event) => nudge(track.id, upcoming[index + 1].id, event.detail === 0)}><ArrowDown size={15} /></button>
                 <button type="button" className="icon-button" aria-label={t("Убрать {0} из очереди", track.title)} title={t("Убрать из очереди")}
                   onClick={() => { remove(track.id); setMenu(undefined); }}><X size={15} /></button>
               </div>}
             </li>
-          ))}
+          ); })}
         </ol>}
       </div>
       <div className="queue-tip"><GripVertical size={15} /><span>{t("Перетащите трек, чтобы изменить порядок")}</span></div>

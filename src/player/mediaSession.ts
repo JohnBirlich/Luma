@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { APP_NAME } from '../shared/app-info';
 import { mediaArtwork } from './mediaArtwork';
+import type { PlaybackClock } from './playbackClock';
 import type { Track } from '../shared/media';
 
 export function useMediaSession(
@@ -11,6 +12,7 @@ export function useMediaSession(
   actions: Partial<Record<MediaSessionAction, MediaSessionActionHandler>>,
   publishTrack = true,
   titleOverride?: string,
+  progress?: PlaybackClock,
 ) {
   const session = navigator.mediaSession;
   const { id, title, artist, album, artworkUrl, fallbackArtworkUrl } = track ?? {};
@@ -47,7 +49,9 @@ export function useMediaSession(
     if (!session) return;
     session.playbackState = track ? playing ? 'playing' : 'paused' : 'none';
     if (typeof session.setPositionState !== 'function') return;
-    if (track && duration > 0) session.setPositionState({ duration, position: Math.min(elapsed, duration), playbackRate: 1 });
-    else session.setPositionState();
-  }, [session, track, playing, elapsed, duration]);
+    if (!track || !Number.isFinite(duration) || duration <= 0) { session.setPositionState(); return; }
+    const updatePosition = () => session.setPositionState({ duration, position: Math.min(progress?.read() ?? elapsed, duration), playbackRate: 1 });
+    updatePosition();
+    return progress?.subscribe(updatePosition);
+  }, [session, track, playing, elapsed, duration, progress]);
 }

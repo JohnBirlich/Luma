@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Link2, Play, X } from 'lucide-react';
 import { useText } from '../i18n/context';
@@ -42,6 +43,7 @@ export function MusicLinkDialog({ initial = '', connected, disabled, close, choo
     finally { if (!active.signal.aborted) setBusy(false); }
   }
   return <dialog className="music-link-dialog" ref={dialog} aria-labelledby={id} onCancel={(event) => { event.preventDefault(); close(); }}>
+    <GlassDeckOptics id="luma-link-refraction" />
     <header className="dialog-header">
       <div className="online-mark" aria-hidden="true"><Link2 size={19} /></div>
       <h2 id={id}>{t('Открыть музыкальную ссылку')}</h2>

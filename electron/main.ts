@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
@@ -30,7 +30,6 @@ import { DesktopLabs } from './labs.js';
 import { credentialStorage } from './credential-storage.js';
 import { createOnlineExporter } from './online-export.js';
 import { MAIN_MINIMUM, widgetController } from './desktop-widget.js';
-import { bindMacWindowCorners } from './window-corners.js';
 import { bindWindowMinimum } from './window-size.js';
 import { createMetadataService, validAcoustidClient } from '../src/shared/metadata-service.js';
 import { createMusicBrainzLookup } from '../src/shared/musicbrainz.js';
@@ -44,6 +43,7 @@ import { LATEST_RELEASE_API, readSignerSha256 } from '../src/shared/release-upda
 import { readSharedPlaylist } from '../src/shared/playlist-share.js';
 import { APP_ORIGIN, DesktopLibrary } from './library.js';
 import { DesktopDiscord } from './discord-presence.js';
+import { EdgeMedia } from './edge-media.js';
 import { DesktopFloatOutput } from './float-output.js';
 import { StreamCache } from './stream-cache.js';
 import { isAppPage as isAppPageAt } from './app-page.js';
@@ -73,10 +73,12 @@ let journal: DesktopDiagnostics | undefined;
 let updates: WindowsUpdates | undefined;
 let pendingMusicLink = musicLinkArgument(process.argv.slice(1));
 let desktopWidget: ReturnType<typeof widgetController> | undefined;
-let windowCorners: ReturnType<typeof bindMacWindowCorners> | undefined;
 let changeFullscreen: ((fullscreen: boolean) => void) | undefined;
 const floatOutput = new DesktopFloatOutput(process.platform === 'win32' ? (app.isPackaged
   ? join(process.resourcesPath, 'audio', 'LumaFloat.exe') : join(app.getAppPath(), 'dist-native', 'LumaFloat.exe')) : undefined);
+const edgeMedia = process.platform === 'win32' && process.arch === 'x64' ? new EdgeMedia(app.isPackaged
+  ? join(process.resourcesPath, 'audio', 'LumaEdgeMedia.exe')
+  : join(app.getAppPath(), 'dist-native', 'LumaEdgeMedia.exe')) : undefined;
 const discord = new DesktopDiscord(process.platform === 'win32');
 const vkCovers = new VkCoverCache(() => join(app.getPath('userData'), 'vk-listen-covers'));
 const labs = new DesktopLabs(() => join(app.getPath('userData'), 'labs.json'));
@@ -109,6 +111,18 @@ function appWindow(event: IpcMainInvokeEvent): BrowserWindow {
 
 function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInfo, lastfm: DesktopLastFm, cache: StreamCache, music: DesktopMusicServices) {
   bindProviderIpc(appWindow, library, music, info.version);
+  ipcMain.handle('edge-media:request', (event, command, revision, artRevision, target) => {
+    appWindow(event);
+    return edgeMedia?.request(command, revision, artRevision, target) ?? null;
+  });
+  ipcMain.handle('edge-media:open-spotify', (event) => {
+    appWindow(event);
+    return shell.openExternal('microsoft-edge:https://open.spotify.com/');
+  });
+  ipcMain.handle('edge-media:close', (event) => {
+    appWindow(event);
+    edgeMedia?.close();
+  });
   floatOutput.onLost = () => {
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('float:lost');
   };
@@ -370,7 +384,6 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('window:minimize', (event) => appWindow(event).minimize());
   ipcMain.handle('window:toggle-maximize', (event) => {
     const owner = appWindow(event);
-    windowCorners?.beforeBoundsChange();
     if (owner.isMaximized()) owner.unmaximize();
     else owner.maximize();
   });
@@ -380,17 +393,10 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     if (typeof fullscreen !== 'boolean') throw new TypeError('Expected a fullscreen state');
     changeFullscreen?.(fullscreen);
   });
-  ipcMain.handle('window:mac-rounded', (event, enabled: unknown) => {
-    appWindow(event);
-    if (typeof enabled !== 'boolean') throw new TypeError('Expected a window theme state');
-    windowCorners?.setEnabled(enabled);
-  });
   ipcMain.handle('window:widget', (event, enabled: unknown) => {
     appWindow(event);
     if (typeof enabled !== 'boolean') throw new TypeError('Expected widget state');
-    windowCorners?.beforeBoundsChange();
     const shown = desktopWidget?.toggle(enabled) ?? false;
-    windowCorners?.setWidget(shown);
     return shown;
   });
   ipcMain.handle('window:close', (event) => appWindow(event).close());
@@ -399,7 +405,7 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
 async function createWindow() {
   const owner = new BrowserWindow({
     title: APP_NAME, width: 1440, height: 900, minWidth: MAIN_MINIMUM[0], minHeight: MAIN_MINIMUM[1],
-    frame: false, hasShadow: true, show: false, backgroundColor: '#101116',
+    frame: false, roundedCorners: false, hasShadow: true, show: false, backgroundColor: '#101116',
     webPreferences: {
       preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
       nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true,
@@ -408,13 +414,12 @@ async function createWindow() {
   });
   if (process.platform === 'win32') {
     bindWindowMinimum(owner, MAIN_MINIMUM);
-    windowCorners = bindMacWindowCorners(owner, screen);
   }
   owner.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) { discord.stop(); void floatOutput.stop(); }
+    if (isMainFrame && !isSameDocument) { edgeMedia?.close(); discord.stop(); void floatOutput.stop(); }
   });
-  owner.webContents.on('render-process-gone', () => { vkSite.close(); webSites.close(); discord.stop(); void floatOutput.stop(); });
-  owner.once('closed', () => { discord.stop(); void floatOutput.stop(); });
+  owner.webContents.on('render-process-gone', () => { vkSite.close(); webSites.close(); edgeMedia?.close(); discord.stop(); void floatOutput.stop(); });
+  owner.once('closed', () => { edgeMedia?.close(); discord.stop(); void floatOutput.stop(); });
   window = owner;
   desktopWidget = widgetController(owner);
   // Reserve the chord inside Luma only, before Chromium can handle Ctrl+Shift+R as reload.
@@ -457,7 +462,6 @@ async function createWindow() {
       transitioning = true;
       settle = setTimeout(() => { transitioning = false; }, 3000);
     }
-    windowCorners?.beforeBoundsChange();
     owner.setFullScreen(goal);
   }
   changeFullscreen = (fullscreen) => { goal = fullscreen; applyFullscreen(); };
@@ -473,7 +477,7 @@ async function createWindow() {
   owner.on('closed', () => {
     clearTimeout(settle);
     webSites.close();
-    if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; windowCorners = undefined; }
+    if (window === owner) { window = null; changeFullscreen = undefined; desktopWidget = undefined; }
   });
   // Publish a bounded relative movement, never screen coordinates or pointer data.
   let previousMotion = owner.getBounds();

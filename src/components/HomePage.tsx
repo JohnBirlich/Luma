@@ -20,6 +20,7 @@ import { Discovery } from './Discovery';
 import { MyPlaylists } from './MyPlaylists';
 import type { LumaPlaylist } from '../shared/luma-playlists';
 import { SceneBackground } from './SceneBackground';
+import { GlassDeckOptics, GlassHubOptics } from './GlassNavOptics';
 
 import { RadioStations } from './RadioStations';
 import type { RadioBrowserStation } from '../shared/radio-browser';
@@ -37,10 +38,12 @@ const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Му�
 export type HomeTab = keyof typeof TABS | 'radio';
 interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
   tab: HomeTab;
+  glassOptics?: boolean;
   query: string;
   selectTab(tab: HomeTab): void;
   setQuery(value: string): void;
   nowPlaying: ReactNode;
+  spotifySource?: ReactNode;
   lyrics: ReactNode;
   tracks: Track[];
   recent: Track[];
@@ -48,6 +51,7 @@ interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
   openRecent(): void;
   openVkRecent?(url: string): void;
   vkActions?: VkHistoryActions;
+  playVkMix?(): Promise<void>;
   /** VK Music playback for the mix and «Собрано в Luma» tiles, once the VK account is signed in. */
   playVkCollection?(kind: VkCollection, name?: string): Promise<boolean>;
   stationIds: ReadonlySet<string>;
@@ -148,6 +152,9 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
       seed: Math.floor(Math.random() * (2 ** 32)) }));
   }
   return <div className={`page home-page${vkTab && (vkSite?.view || webSite?.view) ? ' home-page-vk' : ''}`}>
+    {!term && (tab === 'home' || tab === 'mine') && <GlassDeckOptics id="luma-home-shelf-refraction" />}
+    {vkTab && <GlassDeckOptics id="luma-provider-refraction" />}
+    {props.glassOptics && <GlassHubOptics />}
     <header className="hub-masthead">
       {!vkTab && <div className="hub-heading"><div>
         <p className="overline page-kicker"><span />{t('Ваша коллекция')}</p>
@@ -177,13 +184,13 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
       autoCatalogSearch={props.autoCatalogSearch} changeAutoCatalogSearch={props.changeAutoCatalogSearch} /> : <>
       {tab === 'home' && <>
         <div className="hub-lead">{props.nowPlaying}<section className="hub-hero" aria-labelledby="hub-mix-title">
-          <SceneBackground effect="mix-flow" strength={1} animate={props.motion} visible={visible && props.motion} />
+          <SceneBackground mixBanner effect="mix-flow" strength={1} animate={props.motion} visible={visible && props.motion} />
           <div className="hub-hero-inner"><p className="overline hub-hero-kicker"><AudioLines size={14} /> {t('Музыка Luma')} <span /> {demoMix ? t('Демоколлекция') : t('В вашей медиатеке')}</p>
             <h2 id="hub-mix-title">{t('Слушать микс Luma')}</h2>
             <p>{demoMix ? t('Попробуйте плеер на встроенной коллекции.') : t('Подборка из вашей музыки, избранного и истории.')}</p>
             <div className="hub-hero-controls">
               <button type="button" className="hub-hero-play" onClick={() => mix(mixType)} disabled={props.busy || !mixReady} aria-label={t('Слушать микс Luma')}><Play size={22} fill="currentColor" /></button>
-              {props.playVkCollection && <button type="button" className="button outline-button" disabled={props.busy} onClick={() => { void props.playVkCollection?.('mix'); }}><Play size={15} />{t('Слушать микс VK')}</button>}
+              {props.playVkMix && <button type="button" className="button outline-button" disabled={props.busy || !props.connected} onClick={() => { void props.playVkMix?.(); }}><Play size={15} />{t('Слушать микс VK')}</button>}
               <button type="button" className="button outline-button" aria-expanded={tune} aria-controls="hub-mix-tune" onClick={() => setTune(!tune)}><Settings2 size={16} />{t('Настроить')}</button>
               {!sources.length && <button type="button" className="button primary-button" disabled={props.busy} onClick={addMusic}>{t('Добавить музыку')}</button>}
             </div>
@@ -196,11 +203,11 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
           </div>
         </section></div>
         {props.lyrics}
-        <Shelf title={t('Мои треки')} detail={!mine.length && data.demos.length ? t('Пока здесь встроенные демотреки.') : undefined} action={<button type="button" className="text-button" onClick={() => selectTab('mine')}>{t('Показать все')}<ChevronRight size={15} /></button>}>
+        <Shelf className="home-tracks-shelf" title={t('Мои треки')} detail={!mine.length && data.demos.length ? t('Пока здесь встроенные демотреки.') : undefined} action={<button type="button" className="text-button" onClick={() => selectTab('mine')}>{t('Показать все')}<ChevronRight size={15} /></button>}>
           {(mine.length || data.demos.length) ? <TrackRows {...rows} tracks={(mine.length ? mine : data.demos).slice(0, 9)} strip />
             : <p className="hub-note">{t('Добавьте аудиофайлы, чтобы начать.')}</p>}
         </Shelf>
-        <Shelf title={t('Собрано в Luma')} detail={t('Подборки без передачи истории на сервер.')}>
+        <Shelf className="home-collected-shelf" title={t('Собрано в Luma')} detail={t('Подборки без передачи истории на сервер.')}>
           <div className="hub-rail hub-mix-rail">
             <Tile title={t('Для вас')} description={props.playVkCollection ? t('Микс Luma для вас') : demoMix ? t('Демоколлекция') : t('По вашим прослушиваниям')} color="blue"
               onClick={() => playVkOr('for-you', () => mix('library'))} disabled={props.busy || (!props.playVkCollection && !sources.length)} />
@@ -212,7 +219,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
               onClick={() => playVkOr('favorites', () => mix('favorites'))} disabled={props.busy || (!props.playVkCollection && !favoriteOptions)} />
           </div>
         </Shelf>
-        {props.vkRecent.length > 0 && <Shelf title={t('Недавно в VK Музыке')}
+        {props.vkRecent.length > 0 && <Shelf className="home-history-shelf" title={t('Недавно в VK Музыке')}
           action={<button type="button" className="text-button" onClick={props.openRecent}>{t('Вся история')}<ChevronRight size={15} /></button>}>
           <VkHistoryRows entries={props.vkRecent.slice(0, 4)} open={props.openVkRecent} actions={props.vkActions} />
         </Shelf>}
@@ -224,7 +231,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
         <MyPlaylists items={props.playlists} byId={props.playlistTracks} collection={tracks} {...rows} busy={props.busy}
           connected={connected} playAll={props.playCatalog} save={props.savePlaylist} remove={props.removePlaylist} openImport={props.openPlaylistImport}
           share={props.sharePlaylist} seedFavorites={props.seedFavorites} openFavorites={props.openFavorites} />
-        <Shelf title={t('Мои треки')} action={<button type="button" className="text-button" onClick={openLibrary}>{t('Медиатека')}<ChevronRight size={15} /></button>}>
+        <Shelf className="home-tracks-shelf" title={t('Мои треки')} action={<button type="button" className="text-button" onClick={openLibrary}>{t('Медиатека')}<ChevronRight size={15} /></button>}>
           {mine.length ? <TrackRows {...rows} tracks={mine.slice(0, 24)} /> : <p className="hub-note">{t('Добавьте аудиофайлы, чтобы начать.')}</p>}
         </Shelf>
         {!mine.length && data.demos.length > 0 && <Shelf title={t('Демоколлекция')}><TrackRows {...rows} tracks={data.demos} strip /></Shelf>}
@@ -232,7 +239,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
       {tab === 'radio' && <RadioStations saved={props.stationIds} activeId={currentId} loading={props.loading} playing={playing} busy={props.busy}
         connected={connected} toggleSave={props.saveStation} play={play} tuneDiscovered={props.tuneDiscoveredStation} />}
       {tab === 'vk' && <VkSitePanel controller={vkSite} connected={connected} close={closeVk} />}
-      {webTab && <WebSitePanel controller={webSite} connected={connected} close={closeWebSite} />}
+      {webTab && (tab === 'spotify' && props.spotifySource ? props.spotifySource : <WebSitePanel controller={webSite} connected={connected} close={closeWebSite} />)}
     </>}
     {!vkTab && <footer className="hub-footer"><Headphones size={14} />{t('Для миксов Luma не нужен аккаунт.')}</footer>}
   </div>;

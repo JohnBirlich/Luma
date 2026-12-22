@@ -20,7 +20,7 @@ asarUnpack:
 extraResources:
   - from: dist-native
     to: audio
-    filter: [LumaFloat.exe]
+    filter: [LumaFloat.exe, LumaEdgeMedia.exe]
 extraFiles:
   - from: dist-native
     to: .

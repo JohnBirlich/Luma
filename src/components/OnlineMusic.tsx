@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import type { Text } from '../i18n/text';
 import { useText } from '../i18n/context';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -148,6 +149,7 @@ export function OnlineSearch({ query, visible, autoCatalogSearch, changeAutoCata
   const searchLabel = t(autoCatalogSearch ? 'Повторить поиск' : 'Искать во всех каталогах');
   const SearchIcon = autoCatalogSearch ? RotateCw : Search;
   return <>{renderLibrary(library.filter(({ id }) => !bundledIds.has(id)))}<section className="online-panel catalog-search" aria-labelledby="online-title">
+    <GlassDeckOptics id="luma-catalog-refraction" />
     <header className="catalog-header">
       <h2 id="online-title"><Globe2 size={17} aria-hidden="true" />{t('Онлайн-каталоги')}</h2>
       <div className="catalog-controls">

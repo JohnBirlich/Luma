@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { liquidGlassEnabled } from '../shared/customization';
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
@@ -23,6 +24,7 @@ import { WidgetPreview } from './DesktopWidget';
 import { MenuGroup, MenuItem } from './Menu';
 import { VolumeControl } from './PlaybackControls';
 import type { VolumeProps } from './PlaybackControls';
+import { isStaticScene } from '../shared/scene-motion';
 import { NowPlayingOptions } from './NowPlayingOptions';
 import { SceneBackground } from './SceneBackground';
 import { MusicServiceSettings } from './MusicServiceSettings';
@@ -88,7 +90,7 @@ function ThemePreview({ appearance, track, tint }: { appearance: Appearance; tra
       <div className="settings-preview-window">
         <div className="settings-preview-chrome" aria-hidden="true"><AudioLines size={13} /><span>{APP_NAME}</span><i /><i /><i /></div>
         <div data-effect={appearance.effect} className={`settings-preview-hero settings-preview-${appearance.hero}`} style={{ '--sample-tone': tint, '--scene-tone': tint } as CSSProperties}>
-          <SceneBackground effect={appearance.effect} tone={track ? tint : undefined} strength={appearance.effectStrength} tempo={appearance.effectTempo} animate={appearance.motion} visible={appearance.motion} />
+          <SceneBackground effect={appearance.effect} track={appearance.effect === 'track-art' ? track : undefined} tone={track ? tint : undefined} strength={appearance.effectStrength} tempo={appearance.effectTempo} animate={appearance.motion} visible={appearance.motion} />
           {appearance.effect === 'off' && picture && appearance.hero !== 'vinyl' && appearance.hero !== 'center' && <img src={picture} alt="" />}
           {appearance.hero === 'center' && <Artwork track={track} className="settings-preview-center-art" />}
           {appearance.hero === 'vinyl' && <VinylRecord className="settings-preview-record" track={track} animate={appearance.motion} />}
@@ -292,6 +294,7 @@ export function SettingsPage(props: SettingsProps) {
   };
   return (
     <div className="page settings-page" ref={root}>
+      <GlassDeckOptics id="luma-settings-refraction" />
       <header className="page-header settings-header">
         <button type="button" className="icon-button settings-back" aria-label={section ? t("Назад к настройкам") : t("Вернуться на вкладку")} title={t("Назад")} onClick={back}><ArrowLeft size={19} /></button>
         <div><p className="overline page-kicker"><span />{section ? t("Настройки") : t("Ваш плеер")}</p><h1 ref={heading} tabIndex={-1}>{t(section?.label ?? "Настройки")}</h1></div>
@@ -365,11 +368,11 @@ export function SettingsPage(props: SettingsProps) {
           </>}
           {section?.id === 'now' && <>
             <SettingCard title={t("Экран «Сейчас играет»")}>
-              <NowPlayingOptions appearance={appearance} change={changeAppearance} />
+              <NowPlayingOptions appearance={appearance} change={changeAppearance} track={props.previewTrack} />
               <ToggleRow title={t("Адаптивный цвет контента")} detail={t("Фон и подсветка берут цвет обложки. Если выключено, используется акцент темы.")} enabled={appearance.coverColors} change={() => changeAppearance({ ...appearance, coverColors: !appearance.coverColors })} />
-              <ToggleRow title={t("Реакция на музыку")} detail={t("Спектр и свет в некоторых фонах откликаются на локальный трек. При отключении остаётся обычная анимация.")} enabled={appearance.audioReactive} change={() => changeAppearance({ ...appearance, audioReactive: !appearance.audioReactive })} />
+              <ToggleRow title={t("Реакция на музыку")} detail={t("Спектр и свет в некоторых фонах откликаются на локальный трек. При отключении остаётся обычная анимация.")} enabled={appearance.audioReactive} disabled={appearance.effect === 'track-art'} change={() => changeAppearance({ ...appearance, audioReactive: !appearance.audioReactive })} />
               <label className="setting-row select-row"><span><strong>{t("Темп фона")}</strong><small>{t("Скорость анимации, не скорость песни.")}</small></span>
-                <select value={appearance.effectTempo} disabled={appearance.effect === 'off'} onChange={(event) => changeAppearance({ ...appearance, effectTempo: event.currentTarget.value as EffectTempo })}>
+                <select value={appearance.effectTempo} disabled={isStaticScene(appearance.effect)} onChange={(event) => changeAppearance({ ...appearance, effectTempo: event.currentTarget.value as EffectTempo })}>
                   {Object.entries(EFFECT_TEMPOS).map(([id, { label }]) => <option key={id} value={id}>{t(label)}</option>)}
                 </select>
               </label>

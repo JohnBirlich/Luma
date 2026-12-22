@@ -548,52 +548,57 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   }
 
   const artwork: string[] = [];
+  const artworkSizes: number[] = [];
   const host = new RegExp(artworkHost);
   const isCdn = (src: string) => {
     const url = src.length <= 2_048 && URL.parse(src);
     return !!url && url.protocol === 'https:' && !url.username && !url.password && !url.port && host.test(url.hostname);
   };
-  const push = (src: string) => { if (artwork.length < 12 && isCdn(src) && !artwork.includes(src)) artwork.push(src); };
+  const push = (src: string, pixels = 0) => {
+    if (!isCdn(src)) return;
+    const index = artwork.indexOf(src);
+    if (index >= 0) artworkSizes[index] = Math.max(artworkSizes[index], pixels);
+    else if (artwork.length < 12) { artwork.push(src); artworkSizes.push(pixels); }
+  };
   if (metadata && matches(metadata)) {
-    const score = (sizes = '') => {
-      const px = Math.max(0, ...[...sizes.slice(0, 120).matchAll(/\b(\d{1,4})x(\d{1,4})\b/g)].map((match) => Math.min(Number(match[1]), Number(match[2]))));
-      return px >= 640 && px <= 1400 ? 2200 - px : px < 640 ? px : -1;
-    };
-    // Every rendition Media Session exposes, sharpest first: the host keeps the
-    // largest address so the hero is not upscaled from a thumbnail.
-    for (const image of [...metadata.artwork.slice(0, 12)].sort((a, b) => score(b.sizes) - score(a.sizes))) {
-      if (artwork.length < 4) push(image.src);
+    const size = (sizes = '') => Math.max(0, ...[...sizes.slice(0, 120).matchAll(/\b(\d{1,4})x(\d{1,4})\b/g)]
+      .map((match) => Math.min(Number(match[1]), Number(match[2]))));
+    const images = metadata.artwork.slice(0, 12).map((image) => ({ src: image.src, pixels: size(image.sizes) }));
+    for (const image of images.sort((a, b) => b.pixels - a.pixels)) {
+      if (artwork.length < 4) push(image.src, image.pixels);
     }
   }
-  // srcset holds the same picture at several densities; the widest candidate is
-  // the one worth requesting.
-  const widest = (img: HTMLImageElement) => [...(img.getAttribute('srcset') ?? '').split(',')]
-    .map(entry => entry.trim().split(/\s+/))
-    .sort((a, b) => (Number.parseFloat(b[1]) || 0) - (Number.parseFloat(a[1]) || 0))
-    .map(entry => entry[0]).filter(Boolean);
   const sources = (cover: Element) => {
     const img = cover instanceof HTMLImageElement ? cover : cover.querySelector('img');
     const background = getComputedStyle(cover).backgroundImage;
-    return [...(img && readable(img) ? [...widest(img), img.currentSrc || img.src] : []),
-      ...Array.from(background.matchAll(/url\(["']?(https:\/\/[^"'()\s]+)["']?\)/g), match => match[1])].filter(isCdn);
+    const renditions = img && readable(img) ? (img.getAttribute('srcset') ?? '').split(',')
+      .map(entry => entry.trim().split(/\s+/))
+      .sort((a, b) => (Number.parseFloat(b[1]) || 0) - (Number.parseFloat(a[1]) || 0))
+      .map(([src, descriptor = '']) => ({ src, pixels: /^\d{1,4}w$/u.test(descriptor) ? Number.parseInt(descriptor, 10) : 0 })) : [];
+    if (img && readable(img)) renditions.push({ src: img.currentSrc || img.src, pixels: 0 });
+    for (const match of background.matchAll(/url\(["']?(https:\/\/[^"'()\s]+)["']?\)/g)) {
+      renditions.push({ src: match[1], pixels: 0 });
+    }
+    return renditions.filter(({ src }) => isCdn(src));
   };
   for (const root of relevant) {
-    for (const cover of [...root.querySelectorAll(coverSelector)].filter(readable).slice(0, 8)) sources(cover).forEach(push);
+    for (const cover of [...root.querySelectorAll(coverSelector)].filter(readable).slice(0, 8)) sources(cover).forEach(({ src, pixels }) => push(src, pixels));
   }
   // An unmarked thumbnail is usable only in the recognized full transport, and
   // only if it is unambiguous. Never scan the catalogue for arbitrary covers.
   if (primary && (!picked.some(({ root }) => root === primary) || relevant.includes(primary)) && title) {
     const images = [...primary.querySelectorAll('img, [style*="background-image"]')].filter(el => visible(el) && !el.closest('[class*="Avatar"], [class*="avatar"]')).slice(0, 12);
-    const covers = new Set(images.flatMap(sources));
-    if (covers.size === 1) [...covers].forEach(push);
+    const sourcesSeen = images.flatMap(sources);
+    const covers = new Set(sourcesSeen.map(({ src }) => src));
+    if (covers.size === 1) sourcesSeen.forEach(({ src, pixels }) => push(src, pixels));
   }
-  if (row) sources(row.image).forEach(push);
+  if (row) sources(row.image).forEach(({ src, pixels }) => push(src, pixels));
   return { title, artist, link, playing, previous: !!controls.previous, toggle: !!controls.toggle, next: !!controls.next, timeline,
     hasShuffle: !!controls.shuffle, hasRepeat: !!controls.repeat,
     shuffle: controls.shuffle && queueSwitch(controls.shuffle, 'shuffle'), repeat: repeatMode(),
     favorite: controls.favorite && (active(controls.favorite) || /^(?:удалить|remove) /i.test(label(controls.favorite)) || !!controls.favorite.querySelector('svg[class*="vkuiIcon--done_"]')),
     liked: controls.like && filled(controls.like, 'like'), disliked: controls.dislike && filled(controls.dislike, 'dislike'),
-    volume: volume && (volume.input.valueAsNumber - volume.min) / (volume.max - volume.min), canMute: !!controls.mute, artwork };
+    volume: volume && (volume.input.valueAsNumber - volume.min) / (volume.max - volume.min), canMute: !!controls.mute, artwork, artworkSizes };
 }
 
 export const inspectVkPlayer = (action: VkPlaybackAction | 'seek' | null = null, ratio?: number, gesture: 'click' | 'pointer' | 'trusted' = 'click', expectedLink?: string) =>

@@ -655,8 +655,8 @@
       --liquid-dock: linear-gradient(168deg, #ffffffeb, #edf5ffc2 48%, #d7e5f799), #f6faff2f;
       --liquid-sheet: linear-gradient(150deg, #ffffffed, #eaf2fadb 54%, #f1f7ffe6);
       --liquid-reading: linear-gradient(146deg, #ffffffee 0 22%, #f0f5fce3 100%);
-      --liquid-filter: blur(26px) saturate(1.34);
-      --liquid-sheet-filter: blur(14px) saturate(1.18);
+      --liquid-filter: blur(18px) saturate(1.34);
+      --liquid-sheet-filter: blur(10px) saturate(1.18);
     }
   }
 }
@@ -847,7 +847,7 @@
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-layout='glass'][data-liquid-glass] {
       --dock-glass: linear-gradient(148deg, #f8fcff75, #e5f1ff68 58%, #d7e9ff70);
-      --dock-glass-filter: blur(10px) contrast(.56) saturate(1.4) brightness(1.12);
+      --dock-glass-filter: blur(7px) contrast(.56) saturate(1.4) brightness(1.12);
       --dock-glass-edge: #ffffffd9;
       --dock-glass-depth: inset 0 1px 2px #ffffffd4, inset 0 -1px 2px #86a9d24a, 0 6px 16px -6px #243a5a66;
       --dock-label: #10243d;
@@ -891,11 +891,6 @@
       .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .nav-copy {
         color: var(--dock-label);
         font-weight: 650;
-      }
-      .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .nav-item[aria-current='page'] {
-        border-color: #ffffffa8;
-        background: linear-gradient(155deg, #f7fcff69, #d7eaff45);
-        box-shadow: inset 0 1px 1px #ffffffa6, 0 2px 6px -4px #30568174;
       }
       .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .nav-item[aria-current='page'] .nav-glyph {
         background: transparent;
@@ -992,11 +987,11 @@
     .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero-with-effect .hero-track {
       text-shadow: 0 1px 5px #090e1f;
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off']) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']) {
       background: radial-gradient(ellipse at 33% 62%, color-mix(in srgb, var(--immersive-tone), #17101d 72%), #141724 85%);
     }
-    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off']) > .immersive-scrim {
-      background: linear-gradient(180deg, #15233a2e, transparent 26% 76%, #15233a3c);
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']) > .immersive-scrim {
+      background: linear-gradient(0deg, #100c19a0, #140e1b08 38%, #140e1b12 70%, #130e1ca6), linear-gradient(90deg, #0f0b1644, transparent 46%, #0f0b1638);
     }
     .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage) {
       --text: #f7faff;
@@ -1156,4 +1151,211 @@
   .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'][data-effect]::after,
   .desktop-widget[data-widget-layout='macos'][data-widget-background='blur'][data-effect] > :is(.widget-backdrop, .scene-background) { display: none; }
   [data-layout='glass'] .nav-item[aria-current='page'] { outline: 1px solid Highlight; outline-offset: -2px; }
+}
+
+/* macOS widget: one rounded lens, with a separate optical rim and crisp controls. */
+.desktop-widget[data-widget-layout='macos'] {
+  grid-template: 19px minmax(0, 1fr) 32px 32px / clamp(42px, 17%, 68px) minmax(0, 1fr) auto;
+  column-gap: clamp(8px, 3vw, 16px);
+  row-gap: 3px;
+  padding: 5px clamp(14px, 5vw, 24px) 9px;
+  border-radius: 30px;
+}
+.desktop-widget[data-widget-layout='macos'] .widget-chrome > span { visibility: hidden; }
+.desktop-widget[data-widget-layout='macos'] .widget-window-buttons {
+  margin-left: 0;
+  opacity: .64;
+}
+.desktop-widget[data-widget-layout='macos'] .widget-window-buttons:is(:hover, :focus-within) { opacity: 1; }
+.desktop-widget[data-widget-layout='macos'] .widget-track .artwork {
+  grid-area: 2 / 1;
+  border-radius: 16px;
+  border: 0;
+}
+.desktop-widget[data-widget-layout='macos'] .widget-copy {
+  grid-area: 2 / 2;
+  align-self: center;
+  padding-bottom: 0;
+}
+.desktop-widget[data-widget-layout='macos'] .widget-copy strong { font-size: clamp(14px, 4vw, 19px); font-weight: 650; }
+.desktop-widget[data-widget-layout='macos'] .widget-copy small { font-size: 13px; }
+.desktop-widget[data-widget-layout='macos'] .volume { align-self: center; }
+.desktop-widget[data-widget-layout='macos'] :is(.timeline, .live-timeline) { grid-area: 3 / 1 / 4 / -1; }
+.desktop-widget[data-widget-layout='macos'] .timeline {
+  grid-template: 12px minmax(0, 1fr) / 1fr 1fr;
+  gap: 1px 5px;
+}
+.desktop-widget[data-widget-layout='macos'] .timeline > span:first-child { grid-area: 1 / 1; text-align: left; }
+.desktop-widget[data-widget-layout='macos'] .timeline > span:last-child { grid-area: 1 / 2; text-align: right; }
+.desktop-widget[data-widget-layout='macos'] .timeline > :is(.range, .widget-sample-meter) { grid-area: 2 / 1 / 3 / -1; }
+.desktop-widget[data-widget-layout='macos'] .timeline > .range { width: 100%; height: 19px; margin: 0; }
+.desktop-widget[data-widget-layout='macos'] .timeline > span { font-size: 11px; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls {
+  grid-area: 4 / 1 / 5 / -1;
+  display: grid;
+  grid-template-columns: 1fr repeat(3, minmax(32px, 1fr)) 1fr;
+  width: 100%;
+  justify-items: center;
+}
+.desktop-widget[data-widget-layout='macos'] .transport-controls > * { grid-row: 1; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls > .mode-button:first-child { grid-column: 1; justify-self: start; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls > .step-button:has(+ .play-button) { grid-column: 2; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls > .play-button { grid-column: 3; height: 32px; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls > .play-button + .step-button { grid-column: 4; }
+.desktop-widget[data-widget-layout='macos'] .transport-controls > .mode-button:last-child { grid-column: 5; justify-self: end; }
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-widget-background='blur'], [data-widget-background='liquid'])) {
+    background: #254f9b url('./assets/liquid-wallpaper.webp') 47% 54% / cover;
+  }
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
+    --text: #fff;
+    --muted: #edf4ff;
+    --widget-reading: #f7fbff;
+    --widget-hover-ink: #e0f7ff;
+    --widget-rim: #e3f7ffe0;
+    --widget-track-line: #b7dafa65;
+    --widget-slider-fill: #fff;
+    --widget-slider-thumb: #fff;
+    --widget-slider-size: 12px;
+    --widget-slider-sheen: linear-gradient(180deg, #ffffff35, transparent 80%);
+    --accent-light: #9eeaff;
+    color-scheme: dark;
+    background:
+      radial-gradient(ellipse at 2% 2%, #c8d7e5dc 0%, #96b7d982 35%, transparent 64%),
+      radial-gradient(ellipse at 91% 120%, #4fd3f9f0 0%, #167ccbe0 33%, transparent 68%),
+      linear-gradient(151deg, #557fafad 13%, #4f9bd9ab 32%, #1643cfed 45%, #0724a4ef 57%, #1459d4db 68%, #6addf4b0 89%),
+      #285cae url('./assets/liquid-wallpaper.webp') 55% 61% / 128% auto;
+  }
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    border: 1px solid transparent;
+    background: linear-gradient(133deg, #f8ffffdd, #d6e5ff55 35%, #86caff16 53%, #c48cf88a 72%, #63eef3be) border-box;
+    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+    box-shadow: inset 0 0 6px #bdefff60;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 101% -12%, #84eeff8a, transparent 38%),
+      radial-gradient(ellipse at 37% 35%, #17385280, transparent 54%),
+      linear-gradient(150deg, #254a791f, #122d631e 51%, #07193844);
+    box-shadow: inset 0 1px 2px #d9f6ff90, inset 0 -3px 7px #438be665;
+  }
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) > :is(.scene-background, .widget-backdrop) {
+    opacity: .18;
+  }
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) :is(.widget-copy, .timeline > span, .transport-controls) {
+    text-shadow: 0 1px 2px #07162d, 0 1px 6px #07162dab;
+  }
+  .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .transport-controls svg {
+    filter: drop-shadow(0 1px 2px #11214f87);
+  }
+}
+
+
+/* Lens card: the native window stays 446 × 186; the glass follows the reference ratio. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-widget-background='blur'], [data-widget-background='liquid'])) {
+    background: #527dc3 url('./assets/widget-lens-scene.svg') center / cover no-repeat;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
+    --widget-reading: #fff;
+    --text: #fff;
+    --muted: #f5f9ff;
+    --widget-track-line: #b7dafb63;
+    --widget-slider-sheen: none;
+    --widget-slider-size: 8px;
+    --widget-slider-rim: #fff;
+    --widget-slider-fill: #fff;
+    --widget-slider-thumb: #fff;
+    width: min(446px, 100%);
+    height: 176px;
+    margin-inline: auto;
+    border-radius: 34px;
+    grid-template: 80px 31px 33px / 56px minmax(0, 1fr);
+    gap: 5px 14px;
+    padding: 14px 23px 8px;
+    background: #6ea3d5 url('./assets/widget-lens-glass.svg') center / 100% 100% no-repeat;
+    box-shadow: 0 2px 6px #0e31775c, inset 0 1px 2px #ddf7ffab;
+  }
+  .app-shell.widget-mode > .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
+    top: 5px;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::before {
+    background: linear-gradient(130deg, #f8ffffe6, #edf9ff75 32%, #93c9ff42 49%, #8278f3c2 67%, #52e4edec 86%, #2990dc82) border-box;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::after {
+    background: radial-gradient(ellipse at 60% 28%, #31566a5e, transparent 53%),
+      linear-gradient(180deg, #ffffff21, transparent 54%, #163a7934);
+    box-shadow: inset 0 0 7px #d7edff5c, inset -2px -2px 4px #2ce3f590;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) > :is(.scene-background, .widget-backdrop) {
+    opacity: .09;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-track .artwork {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-top: 5px;
+    border-radius: 18px;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-copy {
+    grid-area: 1 / 2;
+    align-self: start;
+    margin-top: 15px;
+    gap: 5px;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-copy strong {
+    font-size: 14px;
+    font-weight: 630;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-copy small { font-size: 11px; }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-chrome {
+    position: absolute;
+    z-index: 2;
+    top: 1px;
+    inset-inline: 25px;
+    height: 19px;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-window-buttons,
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .volume {
+    opacity: 0;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']):is(:hover, :focus-within) :is(.widget-window-buttons, .volume) {
+    opacity: 1;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .volume {
+    position: absolute;
+    z-index: 3;
+    top: 2px;
+    right: 27px;
+    min-height: 18px;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .volume .icon-button {
+    height: 19px;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) :is(.timeline, .live-timeline) { grid-area: 2 / 1 / 3 / -1; }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .timeline > span { font-size: 10px; }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .transport-controls {
+    grid-area: 3 / 1 / 4 / -1;
+    grid-template-columns: 1fr .8fr .8fr .8fr 1fr;
+    align-items: start;
+  }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .transport-controls .play-button { height: 29px; }
+  .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .transport-controls svg {
+    width: 15px;
+    height: 15px;
+  }
 }

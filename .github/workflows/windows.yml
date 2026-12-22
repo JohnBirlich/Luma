@@ -32,6 +32,9 @@ jobs:
   package:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      setup_sha256: ${{ steps.package_hashes.outputs.setup_sha256 }}
+      portable_sha256: ${{ steps.package_hashes.outputs.portable_sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -71,6 +74,10 @@ jobs:
           LUMA_LIVE_CATALOG: ${{ inputs.live_catalog && '1' || '0' }}
           LUMA_LIVE_RADIO: ${{ inputs.live_radio && '1' || '0' }}
           LUMA_LIVE_SERVICES: ${{ inputs.live_services && '1' || '0' }}
+      - name: Recover from a broken local audio file
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        timeout-minutes: 3
+        run: npm run test:local-recovery
       - name: Electron runtime security checks
         # Asserts on the running app what the source-level tests can only read.
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
@@ -129,9 +136,61 @@ jobs:
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
         env:
           LUMA_SMOKE_LEGACY_SETUP: ${{ runner.temp }}/Luma-Player-Setup-1.4.0-x64.exe
+      - name: Record SHA-256 of both tested executables
+        id: package_hashes
+        if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+        shell: pwsh
+        run: |
+          $v = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $setup = (Get-FileHash -LiteralPath "release/Luma-Player-Setup-$v-x64.exe" -Algorithm SHA256).Hash
+          $portable = (Get-FileHash -LiteralPath "release/Luma-Portable-$v-x64.exe" -Algorithm SHA256).Hash
+          "setup_sha256=$setup" >> $env:GITHUB_OUTPUT
+          "portable_sha256=$portable" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
         with:
           name: Luma-Windows-x64
           path: release/*.exe
           if-no-files-found: error
+
+  clean-install:
+    name: Clean install of the tested Windows artifacts
+    needs: package
+    if: ${{ !inputs.live_radio && !inputs.live_catalog && !inputs.live_services }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      # installed-smoke imports a few compiled TypeScript constants; do not rebuild or package the binaries.
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc -p tsconfig.electron.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Luma-Windows-x64
+          path: release
+      - name: Verify the exact bytes from the package job
+        shell: pwsh
+        env:
+          SETUP_SHA256: ${{ needs.package.outputs.setup_sha256 }}
+          PORTABLE_SHA256: ${{ needs.package.outputs.portable_sha256 }}
+        run: |
+          $v = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          foreach ($item in @(
+            @{ file = "release/Luma-Player-Setup-$v-x64.exe"; expected = $env:SETUP_SHA256 },
+            @{ file = "release/Luma-Portable-$v-x64.exe"; expected = $env:PORTABLE_SHA256 }
+          )) {
+            if ($item.expected -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Missing producer hash' }
+            $actual = (Get-FileHash -LiteralPath $item.file -Algorithm SHA256).Hash
+            if ($actual -ne $item.expected) { throw "Artifact hash mismatch: $($item.file)" }
+            Write-Output "SHA256 $actual $($item.file)"
+          }
+      - name: Verify empty user profile and registry on this fresh runner
+        run: npm run test:installed -- --preflight
+      - name: Install this Setup first, then exercise Portable and uninstall
+        env:
+          LUMA_SMOKE_LEGACY_SETUP: ''
+        run: npm run test:installed

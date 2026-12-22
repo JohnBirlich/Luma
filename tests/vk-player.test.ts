@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { inspectVkPlayer } from '../electron/vk-player.js';
+import { rankVkArtwork } from '../src/shared/vk-site.js';
 import type { VkPlaybackAction, VkNowPlaying } from '../src/shared/vk-site.js';
 
 const currentLink = 'https://vk.ru/audio-44_23';
@@ -282,4 +283,20 @@ test('VK seeks only on the current range and reports a native hit only on that r
   assert.equal(input.valueAsNumber, 50);
   assert.deepEqual(events, ['input', 'change']);
   assert.equal(f.probe('seek', 'click', undefined, 1.1), false);
+});
+
+test('VK sends the srcset width and matching Media Session rendition to the host', () => {
+  const small = 'https://sun9-72.userapi.com/impg/small.jpg?size=80x80';
+  const high = 'https://sun9-72.userapi.com/impg/large.jpg';
+  const media = 'https://sun9-72.userapi.com/impg/session.jpg';
+  const unrelated = 'https://sun9-72.userapi.com/impg/unrelated.jpg';
+  const f = fixture(player('<img class="audio_page_player2_cover" src="' + small + '" srcset="' + small + ' 80w, ' + high + ' 600w">'));
+  const session = { metadata: { title: 'Same track', artist: 'A singer', artwork: [{ src: media, sizes: '800x800' }] } };
+  Object.defineProperty(f.doc.defaultView!.navigator, 'mediaSession', { value: session });
+  const result = f.probe();
+  assert.equal(result.artworkSizes[result.artwork.indexOf(high)], 600);
+  assert.deepEqual(rankVkArtwork(result.artwork, result.artworkSizes), [media, high, small]);
+  session.metadata = { title: 'Different track', artist: 'A singer', artwork: [{ src: unrelated, sizes: '1200x1200' }] };
+  const again = f.probe();
+  assert.deepEqual(rankVkArtwork(again.artwork, again.artworkSizes), [high, small]);
 });

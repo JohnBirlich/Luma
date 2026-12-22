@@ -8,6 +8,7 @@ import type { ReadSpectrum } from '../player/useAudio';
 import { clamp, effectivePreamp, EQ_FILTERS, EQ_MAX_GAIN, EQ_MAX_HZ, EQ_MAX_Q, EQ_MIN_HZ, EQ_MIN_PREAMP, EQ_MIN_Q,
   eqCurve, eqFrequencyGrid, equalizerPreset, filterHz, gainAdjustable, PRESETS, qAdjustable } from '../shared/equalizer';
 import type { EqualizerBand, EqualizerSettings, FilterType, Preset } from '../shared/equalizer';
+import { GlassDeckOptics } from './GlassNavOptics';
 import './equalizer.css';
 
 interface EqualizerProps {
@@ -128,6 +129,7 @@ export function Equalizer({ settings, sampleRate, spectrum, live, online, vk, ch
   }
   return <dialog className="equalizer-dialog" ref={ref} aria-labelledby="eq-title" onCancel={(event) => { event.preventDefault(); dismiss(); }}
     onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
+    <GlassDeckOptics id="luma-eq-refraction" />
     <div className="equalizer-content">
       <header className="dialog-header">
         <div className="dialog-mark"><AudioLines size={23} /></div>
