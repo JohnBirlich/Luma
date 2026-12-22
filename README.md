@@ -2,9 +2,9 @@
 
 # Luma
 
-Luma is a music player for **Windows 10 and 11 (x64)**. Play files from your computer, tune in to live radio, or open VK Music, Yandex Music and Spotify in the same window. You can listen to your local library offline without an account.
+Luma is a music player for **Windows 10 and 11 (x64)**. Play files from your computer, tune in to live radio, or control VK Music and Yandex Music from **Now Playing**. Spotify playback is **in development**. You can listen to your local library offline without an account.
 
-**[Download for Windows](https://github.com/JohnBirlich/Luma/releases/latest)** · [Release notes](https://github.com/JohnBirlich/Luma/releases) · [Service setup guide (Russian)](docs/services-setup.md)
+**[Download for Windows](https://github.com/JohnBirlich/Luma/releases/latest)** · [Release notes](https://github.com/JohnBirlich/Luma/releases) · [Themes and Liquid Glass](#themes-and-liquid-glass) · [Now Playing](#now-playing) · [Music services](#music-services)
 
 ![Luma Home showing the current track, a personalized mix and the playback queue](docs/screens/home.jpg)
 
@@ -17,6 +17,24 @@ Luma is a music player for **Windows 10 and 11 (x64)**. Play files from your com
 
 Check **Settings → App updates** for new versions. If Luma offers a download only, close the player before running the new version. Windows may show an unknown publisher warning for unsigned builds. Use the release files from this repository.
 
+## Themes and Liquid Glass
+
+Open **Settings → Appearance** to choose a theme. **Standard** pairs dark panels with amber accents. **Ocean** uses deep blues, **Lilac** uses purple tones and **Pine** uses forest greens.
+
+**MacOS** gives Luma a light, macOS-inspired layout with floating navigation and a floating player. It runs on Windows like the other themes.
+
+![The MacOS theme with Liquid Glass on the sidebar, queue and floating player](docs/screens/macos.jpg)
+
+Turn on **Liquid Glass interface** to make panels translucent and add a highlight that follows the pointer across navigation controls. Luma remembers this setting separately for each theme. It starts on for MacOS and off for the other four themes.
+
+## Now Playing
+
+On **Home → For you**, the **Now Playing** card shows the current track and playback controls. Use the clock to set a sleep timer, the microphone to open karaoke or the expand button to see the player and upcoming tracks together.
+
+![Full-screen Now Playing with the Vinyl layout, a nebula background and the Up next queue](docs/screens/now-playing.jpg)
+
+Choose **Cover**, **Blur**, **Vinyl** or **Center** for the layout. Pick a background independently, from the moving lights of **Aurora** to the audio-reactive **Spectrum**. For a smaller view, keep the desktop mini-player open while you work in another window.
+
 ## Build your library
 
 - **Add files.** Luma supports MP3, WAV, FLAC, OGG/OGA, OPUS, M4A, AAC and WEBM. Playback depends on the codec. Keep the originals in place because Luma stores their locations. Title, artist and artwork edits stay in your profile.
@@ -24,16 +42,27 @@ Check **Settings → App updates** for new versions. If Luma offers a download o
 - **Import a playlist.** Open a service export or an M3U/M3U8 file, review the matches and skip any incorrect results. Luma builds the playlist from available tracks without downloading songs from the service.
 - **Share music.** A `.luma.json` playlist contains track information without audio or private file paths. Sharing an individual local track saves a copy of the audio file.
 
-## Listen online
+## Music services
 
-| Source | How it works |
-| --- | --- |
-| VK Music and Yandex Music | Open the service tab and sign in on its official page. Your account and subscription determine which tracks you can play. |
-| Spotify | If the embedded player cannot play protected audio, select **Open in browser**. Use the browser to control playback there. |
-| Search | Search your library and open catalogs by artist or title. Check **Sources** to see which catalogs returned results. |
-| Radio | Browse stations or search by name, country, language or tag. Select **+** to save a station without starting playback. |
+Open a service tab on **Home** to sign in on its official website. Each service keeps its own session and playback queue. Resetting a session clears only that service’s profile inside Luma.
 
-Each music service has its own sign-in session and queue. Luma can control playback when the site makes the relevant controls available. Resetting a session clears that service’s profile inside Luma. [How playback controls work (Russian)](docs/music-control.md)
+### VK Music
+
+Sign in with the VK QR code or choose another sign-in method on the VK page. Start a track, then return to **For you** to control it from **Now Playing**. You can also replay tracks from **Recently on VK Music** without leaving Home. Playback stays in VK’s session, so these tracks do not enter your local queue or mixes.
+
+### Yandex Music
+
+Open **Yandex Music** and sign in with Yandex ID. Start a track on the site to see its artwork, title, artist and progress in Luma. You can pause, skip or seek from **Now Playing** when the web player supports those actions. Your account and subscription determine which recordings are available.
+
+### Spotify — in development
+
+You can open Spotify’s website in Luma. **Embedded playback of protected tracks is still in development.** If the embedded browser lacks Widevine support, select **Open in browser** to listen on Spotify’s website. Use the browser to control playback in that session.
+
+[Service setup guide (Russian)](docs/services-setup.md) · [How playback controls work (Russian)](docs/music-control.md)
+
+## Search and radio
+
+Search your library and open catalogs by artist or title. Check **Sources** to see which catalogs returned results. In **Radio**, browse stations or search by name, country, language or tag. Select **+** to save a station without starting playback.
 
 ![Luma Radio with station artwork, search, filters and playback controls](docs/screens/radio.jpg)
 
@@ -46,10 +75,6 @@ Open **Equalizer** in the sidebar to adjust ten bands for local files and demo t
 ![Ten-band parametric equalizer with frequency response, filter settings and preamp](docs/screens/eq.jpg)
 
 Select the microphone to open **Karaoke**. Place `Song.lrc` next to `Song.flac` or open a lyrics file manually. Select a timed line to jump to that part of the song. Plain text works without timestamps.
-
-## Personalize the player
-
-Choose a theme, turn Liquid Glass on or off and pick a background for Now Playing. Use the mini-player to keep playback controls within reach while working in another window. **MacOS** is a visual theme for the Windows app.
 
 ## Privacy and integrations
 
