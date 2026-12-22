@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { WindowsUpdates } from '../electron/windows-update.js';
+import { cleanFailedDownload, WindowsUpdates } from '../electron/windows-update.js';
 import { installerName, LATEST_RELEASE_API, newerStableVersion, portableName, readWindowsRelease } from '../src/shared/release-updates.js';
 import type { UpdateDownloadState } from '../src/shared/release-updates.js';
 
@@ -222,6 +222,38 @@ test('rejects stale releases, missing hashes, foreign redirects, bad sizes and b
       assert.equal(await updates.revealDownload(() => assert.fail('Unexpected executable')), false);
       assert.deepEqual(await readdir(dir), [], fault);
     }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a transient Windows lock retries the owned partial, not just its nonempty folder', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'luma-cleanup-lock-'));
+  const partial = join(dir, 'fixture.exe.part');
+  try {
+    await writeFile(partial, 'fixture');
+    let attempts = 0;
+    await cleanFailedDownload(dir, partial, async (path) => {
+      assert.equal(path, partial);
+      if (++attempts === 1) throw Object.assign(new Error('File temporarily busy'), { code: 'EBUSY' });
+      await unlink(path);
+    });
+    assert.equal(attempts, 2);
+    await assert.rejects(readdir(dir), { code: 'ENOENT' });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('cleanup leaves a same-name replacement and never removes a file it did not create', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'luma-cleanup-foreign-'));
+  const partial = join(dir, 'fixture.exe.part');
+  try {
+    await writeFile(partial, 'original');
+    let calls = 0;
+    await cleanFailedDownload(dir, partial, async (path) => {
+      calls++; await unlink(path); await writeFile(partial, 'replacement', { flag: 'wx' });
+    });
+    assert.equal(calls, 1);
+    assert.equal(await readFile(partial, 'utf8'), 'replacement');
+    await cleanFailedDownload(dir);
+    assert.deepEqual(await readdir(dir), [basename(partial)]);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
