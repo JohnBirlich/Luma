@@ -76,7 +76,7 @@ import { useTrackLyrics } from './player/useTrackLyrics';
 import { usePalette } from './player/usePalette';
 import { trackCoverKey, withCover } from './shared/artwork';
 import type { CoverTarget } from './shared/artwork';
-import { defaultAppearance, defaultPlayback, liquidGlassEnabled, scheduledTheme, shouldAdvanceAfterEnd, themeVariables } from './shared/customization';
+import { defaultAppearance, defaultPlayback, liquidGlassEnabled, scheduledTheme, widgetScene, shouldAdvanceAfterEnd, themeVariables } from './shared/customization';
 import type { Appearance, LibraryLayout } from './shared/customization';
 import { clamp } from './shared/equalizer';
 import { defaultAudioQuality, isMetered } from './shared/audio-quality';
@@ -292,7 +292,10 @@ export default function App() {
     document.addEventListener('visibilitychange', refresh);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [appearance.autoTheme]);
-  const effectiveAppearance = useMemo(() => ({ ...appearance, theme: scheduledTheme(appearance, hour) }), [appearance, hour]);
+  const effectiveAppearance = useMemo(() => {
+    const theme = scheduledTheme(appearance, hour);
+    return { ...appearance, theme, widgetEffect: widgetScene(appearance, theme) };
+  }, [appearance, hour]);
   const glass = effectiveAppearance.theme === 'macos';
   const liquid = liquidGlassEnabled(effectiveAppearance);
   useLiquidGlassMotion(shellRef, liquid && appearance.motion, queueOpen, widget);
@@ -543,7 +546,8 @@ export default function App() {
       // native opacity reveals the desktop, especially on the way out of widget mode.
       flushSync(() => setWidgetPending(true));
       await afterPaint();
-      const shown = await desktop.setWidget(enabled);
+      const shown = await desktop.setWidget(enabled, enabled && effectiveAppearance.widgetEffect === 'liquid'
+        && !window.matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches);
       // Commit the new layout and release the cover together. Keeping it for
       // two more frames exposed a disabled restore button on the first paint.
       setWidget(shown);
@@ -554,7 +558,7 @@ export default function App() {
       switchingWidget.current = false;
       setWidgetPending(false);
     }
-  }, [presentationOpen, widget]);
+  }, [presentationOpen, widget, effectiveAppearance.widgetEffect]);
   useEffect(() => {
     const links = window.luma?.musicLinks;
     if (!links) return;
@@ -1422,12 +1426,10 @@ export default function App() {
   }, [openVk]);
   const openEqualizer = () => setShowEqualizer(true);
   const toggleQueue = () => setQueueOpen((open) => !open);
-  const changeAppearance = (appearance: Appearance) => setPreferences((data) => {
-    // MacOS brings its own Liquid Glass look: picking that theme also picks the scene
-    // behind the desktop widget, unless the user pinned it to the current track's cover.
-    const glass = appearance.theme === 'macos' && data.appearance.theme !== 'macos' && appearance.widgetEffect !== 'track-art';
-    return { ...data, appearance: glass ? { ...appearance, widgetEffect: 'liquid' } : appearance };
-  });
+  const changeAppearance = (appearance: Appearance) => setPreferences((data) => ({
+    ...data, appearance: appearance.theme === 'macos' && appearance.macosWidgetEffect === undefined
+      ? { ...appearance, macosWidgetEffect: widgetScene(appearance, 'macos') } : appearance,
+  }));
   const toggleCompact = () => setPreferences((data) => ({ ...data, appearance: { ...data.appearance, compactSidebar: !data.appearance.compactSidebar } }));
   const saveStation = useCallback((id: string) => {
     if (STATION_IDS.has(id)) setPreferences((data) => ({ ...data,
@@ -1605,7 +1607,7 @@ export default function App() {
             changeQuality={(audioQuality) => setPreferences((data) => ({ ...data, audioQuality }))}
             toggleLyrics={(option) => setPreferences((data) => ({ ...data, [option]: !data[option] }))}
             toggleEffects={() => setPreferences((data) => ({ ...data, equalizer: { ...data.equalizer, enabled: !data.equalizer.enabled } }))}
-            openLocalLibrary={() => navigate('library', 'offline')} widgetTint={localTone} openWidget={() => { void changeWidget(true); }}
+            openLocalLibrary={() => navigate('library', 'offline')} widgetTint={sampledTone} widgetTrack={displayTrack} widgetControls={displayControls} openWidget={() => { void changeWidget(true); }}
             openTrackInfo={current && !current.demo && !current.online ? () => editTrackDetails(current.id) : undefined}
             reset={resetCustomization} sectionId={settingsSection} selectSection={setSettingsSection} returnToTab={exitSettings}
             updateAvailable={updateAvailable} />
@@ -1616,7 +1618,7 @@ export default function App() {
         <QueuePanel exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queuedDuration} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
-      {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
+      {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={effectiveAppearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
       : <PlayerBar {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock} glassOptics={liquid}
         goToPlayer={() => { navigate('player'); scrollArea.current?.scrollTo({ top: 0 }); }} openPresentation={showPresentation} openKaraoke={showKaraoke} queueOpen={queueOpen} toggleQueue={toggleQueue} />}
       {presentationKind && displayTrack && !widget && <FullscreenPlayer {...displayControls} karaoke={karaokeOpen} lyrics={lyrics} clock={player.playing ? position : undefined}

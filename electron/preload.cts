@@ -187,7 +187,7 @@ const bridge: DesktopBridge = {
     toggleMaximize: () => { void ipcRenderer.invoke('window:toggle-maximize'); },
     close: () => { void ipcRenderer.invoke('window:close'); },
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
-    setWidget: (enabled) => ipcRenderer.invoke('window:widget', enabled),
+    setWidget: (enabled, acrylic = false) => ipcRenderer.invoke('window:widget', enabled, acrylic),
     setFullscreen: (fullscreen) => ipcRenderer.invoke('window:set-fullscreen', fullscreen),
     onResume: (callback) => {
       const listener = () => callback();

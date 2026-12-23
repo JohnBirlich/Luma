@@ -26,7 +26,7 @@
 .home-now .hero-featured-art .hero-content { width: 100%; padding-inline-end: 0; }
 .hero-featured-cover { width: clamp(62px, 10cqw, 172px); aspect-ratio: 1; margin-inline: clamp(9px, 2.3cqw, 26px); border: 1px solid #ffffff43;
   border-radius: clamp(10px, 1.6cqw, 18px); box-shadow: 0 12px 28px #0d071a84; }
-.home-now .hero h2 { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.13; margin-block: 6px 3px; font-size: clamp(23px, 2.5vw, 37px); }
+.home-now .hero h2 { white-space: normal; overflow: hidden; max-height: 2lh; overflow-wrap: anywhere; line-height: 1.13; margin-block: 6px 3px; font-size: clamp(23px, 2.5vw, 37px); }
 .home-now .hero-label { background: #151025b3; color: #eae4fa; border-color: #fff3; }
 .home-now .hero-label .signal { color: #eae4fa; }
 .home-now .hero-meta { gap: 5px; font-size: 11px; }

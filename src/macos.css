@@ -81,7 +81,13 @@
 [data-layout='glass'] .window-buttons svg { width: 8px; height: 8px; opacity: 0; transition: opacity .12s ease; }
 [data-layout='glass'] .window-buttons:hover svg,
 [data-layout='glass'] .window-buttons:focus-within svg { opacity: 1; color: #000000a6; }
-[data-layout='glass'] .window-buttons button { background-clip: padding-box; }
+[data-layout='glass'] .window-buttons button { background-clip: padding-box; position: relative; }
+[data-layout='glass'] .window-buttons button::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+  app-region: no-drag;
+}
 /* Hover keeps each light's colour, like macOS that dims the group instead of repainting it. */
 [data-layout='glass'] .window-buttons button:hover { background: #ffbd2e; color: #00000000; }
 [data-layout='glass'] .window-buttons button:nth-child(2):hover { background: #28c840; }
@@ -497,7 +503,7 @@
 .desktop-widget[data-widget-layout='macos'] .range::-webkit-slider-thumb { width: 9px; height: 9px; background: var(--text); }
 .desktop-widget[data-widget-layout='macos'] .range::-moz-range-track { height: 3px; background: linear-gradient(to right, var(--widget-reading) var(--filled), var(--widget-track-line) var(--filled)); }
 .desktop-widget[data-widget-layout='macos'] .range::-moz-range-thumb { width: 9px; height: 9px; background: var(--text); }
-.desktop-widget[data-widget-layout='macos'].widget-sample { display: grid; height: 176px; max-width: 446px; }
+.desktop-widget[data-widget-layout='macos'].widget-sample { display: grid; height: 186px; max-width: 446px; }
 /* Keep the richer widget scene below the text and the slider reflections on the controls. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])[data-effect]::after {
@@ -550,15 +556,15 @@
     box-shadow: inset 0 -1px 2px #e6f8ffbf, 0 0 5px #c9e6ff99, 0 1px 4px #071527b3;
   }
   .desktop-widget[data-widget-layout='macos'].widget-sample .widget-sample-meter {
-    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) 24%, var(--widget-track-line) 24%);
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) var(--filled), var(--widget-track-line) var(--filled));
     height: 5px;
   }
   .desktop-widget[data-widget-layout='macos'].widget-sample .volume .widget-sample-meter {
-    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) 66%, var(--widget-track-line) 66%);
+    background: var(--widget-slider-sheen), linear-gradient(to right, var(--widget-slider-fill) var(--filled), var(--widget-track-line) var(--filled));
   }
 }
-.widget-sample-meter { height: 3px; border-radius: 20px; background: linear-gradient(to right, var(--widget-reading) 24%, var(--widget-track-line) 24%); }
-.volume .widget-sample-meter { background: linear-gradient(to right, var(--widget-reading) 66%, var(--widget-track-line) 66%); }
+.widget-sample-meter { height: 3px; border-radius: 20px; background: linear-gradient(to right, var(--widget-reading) var(--filled), var(--widget-track-line) var(--filled)); }
+.volume .widget-sample-meter { background: linear-gradient(to right, var(--widget-reading) var(--filled), var(--widget-track-line) var(--filled)); }
 
 [data-layout='glass'] .station-tile {
   background: radial-gradient(ellipse at 80% 10%,color-mix(in srgb,var(--station-tint) 28%,transparent),transparent 74%),var(--glass-lens);
@@ -1205,9 +1211,6 @@
 .desktop-widget[data-widget-layout='macos'] .transport-controls > .mode-button:last-child { grid-column: 5; justify-self: end; }
 
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-widget-background='blur'], [data-widget-background='liquid'])) {
-    background: #254f9b url('./assets/liquid-wallpaper.webp') 47% 54% / cover;
-  }
   .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
     --text: #fff;
     --muted: #edf4ff;
@@ -1221,11 +1224,6 @@
     --widget-slider-sheen: linear-gradient(180deg, #ffffff35, transparent 80%);
     --accent-light: #9eeaff;
     color-scheme: dark;
-    background:
-      radial-gradient(ellipse at 2% 2%, #c8d7e5dc 0%, #96b7d982 35%, transparent 64%),
-      radial-gradient(ellipse at 91% 120%, #4fd3f9f0 0%, #167ccbe0 33%, transparent 68%),
-      linear-gradient(151deg, #557fafad 13%, #4f9bd9ab 32%, #1643cfed 45%, #0724a4ef 57%, #1459d4db 68%, #6addf4b0 89%),
-      #285cae url('./assets/liquid-wallpaper.webp') 55% 61% / 128% auto;
   }
   .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::before {
     content: '';
@@ -1264,11 +1262,8 @@
 }
 
 
-/* Lens card: the native window stays 446 × 186; the glass follows the reference ratio. */
+/* Keep the preview and live controls aligned with the 446 × 186 window. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .app-shell[data-layout='glass'].widget-mode:has(> .desktop-widget:is([data-widget-background='blur'], [data-widget-background='liquid'])) {
-    background: #527dc3 url('./assets/widget-lens-scene.svg') center / cover no-repeat;
-  }
   .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
     --widget-reading: #fff;
     --text: #fff;
@@ -1280,17 +1275,17 @@
     --widget-slider-fill: #fff;
     --widget-slider-thumb: #fff;
     width: min(446px, 100%);
-    height: 176px;
+    height: 186px;
     margin-inline: auto;
     border-radius: 34px;
     grid-template: 80px 31px 33px / 56px minmax(0, 1fr);
     gap: 5px 14px;
     padding: 14px 23px 8px;
-    background: #6ea3d5 url('./assets/widget-lens-glass.svg') center / 100% 100% no-repeat;
+    background: #182334;
     box-shadow: 0 2px 6px #0e31775c, inset 0 1px 2px #ddf7ffab;
   }
   .app-shell.widget-mode > .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) {
-    top: 5px;
+    top: 0;
   }
   .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid'])::before {
     background: linear-gradient(130deg, #f8ffffe6, #edf9ff75 32%, #93c9ff42 49%, #8278f3c2 67%, #52e4edec 86%, #2990dc82) border-box;
@@ -1301,7 +1296,7 @@
     box-shadow: inset 0 0 7px #d7edff5c, inset -2px -2px 4px #2ce3f590;
   }
   .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) > :is(.scene-background, .widget-backdrop) {
-    opacity: .09;
+    opacity: .65;
   }
   .app-shell .desktop-widget[data-widget-layout='macos']:is([data-widget-background='blur'], [data-widget-background='liquid']) .widget-track .artwork {
     grid-area: 1 / 1;

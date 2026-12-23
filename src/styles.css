@@ -400,7 +400,7 @@ h1 { font: 800 clamp(29px, 2.8vw, 43px)/1.07 var(--display); letter-spacing: -.0
 .transport-controls { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .step-button { color: #eeebf1; }
 .mode-button { width: 31px; height: 31px; }
-.mode-button:not([aria-pressed])::after {
+button.mode-button:not([aria-pressed])::after {
   content: '?'; position: absolute; right: 0; top: 0;
   font: 800 11px/1 var(--display); color: var(--text);
 }

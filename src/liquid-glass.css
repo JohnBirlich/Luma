@@ -898,19 +898,37 @@
   }
 }
 
-/* The widget has its own material switch: leave its image and size unchanged. */
-.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur']) {
-  border-color: transparent;
-  box-shadow: 0 2px 6px #0e31775c;
+/* Leave the desktop visible through the system material. A solid BrowserWindow
+   backing colour provides contrast on systems without acrylic support. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :root:has(.widget-mode > .desktop-widget[data-effect='liquid']),
+  .app-shell.widget-mode[data-theme]:has(> .desktop-widget[data-effect='liquid']),
+  .app-shell .desktop-widget[data-widget-background][data-effect='liquid'],
+  .app-shell .desktop-widget[data-effect='liquid'] > .scene-liquid {
+    background: transparent;
+  }
+  .app-shell .desktop-widget[data-widget-background][data-effect='liquid'] {
+    --text: #fff;
+    --muted: #edf4ff;
+    --widget-controls: #fff;
+    color-scheme: dark;
+    box-shadow: inset 0 1px 1px #ffffff90, inset 0 -1px 3px #ffffff42;
+  }
+  .app-shell .desktop-widget[data-widget-background][data-effect='liquid']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(145deg, #101c307d, #0b1325a6);
+  }
+  .app-shell .desktop-widget[data-effect='liquid'].widget-sample {
+    backdrop-filter: blur(12px) saturate(1.15);
+  }
 }
-.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur'])::before {
-  background: none;
-  box-shadow: none;
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .desktop-widget[data-effect='liquid'] > .scene-liquid { display: none; }
 }
-.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur'])::after {
-  box-shadow: none;
-}
-
 
 /* Karaoke in macOS glass mode shares the dark scene and optical material of
    Now Playing. Keep the lyrics layout, selected scene and opacity setting. */

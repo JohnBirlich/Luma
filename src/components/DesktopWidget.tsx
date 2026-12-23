@@ -1,7 +1,9 @@
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
+import { useSyncExternalStore } from 'react';
+import { formatTime } from '../shared/media';
 import type { CSSProperties, ReactNode } from 'react';
-import { AudioLines, Maximize2, Minus, Play, Radio, Repeat, Shuffle, SkipBack, SkipForward, Volume2, X } from 'lucide-react';
+import { AudioLines, Maximize2, Minus, Pause, Play, Radio, Repeat, Shuffle, SkipBack, SkipForward, Volume2, X } from 'lucide-react';
 import type { Appearance } from '../shared/customization';
 import type { TrackDisplay } from '../shared/media';
 import { Artwork } from './Artwork';
@@ -21,7 +23,7 @@ function WidgetSurface({ track, tint, appearance, macos, label, preview = false,
   const { widgetBackground: background, widgetEffect, effectStrength, effectTempo, motion, audioReactive } = appearance;
   return <section className={`desktop-widget${preview ? ' widget-sample' : ''}`} aria-label={label} data-widget-layout={macos ? 'macos' : undefined}
     data-widget-background={background} data-effect={widgetEffect === 'off' ? undefined : widgetEffect} style={{ '--widget-tint': tint } as CSSProperties}>
-    {widgetEffect !== 'track-art' && (background === 'blur' || background === 'album') && <Artwork track={track} imageUrl={track?.backdropUrl} className="widget-backdrop" />}
+    {widgetEffect !== 'track-art' && widgetEffect !== 'liquid' && (background === 'blur' || background === 'album') && <Artwork track={track} imageUrl={track?.backdropUrl} className="widget-backdrop" />}
     <SceneBackground effect={widgetEffect} track={widgetEffect === 'track-art' ? track : undefined} tone={track ? tint : undefined} strength={effectStrength} tempo={effectTempo} visible={motion}
       animate={playing} sample={audioReactive && !track?.online && playing ? sample : undefined} />
     {children}
@@ -43,24 +45,37 @@ function WidgetTrack({ track, title, subtitle, children }: { track: TrackDisplay
   </div>;
 }
 
-export function WidgetPreview(look: WidgetLook) {
+const noSubscription = () => () => {};
+function PreviewTimeline({ controls }: { controls: PlaybackProps }) {
+  const { progress, duration, elapsed } = controls;
+  const time = useSyncExternalStore(progress?.subscribe ?? noSubscription, progress?.read ?? (() => elapsed));
+  const position = Math.max(0, Math.min(time, duration));
+  return <div className="timeline" aria-hidden="true">
+    <span>{formatTime(position)}</span>
+    <i className="widget-sample-meter" style={{ '--filled': duration ? 100 * position / duration + '%' : '0%' } as CSSProperties} />
+    <span>−{formatTime(duration - position)}</span>
+  </div>;
+}
+
+export function WidgetPreview({ controls, ...look }: WidgetLook & { controls: PlaybackProps }) {
   const t = useText();
   const { track, macos } = look;
+  const PlayIcon = controls.playing ? Pause : Play;
   return <WidgetSurface {...look} label={t('Предпросмотр фона виджета')} preview>
     {macos && <WidgetChrome preview>{macLights.map((action) => <i key={action} data-widget-window={action} />)}</WidgetChrome>}
     <WidgetTrack track={track} title={track?.title ?? t('Ваша музыка')} subtitle={track?.artist ?? t('Предпросмотр виджета Luma')}>
-      {macos ? <div className="volume" aria-hidden="true"><Volume2 size={17} /><i className="widget-sample-meter" /></div> : <Play size={16} aria-hidden="true" />}
+      {macos ? <div className="volume" aria-hidden="true"><Volume2 size={17} /><i className="widget-sample-meter" style={{ '--filled': controls.muted ? '0%' : controls.volume * 100 + '%' } as CSSProperties} /></div> : <PlayIcon size={16} aria-hidden="true" />}
     </WidgetTrack>
     {macos && <>
       <div className="transport-controls" aria-hidden="true">
         <span className="icon-button mode-button"><Shuffle size={15} /></span>
         <span className="icon-button step-button"><SkipBack size={18} fill="currentColor" /></span>
-        <span className="play-button"><Play size={18} fill="currentColor" /></span>
+        <span className="play-button"><PlayIcon size={18} fill="currentColor" /></span>
         <span className="icon-button step-button"><SkipForward size={18} fill="currentColor" /></span>
         <span className="icon-button mode-button"><Repeat size={15} /></span>
       </div>
-      {track?.online?.source === 'broadcast' ? <div className="live-timeline" aria-hidden="true"><Radio size={14} />{t('Прямой эфир')}</div>
-        : <div className="timeline" aria-hidden="true"><span>0:28</span><i className="widget-sample-meter" /><span>−2:44</span></div>}
+      {controls.live || track?.online?.source === 'broadcast' ? <div className="live-timeline" aria-hidden="true"><Radio size={14} />{t('Прямой эфир')}</div>
+        : <PreviewTimeline controls={controls} />}
     </>}
   </WidgetSurface>;
 }

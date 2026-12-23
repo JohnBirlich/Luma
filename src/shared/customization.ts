@@ -70,6 +70,7 @@ export interface Appearance {
   widgetBackground: WidgetBackground;
   /** The scene drawn behind the desktop widget; «Эффекты» list, picked separately. */
   widgetEffect: BackgroundEffect;
+  macosWidgetEffect?: BackgroundEffect;
   libraryLayout: LibraryLayout;
   /** The now-playing switches the list asked for; all on by default. */
   coverRound: boolean;
@@ -107,6 +108,12 @@ export const defaultPlayback: PlaybackPreferences = {
   rememberRecent: true, publishTrack: true, successNotices: true,
 };
 export const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+/** Keep the standard scene intact while the MacOS layout is active, including scheduled changes. */
+export function widgetScene(appearance: Appearance, theme: ThemeName): BackgroundEffect {
+  if (theme !== 'macos') return appearance.widgetEffect;
+  return appearance.macosWidgetEffect ?? (appearance.widgetEffect === 'track-art' ? 'track-art' : 'liquid');
+}
 
 export function liquidGlassEnabled(appearance: Pick<Appearance, 'theme' | 'liquidGlass'>): boolean {
   return appearance.liquidGlass[appearance.theme] ?? appearance.theme === 'macos';
@@ -150,6 +157,11 @@ export function readAppearance(value: unknown): Appearance {
     dayTheme: typeof data?.dayTheme === 'string' && Object.hasOwn(THEMES, data.dayTheme) ? data.dayTheme : defaultAppearance.dayTheme,
     widgetBackground: typeof data?.widgetBackground === 'string' && Object.hasOwn(WIDGET_BACKGROUNDS, data.widgetBackground) ? data.widgetBackground : 'blur',
     widgetEffect: BACKGROUND_EFFECTS.includes(data?.widgetEffect as BackgroundEffect) ? data!.widgetEffect as BackgroundEffect : (effect !== 'track-art' && BACKGROUND_EFFECTS.includes(effect as BackgroundEffect) ? effect as BackgroundEffect : defaultAppearance.widgetEffect),
+    // A profile saved before per-layout scenes has only the active scene.
+    ...(BACKGROUND_EFFECTS.includes(data?.macosWidgetEffect as BackgroundEffect)
+      ? { macosWidgetEffect: data!.macosWidgetEffect }
+      : data?.theme === 'macos' && BACKGROUND_EFFECTS.includes(data.widgetEffect as BackgroundEffect)
+        ? { macosWidgetEffect: data.widgetEffect } : {}),
     libraryLayout: data?.libraryLayout === 'grid' ? 'grid' : 'list',
     coverRound: data?.coverRound !== false,
     coverOutline: data?.coverOutline !== false,

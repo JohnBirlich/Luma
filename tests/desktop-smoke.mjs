@@ -390,6 +390,17 @@ async function smoke() {
   await waitFor('seekable audio', () => run(`Number.isFinite(document.querySelector('audio').duration)`));
   await run(`window.testAudio = document.querySelector('audio'); window.testAudio.pause(); window.testAudio.currentTime = 4;`);
   const waitForDialog = () => waitFor('expanded player dialog', () => run(`!!document.querySelector('.immersive-player[open]')`));
+  assert.ok(await run(`(() => {
+    const title = document.querySelector('.home-now .hero-track h2');
+    if (!title) return false;
+    const original = title.textContent;
+    try {
+      title.textContent = 'Long title '.repeat(40);
+      const style = getComputedStyle(title);
+      return style.overflowY === 'hidden' && title.clientHeight <= 2 * parseFloat(style.lineHeight) + 1
+        && title.scrollHeight > title.clientHeight;
+    } finally { title.textContent = original; }
+  })()`), 'long Now Playing titles clip at two lines');
   const expand = () => run(`document.querySelector('.hero-fullscreen').focus(); document.querySelector('.hero-fullscreen').click()`);
   async function collapseWithPointer() {
     const point = await run(`(() => {
@@ -3101,7 +3112,8 @@ async function smoke() {
       if (matchMedia('(forced-colors: active)').matches) return true;
       const preview = document.querySelector('.widget-sample[data-widget-layout="macos"][data-widget-background="blur"][data-effect="liquid"]');
       const title = preview?.querySelector('.widget-copy strong');
-      if (!title) return false;
+      if (!title || preview.querySelector('.widget-backdrop')) return false;
+      if (getComputedStyle(preview).backgroundImage.includes('url(')) return false;
       const channels = getComputedStyle(title).color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
       return channels?.every(channel => channel > 210)
         && getComputedStyle(preview, '::after').backgroundImage.includes('linear-gradient');
@@ -3123,6 +3135,11 @@ async function smoke() {
     assert.deepEqual(await run(`[...document.querySelectorAll('${macWidget} [data-widget-window]')].map(button => button.dataset.widgetWindow)`), ['close', 'minimize', 'restore']);
     assert.ok(await run(`(() => {
       const widget = document.querySelector('${macWidget}');
+      if (widget.dataset.effect === 'liquid') {
+        if (widget.querySelector('.widget-backdrop')) return false;
+        const layers = [widget.parentElement, widget, widget.querySelector('.scene-liquid')];
+        if (layers.some(layer => !layer || getComputedStyle(layer).backgroundImage.includes('url('))) return false;
+      }
       const art = widget.querySelector('.widget-track .artwork').getBoundingClientRect();
       const transport = widget.querySelector('.transport-controls').getBoundingClientRect();
       const seek = widget.querySelector('.timeline, .live-timeline').getBoundingClientRect();

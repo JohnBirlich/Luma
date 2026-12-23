@@ -393,10 +393,10 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
     if (typeof fullscreen !== 'boolean') throw new TypeError('Expected a fullscreen state');
     changeFullscreen?.(fullscreen);
   });
-  ipcMain.handle('window:widget', (event, enabled: unknown) => {
+  ipcMain.handle('window:widget', (event, enabled: unknown, acrylic: unknown = false) => {
     appWindow(event);
-    if (typeof enabled !== 'boolean') throw new TypeError('Expected widget state');
-    const shown = desktopWidget?.toggle(enabled) ?? false;
+    if (typeof enabled !== 'boolean' || typeof acrylic !== 'boolean') throw new TypeError('Expected widget state');
+    const shown = desktopWidget?.toggle(enabled, acrylic) ?? false;
     return shown;
   });
   ipcMain.handle('window:close', (event) => appWindow(event).close());
