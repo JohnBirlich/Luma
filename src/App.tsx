@@ -23,6 +23,10 @@ import type { HomeTab } from './components/HomePage';
 import type { OnlineAction } from './components/OnlineMusic';
 import { MusicLinkDialog } from './components/MusicLinkDialog';
 import { MenuPage } from './components/Menu';
+import { SpotifySourcePicker, useEdgeMedia } from './components/EdgeMediaPanel';
+import type { EdgeCommand } from './shared/edge-media';
+import type { WebSiteState } from './shared/web-site';
+import type { WebAdapterPort } from './music-control/adapters/web';
 import { NowPlayingDialog } from './components/NowPlayingOptions';
 import { PlayerBar } from './components/PlayerBar';
 import { QueuePanel } from './components/QueuePanel';
@@ -47,15 +51,17 @@ import { localLibrary } from './data/library';
 import { useTrackDetails } from './data/track-details';
 import type { TrackDetails } from './data/track-details';
 import { useMediaSession } from './player/mediaSession';
-import { activeOnlineRefs, catalogQueueRefs, clearListeningHistory, listeningHistorySize, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
+import { activeOnlineRefs, catalogQueueRefs, commitPlaylistChanges, clearListeningHistory, listeningHistorySize, readPreferences, readFavorites, rememberTrack, savePreferences } from './player/preferences';
 import { useLiquidGlassMotion } from './player/useLiquidGlassMotion';
 import { usePointerGlassNavigation } from './player/usePointerGlassNavigation';
 import { useSleepTimer } from './player/useSleepTimer';
 import { useUpdateAvailable } from './player/useUpdateAvailable';
 import { verifiedLocalReplacement } from './shared/recording-match';
+import { nextAfterLocalFailure } from './shared/local-queue-failure';
 import { useAudio } from './player/useAudio';
 import { usePresentation } from './player/usePresentation';
 import { useVkSite } from './player/useVkSite';
+import { createVkMixStart } from './player/vk-mix-start';
 import { useWebSite } from './player/useWebSite';
 import { useMusicControl } from './player/useMusicControl';
 import { musicErrorText } from './music-control/types';
@@ -143,10 +149,21 @@ export default function App() {
   const [page, setPage] = useState<Page>(boot.playback.startPage === 'local' ? 'library' : boot.playback.startPage);
   const [homeTab, setHomeTab] = useState<HomeTab>('home');
   const [homeQuery, setHomeQuery] = useState('');
-  const webTab = homeTab === 'yandex' || homeTab === 'spotify' ? homeTab : undefined;
+  const spotifyBridge = window.luma?.edgeMedia;
+  const [spotifyBound, setSpotifyBound] = useState(false);
+  const [spotifyChoosing, setSpotifyChoosing] = useState(false);
+  const bindClaim = useRef(false);
+  const spotify = useEdgeMedia(page === 'player' && homeTab === 'spotify' || spotifyBound ? spotifyBridge : undefined, t.language);
+  const webTab = homeTab === 'yandex' || homeTab === 'spotify' && !spotifyBridge ? homeTab : undefined;
   const leaveVkTab = useCallback(() => setHomeTab((tab) => tab === 'vk' ? 'home' : tab), []);
   const leaveWebTab = useCallback((site: NonNullable<typeof webTab>) => setHomeTab((tab) => tab === site ? 'home' : tab), []);
   const vkSite = useVkSite(leaveVkTab);
+  const [mixStart] = useState(createVkMixStart);
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) mixStart.cancel(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); mixStart.cancel(); };
+  }, [mixStart]);
   const webSite = useWebSite(leaveWebTab, webTab);
   const localTransport = useRef<{ playing(): boolean; pause(): boolean }>(undefined);
   const webPort = (site: NonNullable<typeof webTab>) => ({
@@ -157,15 +174,65 @@ export default function App() {
     cancel: (requestId: string) => webSite.cancelCommandFor(site, requestId),
     controllable: () => !!freshPlayerState(webSite.sessions[site]),
   });
+  const browserSpotifyState = (): WebSiteState | undefined => {
+    const s = spotify.current();
+    if (!spotifyBound) return undefined;
+    if (!s?.available || !s.bound) return {
+      phase: 'ready', host: '', back: false, signIn: false, playbackPlaying: false, playbackCanPause: false,
+      track: { title: 'Spotify', artist: t.language === 'ru' ? 'Подтверди трек во вкладке Spotify' : 'Confirm the track in the Spotify tab',
+        playing: false, transport: { toggle: false, previous: false, next: false, seek: false } },
+    };
+    return { phase: 'ready', host: '', back: false, signIn: false, playbackPlaying: s.status === 'playing',
+      playbackCanPause: s.pause, track: {
+        title: s.title, artist: s.artist, playing: s.status === 'playing', duration: s.duration, position: s.position,
+        transport: { toggle: s.play || s.pause, previous: s.previous, next: s.next, seek: s.seek },
+      } };
+  };
+  const cancelledSpotify = useRef(new Set<string>());
+  const browserSpotifyPort: WebAdapterPort = {
+    site: 'spotify', state: browserSpotifyState, controllable: () => !!browserSpotifyState(),
+    cancel(id) { cancelledSpotify.current.add(id); },
+    async command(action, ratio, request) {
+      const current = spotify.current();
+      if (!current?.bound || !spotifyBound) return 'rejected';
+      const valid = () => !request || Date.now() < request.expiresAt && !cancelledSpotify.current.has(request.id);
+      if (!valid()) return 'cancelled';
+      const name: EdgeCommand | undefined = action === 'toggle' ? (current.status === 'playing' ? 'pause' : 'play')
+        : action === 'pause' || action === 'play' || action === 'previous' || action === 'next' || action === 'seek' ? action : undefined;
+      if (!name) return 'rejected';
+      if (name === 'pause' && current.status === 'paused') return 'applied';
+      if (name === 'play' && current.status === 'playing') return 'applied';
+      try {
+        const sent = await spotify.run(name, name === 'seek' ? (ratio ?? 0) * current.duration : 0, valid);
+        if (!sent) return valid() ? 'unconfirmed' : 'cancelled';
+        const deadline = Math.min(request?.expiresAt ?? Infinity, Date.now() + 4500);
+        let refreshed = sent;
+        while (valid() && refreshed.result === 'pending' && Date.now() < deadline) {
+          await new Promise(resolve => window.setTimeout(resolve, 120));
+          const reading = spotify.current();
+          if (!reading) return 'unconfirmed';
+          refreshed = reading;
+        }
+        if (!valid()) return 'cancelled';
+        return refreshed.result === 'confirmed' ? 'applied' : refreshed.result === 'rejected' ? 'rejected' : 'unconfirmed';
+      } finally {
+        if (request) cancelledSpotify.current.delete(request.id);
+      }
+    },
+  };
   const music = useMusicControl({
     vk: { state: () => freshPlayerState(vkSite.view),
       command: (action, ratio, request) => request ? vkSite.commandTracked(action, ratio, request) : vkSite.command(action, ratio),
       cancel: vkSite.cancelCommand,
       controllable: () => !!freshPlayerState(vkSite.view) },
-    web: { yandex: webPort('yandex'), spotify: webPort('spotify') },
+    web: { yandex: webPort('yandex'), spotify: spotifyBridge ? browserSpotifyPort : webPort('spotify') },
     local: { playing: () => localTransport.current?.playing() ?? false, pause: () => localTransport.current?.pause() ?? true },
   });
   const { owner, sync: syncPlayback, prepare: prepareSource, prepareLocal, stopAll: stopPlayback } = music;
+  useEffect(() => {
+    if (!spotifyBound || !spotify.state?.bound || !bindClaim.current) return;
+    if (music.select('spotify')) bindClaim.current = false;
+  }, [spotifyBound, spotify.state, music]);
   const { close: stopVk, open: openVkSite, hasSession: hasVkSession, command: commandVk } = vkSite;
   const [menuVisit, setMenuVisit] = useState(0);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>();
@@ -194,6 +261,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const ended = useRef<() => void>(noop);
   const recover = useRef<(track: Track) => boolean>(() => false);
+  const localFailure = useRef<(track: Track, failedIds: Set<string>) => boolean>(() => false);
   const transition = useRef<{ seconds: number; next(track: Track): Track | undefined; advance(id: string): void }>(noTransition);
   const bootPlayback = useRef(false);
   const dropDepth = useRef(0);
@@ -229,7 +297,6 @@ export default function App() {
   const liquid = liquidGlassEnabled(effectiveAppearance);
   useLiquidGlassMotion(shellRef, liquid && appearance.motion, queueOpen, widget);
   usePointerGlassNavigation(shellRef, liquid && appearance.motion && appearance.tabMotion && !widget);
-  useEffect(() => { void window.luma?.window?.setMacRounded?.(glass).catch(() => {}); }, [glass]);
   const metered = useSyncExternalStore(subscribeNetwork, dataSaving);
   const connected = useSyncExternalStore(subscribeConnection, connectionState);
   const theme = useMemo(() => themeVariables(effectiveAppearance), [effectiveAppearance]);
@@ -293,9 +360,10 @@ export default function App() {
   }, [webTab, webView, connected, openWebGuest]);
   const webGuestSite = owner === 'spotify' || owner === 'yandex' ? owner : undefined;
   const webPlaybackView = webGuestSite ? webSite.sessions[webGuestSite] : undefined;
-  const webPlaybackState = freshPlayerState(webPlaybackView);
+  const browserSpotifyActive = webGuestSite === 'spotify' && !!spotifyBridge;
+  const webPlaybackState = browserSpotifyActive ? browserSpotifyState() : freshPlayerState(webPlaybackView);
   const webTrackRaw = webPlaybackState?.track;
-  const webListening = webTrackRaw?.playing === true;
+  const webListening = !browserSpotifyActive && webTrackRaw?.playing === true;
   const webTrackTitle = webTrackRaw?.title, webTrackArtist = webTrackRaw?.artist, webListenCover = webPlaybackView?.state.cover;
   const webListenLink = webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrackRaw?.link) : undefined;
   useEffect(() => {
@@ -353,8 +421,8 @@ export default function App() {
   // Яндекс Музыка and Spotify report what their own page is playing; Luma mirrors that
   // like the VK guest, so the home player drives every service the same way.
   const webSiteName = webGuestSite ? t(WEB_SITE_CONFIG[webGuestSite].label) : t('Сервис');
-  const webCover = webEngaged ? webPlaybackView?.state.cover : undefined;
-  const webLink = webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrack?.link) : undefined;
+  const webCover = webEngaged ? browserSpotifyActive ? (spotify.state?.bound ? spotify.artUrl : undefined) : webPlaybackView?.state.cover : undefined;
+  const webLink = !browserSpotifyActive && webGuestSite && webPlaybackView?.state.sample ? webTrackLink(webGuestSite, webTrack?.link) : undefined;
   const webDisplay = useMemo<PlayingTrack>(() => ({ source: 'web', sourceName: webSiteName, id: 'web-now-playing',
     title: webTrack?.title || webSiteName, artist: webTrack?.artist ?? '', album: '',
     artworkUrl: webCover ?? DEFAULT_ARTWORK_URL, fallbackArtworkUrl: DEFAULT_ARTWORK_URL,
@@ -382,7 +450,7 @@ export default function App() {
   const handoffPlayback = useCallback(async () => {
     if (!await prepareLocal()) throw new Error('Remote playback did not pause');
   }, [prepareLocal]);
-  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, trackTime, transition, recover, handoffPlayback);
+  const player = useAudio(preferences.volume, preferences.equalizer, audioQuality, preferences.nativeFloat, ended, trackStarted, trackTime, transition, recover, handoffPlayback, localFailure);
   const { load, isPlaying, position, play, pause, toggle, seek, takeClosingSeconds } = player;
   useEffect(() => {
     if (!ready) return;
@@ -433,6 +501,19 @@ export default function App() {
       return true;
     };
   }, [collection, commit, dislikedIds, expireSleep, load, preferences.localFallback]);
+  useLayoutEffect(() => {
+    localFailure.current = (failed, failedIds) => {
+      const state = queueRef.current;
+      if (failed.online || remotePlaying || !playback.autoNext || state.currentId !== failed.id || state.repeat === 'one' || expireSleep()) return false;
+      const id = nextAfterLocalFailure(state, failed.id, failedIds);
+      const target = id && byId.get(id);
+      if (!target || (!connected && target.online?.source === 'broadcast')) return false;
+      commit({ ...state, currentId: target.id });
+      load(target, true, failedIds);
+      return true;
+    };
+    return () => { localFailure.current = () => false; };
+  }, [byId, commit, connected, expireSleep, load, playback.autoNext, remotePlaying]);
   const { discord } = preferences;
   const discordTitle = player.playing && !live && !sessionCatalogId(current?.id) ? current?.title : undefined;
   const discordArtist = discordTitle ? current?.artist : undefined;
@@ -510,6 +591,7 @@ export default function App() {
   const displayPlaying = remoteEngaged ? remotePlaying === true : transportPlaying;
   const playbackError = remoteEngaged ? '' : player.error;
   const queued = useMemo(() => queue.order.flatMap((id) => byId.get(id) ?? []), [queue.order, byId]);
+  const queuedDuration = useMemo(() => queued.reduce((sum, track) => sum + track.duration, 0), [queued]);
   const upcoming = useMemo(() => upcomingIds(queue).flatMap((id) => byId.get(id) ?? []), [queue, byId]);
   const visibleNotice = notice && (notice.error || playback.successNotices) ? notice : undefined;
   const noticeDetail = visibleNotice?.detail && noticeText(t, visibleNotice.detail);
@@ -643,7 +725,7 @@ export default function App() {
   // The audible guest already owns Chromium's system media session. Do not publish a second controller.
   const delegateMediaSession = remoteEngaged;
   useMediaSession(delegateMediaSession ? null : current, player.playing, player.elapsed, player.duration,
-    delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, remoteEngaged ? displayTrack?.title : undefined);
+    delegateMediaSession ? noMediaActions : mediaActions, playback.publishTrack, remoteEngaged ? displayTrack?.title : undefined, player.progress);
 
   // Music actions go through the core (capabilities, single-flight, timeout, error code);
   // navigation stays with the pane, because «назад» and «обновить» are not music control.
@@ -785,7 +867,7 @@ export default function App() {
       }
       if (event.altKey || event.metaKey || event.ctrlKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
       if (['Space', 'ArrowRight', 'ArrowLeft'].includes(event.code)
-        && event.target instanceof HTMLElement && event.target.closest('button, a')) return;
+        && event.target instanceof HTMLElement && event.target.closest('button, a, summary')) return;
       if (event.code === 'KeyL' && canUseLyrics && !widget) {
         event.preventDefault();
         if (!event.repeat) (presentationKind === 'karaoke' ? closePresentation : showKaraoke)();
@@ -1082,8 +1164,8 @@ export default function App() {
       return record ? [record] : [];
     }));
     if (onlineRefs.length > MAX_ONLINE_TRACKS) return 'online-limit';
-    setPreferences((data) => ({ ...data, playlists, onlineRefs }));
-    return 'saved';
+    return commitPlaylistChanges(preferences, queueRef.current, { playlists, onlineRefs }, (patch) =>
+      setPreferences((data) => ({ ...data, ...patch })));
   }
   function removePlaylist(id: string) {
     setPreferences((data) => {
@@ -1099,6 +1181,7 @@ export default function App() {
   }
   const navigate = useCallback((target: Page, scope: 'all' | 'offline' = 'all') => {
     if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
+    mixStart.cancel();
     if (target === 'library') setLibraryScope(scope);
     if (target === 'menu') {
       setMenuVisit((visit) => visit + 1);
@@ -1106,7 +1189,7 @@ export default function App() {
     }
     if (target === 'player') { setHomeTab('home'); setHomeQuery(''); }
     setPage(target);
-  }, []);
+  }, [mixStart]);
   const goToLibrary = useCallback(() => navigate('library'), [navigate]);
   const openMixes = useCallback(() => navigate('mixes'), [navigate]);
   const showVkTab = useCallback(() => {
@@ -1128,6 +1211,7 @@ export default function App() {
     void stopVk()?.catch(() => setNotice({ message: 'Не удалось отключить воспроизведение VK.', error: true }));
   }, [stopVk]);
   const selectHomeTab = useCallback((tab: HomeTab) => {
+    mixStart.cancel();
     if (tab === 'vk' && vkVisible) return;
     setHomeTab(tab); setHomeQuery('');
     scrollArea.current?.scrollTo({ top: 0 });
@@ -1135,20 +1219,49 @@ export default function App() {
     // A guest that failed earlier is reloaded instead of showing the same dead screen.
     if (vkSite.view?.state.phase === 'failed') vkSite.retry();
     returnToVk();
-  }, [returnToVk, vkSite, vkVisible]);
+  }, [returnToVk, vkSite, vkVisible, mixStart]);
   const openWebItem = useCallback((site: WebSiteId, url: string) => {
     navigate('player');
     selectHomeTab(site);
+    if (site === 'spotify' && spotifyBridge) {
+      void window.luma?.musicLinks?.openBrowser(url).catch(() => setNotice({ message: 'Не удалось открыть Spotify.', error: true }));
+      return;
+    }
     openWebGuest(site, url);
-  }, [navigate, selectHomeTab, openWebGuest]);
+  }, [navigate, selectHomeTab, openWebGuest, spotifyBridge]);
   const showWebTab = useCallback(() => {
     if (!webGuestSite) return;
+    closePresentation();
     if (window.matchMedia('(max-width: 1079px)').matches) setQueueOpen(false);
     setPage('player');
     setHomeTab(webGuestSite);
     setHomeQuery('');
-  }, [webGuestSite]);
-  const closeWebPlayback = useCallback(() => { if (webGuestSite) webSite.closeFor(webGuestSite); }, [webGuestSite, webSite.closeFor]);
+  }, [webGuestSite, closePresentation]);
+  async function disconnectSpotify() {
+    await spotify.run('unbind');
+    bindClaim.current = false;
+    setSpotifyBound(false);
+  }
+  async function chooseSpotifyTrack() {
+    if (spotifyChoosing || !spotify.current()?.available) return;
+    const revision = spotify.current()?.revision;
+    setSpotifyChoosing(true);
+    try {
+      if (!await prepareSource('spotify')) {
+        setNotice({ message: 'Не удалось остановить предыдущий источник.', error: true });
+        return;
+      }
+      const result = await spotify.run('bind', 0, () => spotify.current()?.revision === revision);
+      if (result?.bound) {
+        bindClaim.current = true;
+        setSpotifyBound(true);
+      }
+    } finally { setSpotifyChoosing(false); }
+  }
+  const closeWebPlayback = () => {
+    if (browserSpotifyActive) void disconnectSpotify();
+    else if (webGuestSite) webSite.closeFor(webGuestSite);
+  };
   const returnToSite = vkEngaged ? returnToVk : webEngaged ? showWebTab : returnToVk;
   const openRadio = useCallback(() => {
     navigate('player');
@@ -1170,6 +1283,33 @@ export default function App() {
   const vkViewRef = useRef(vkSite.view);
   useLayoutEffect(() => { vkViewRef.current = vkSite.view; }, [vkSite.view]);
   const vkSignedIn = vkSite.view ? !vkSite.view.state.signIn : preferences.vkRecent.length > 0;
+  useEffect(() => { if (!connected || page !== 'player' || widget || presentationOpen) mixStart.cancel(); },
+    [connected, page, widget, presentationOpen, mixStart]);
+  const startExplicitVkMix = useCallback(async () => {
+    if (!window.luma?.vkSite || !connected) return;
+    const existing = vkSite.currentSession();
+    const cold = !existing || existing.state.phase === 'failed' || existing.state.phase === 'closed';
+    const outcome = await mixStart.start({
+      current: vkSite.currentSession,
+      open: () => {
+        // A signed-out background guest is disposed by the native host. Show the official
+        // tab during a cold start so it can present its own login, without starting it here.
+        showVkTab();
+        return openVkSite(VK_MUSIC_URL);
+      },
+      prepare: () => prepareSource('vk'),
+      play: () => vkSite.collection('mix'),
+    });
+    if (outcome === 'started' && cold) setHomeTab('home');
+    else if (outcome === 'source-busy') setNotice({ message: 'Другой источник не подтвердил паузу.', error: true });
+    else if (outcome === 'sign-in') {
+      showVkTab();
+      setNotice({ message: 'Войдите в VK Музыку, затем снова нажмите «Слушать микс VK».' });
+    } else if (outcome === 'timeout' || outcome === 'failed') {
+      setNotice({ message: outcome === 'timeout' ? 'VK Музыка не успела загрузиться. Попробуйте снова.'
+        : 'Не удалось запустить микс VK. Откройте VK Музыку и проверьте доступ.', error: true });
+    }
+  }, [connected, mixStart, vkSite.currentSession, vkSite.collection, showVkTab, openVkSite, prepareSource, setNotice]);
   const startVkCollection = useCallback(async (kind: VkCollection, name?: string) => {
     if (!window.luma?.vkSite || !connected) return false;
     // Loading the guest without laying it out keeps the user on Luma's own screen.
@@ -1284,8 +1424,8 @@ export default function App() {
   const toggleQueue = () => setQueueOpen((open) => !open);
   const changeAppearance = (appearance: Appearance) => setPreferences((data) => {
     // MacOS brings its own Liquid Glass look: picking that theme also picks the scene
-    // behind the desktop widget, leaving the player's own scene alone.
-    const glass = appearance.theme === 'macos' && data.appearance.theme !== 'macos';
+    // behind the desktop widget, unless the user pinned it to the current track's cover.
+    const glass = appearance.theme === 'macos' && data.appearance.theme !== 'macos' && appearance.widgetEffect !== 'track-art';
     return { ...data, appearance: glass ? { ...appearance, widgetEffect: 'liquid' } : appearance };
   });
   const toggleCompact = () => setPreferences((data) => ({ ...data, appearance: { ...data.appearance, compactSidebar: !data.appearance.compactSidebar } }));
@@ -1311,7 +1451,7 @@ export default function App() {
   const changeLibraryLayout = (libraryLayout: LibraryLayout) => setPreferences((data) => ({ ...data, appearance: { ...data.appearance, libraryLayout } }));
   const closeQueue = () => setQueueOpen(false);
   const localControls: PlaybackProps = {
-    hasTrack: Boolean(current), live, playing: transportPlaying, elapsed: player.elapsed, duration: player.duration,
+    hasTrack: Boolean(current), live, playing: transportPlaying, elapsed: player.elapsed, progress: player.progress, duration: player.duration,
     shuffle: queue.beforeShuffle !== null, repeat: queue.repeat, volume: preferences.volume,
     hasPrevious: live ? !!tuneAdjacent(queue.currentId, -1) : !!current,
     hasNext: live ? !!tuneAdjacent(queue.currentId, 1) : !!adjacentId(queue, 1),
@@ -1359,7 +1499,7 @@ export default function App() {
     togglePlay: togglePlayback, previous: () => void vkAction('previous'), next: () => void vkAction('next'), seek: seekRemote,
     toggleRepeat: cycleVkRepeat, toggleShuffle: toggleVkShuffle, toggleMute: () => void vkAction('mute'), setVolume: (value) => void vkAction('volume', value),
     toggleLike: () => void vkAction('like'), toggleDislike: () => void vkAction('dislike'), toggleFavorite: () => void vkAction('favorite'),
-  }) : webEngaged ? webControls : localControls;
+  }) : webEngaged ? { ...webControls, deferredSeek: browserSpotifyActive } : localControls;
 
   return (
     <UiText.Provider value={t}><div ref={shellRef} data-theme={effectiveAppearance.theme} data-layout={glass ? 'glass' : undefined} data-liquid-glass={liquid ? '' : undefined} data-presentation={presentationOpen ? 'open' : undefined} data-sidebar={!glass ? appearance.compactSidebar ? 'compact' : 'expanded' : undefined} data-cover-round={appearance.coverRound ? undefined : 'off'} data-cover-outline={appearance.coverOutline ? undefined : 'off'} className={`app-shell${widget ? ' widget-mode' : queueOpen ? ' queue-visible' : ''}${!glass && appearance.classicDock ? ' classic-dock' : ''}${appearance.tabMotion ? ' tab-motion' : ''}${appearance.motion ? '' : ' motion-off'}${appearance.coverColors ? '' : ' cover-colors-off'}`} style={theme as CSSProperties}
@@ -1396,8 +1536,9 @@ export default function App() {
         data-collection-surface={radioActive || updatesActive || page === 'search' || page === 'library' || page === 'favorites' || page === 'recent' ? '' : undefined}>
         <div key={basePage} className="page-body" hidden={widget || page === 'settings'}>
         {basePage === 'player' ? <Suspense fallback={<p className="page" role="status">{t('Загружаем…')}</p>}>
-          <HomePage tracks={collection} recent={recent} vkRecent={preferences.vkRecent} openRecent={() => navigate('recent')}
+          <HomePage glassOptics={liquid} tracks={collection} recent={recent} vkRecent={preferences.vkRecent} openRecent={() => navigate('recent')}
             openVkRecent={window.luma?.vkSite && connected ? openVk : undefined} vkActions={window.luma?.vkSite && connected ? vkActions : undefined} favorites={favoriteIds}
+            playVkMix={window.luma?.vkSite ? startExplicitVkMix : undefined}
             playVkCollection={vkSignedIn ? startVkCollection : undefined} openVkTopic={window.luma?.vkSite && connected && !vkVisible ? startVkCollection : undefined} disliked={dislikedIds} saved={savedOnline}
             tab={homeTab} query={homeQuery} setQuery={setHomeQuery} selectTab={selectHomeTab}
             autoCatalogSearch={preferences.autoCatalogSearch} changeAutoCatalogSearch={changeAutoCatalogSearch}
@@ -1410,10 +1551,13 @@ export default function App() {
             playlists={preferences.playlists} playlistTracks={byId} savePlaylist={savePlaylist} removePlaylist={removePlaylist} openPlaylistImport={() => setImportPlaylist(true)}
             openLibrary={goToLibrary} addMusic={choose} openMusicLink={() => setMusicDialog({})}
             sharePlaylist={sharePlaylist} seedFavorites={seedFavorites} openFavorites={() => navigate('favorites')}
+            spotifySource={spotifyBridge && <SpotifySourcePicker model={spotify} choosing={spotifyChoosing}
+              open={() => void spotifyBridge.openSpotify().catch(() => setNotice({ message: 'Не удалось открыть Spotify.', error: true }))}
+              select={() => void chooseSpotifyTrack()} disconnect={() => void disconnectSpotify()} />}
             nowPlaying={<NowPlayingCard siteControls={remoteEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
               playing={remoteEngaged ? displayPlaying : player.playing} loading={!remoteEngaged && !!player.loading} position={queue.order.indexOf(current?.id ?? '') + 1}
               count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} shareSite={vkLink || webLink ? shareSite : undefined}
-              openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebPlayback : closeVk}
+              closeSourceLabel={browserSpotifyActive ? (t.language === 'ru' ? 'Отключить управление Spotify' : 'Disconnect Spotify controls') : undefined} openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebPlayback : closeVk}
               favorite={!!current && (live ? stationIds : favoriteIds).has(current.id)} toggleFavorite={toggleFavorite} openAppearance={() => setShowAppearance(true)}
               openPresentation={showPresentation} openKaraoke={showKaraoke} sleepActive={sleepDeadline !== undefined} openSleepTimer={() => openSettings('playback')} sceneVisible={page === 'player' && !widget && !presentationOpen && !modalOpen}
               readSpectrum={player.readSpectrum} editCover={editTrackCover} editDetails={editTrackDetails} addMusic={choose} />}
@@ -1469,11 +1613,11 @@ export default function App() {
       </main>
       {!widget && (queueOpen || queueExiting) && <>
         <button type="button" className="queue-scrim" onClick={closeQueue} tabIndex={-1} aria-hidden="true" />
-        <QueuePanel exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queued.reduce((sum, track) => sum + track.duration, 0)} playing={player.playing} foreignPlayback={remoteEngaged}
+        <QueuePanel exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queuedDuration} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
       {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={appearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
-      : <PlayerBar {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock}
+      : <PlayerBar {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock} glassOptics={liquid}
         goToPlayer={() => { navigate('player'); scrollArea.current?.scrollTo({ top: 0 }); }} openPresentation={showPresentation} openKaraoke={showKaraoke} queueOpen={queueOpen} toggleQueue={toggleQueue} />}
       {presentationKind && displayTrack && !widget && <FullscreenPlayer {...displayControls} karaoke={karaokeOpen} lyrics={lyrics} clock={player.playing ? position : undefined}
         karaokeStyle={preferences.karaokeStyle} changeKaraokeStyle={(karaokeStyle) => setPreferences((data) => ({ ...data, karaokeStyle }))}

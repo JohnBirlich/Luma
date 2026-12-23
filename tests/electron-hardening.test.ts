@@ -135,6 +135,10 @@ test('external links are allowlisted predicates, not free-form URLs', () => {
     const handlerStart = Math.max(0, MAIN.lastIndexOf('ipcMain.', index));
     // Include what follows the call: a constant URL such as RELEASES_URL is its own allowlist.
     const region = MAIN.slice(handlerStart, index + 120);
+    if (region.startsWith("ipcMain.handle('edge-media:open-spotify',")) {
+      assert.match(region, /^ipcMain\.handle\('edge-media:open-spotify', \(event\) => \{\s+appWindow\(event\);\s+return shell\.openExternal\('microsoft-edge:https:\/\/open\.spotify\.com\/'\);\s+\}\);/u);
+      continue;
+    }
     assert.match(region, /throw new|RELEASES_URL|is[A-Z]|allowed|read[A-Z]\w*\(|lastfm\.begin\(/u,
       `shell.openExternal near offset ${index} has no allowlist in front of it`);
   }

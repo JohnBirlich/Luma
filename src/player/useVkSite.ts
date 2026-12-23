@@ -18,6 +18,7 @@ export function useVkSite(onClosed: () => void) {
   const [view, setView] = useState<Session>();
   const active = useRef<Session>(undefined);
   const stopping = useRef<Promise<void>>(undefined);
+  const currentSession = useCallback(() => active.current, []);
   const hasSession = useCallback(() => !!active.current, []);
   const store = useCallback((session?: Session) => {
     active.current = session;
@@ -48,6 +49,7 @@ export function useVkSite(onClosed: () => void) {
       const session = active.current;
       if (session?.id === id) store({ ...session, state: { ...initial, phase: 'failed' } });
     });
+    return id;
   }, [api, store]);
 
   const close = useCallback(() => {
@@ -131,7 +133,7 @@ export function useVkSite(onClosed: () => void) {
     }
   }, [api, retry, store]);
 
-  return { view, open, close, command, commandTracked, cancelCommand, collection, playTrack, setHistoryFeedback, album, layout, hasSession, pause, retry, reset };
+  return { view, currentSession, open, close, command, commandTracked, cancelCommand, collection, playTrack, setHistoryFeedback, album, layout, hasSession, pause, retry, reset };
 }
 
 export type VkSiteController = ReturnType<typeof useVkSite>;

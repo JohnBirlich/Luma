@@ -7,6 +7,7 @@
   --glass-light-x: 48%;
   --glass-light-y: 34%;
   --glass-energy: .26;
+  --glass-lens-travel: 480ms cubic-bezier(.36, 0, .28, 1);
   --glass-spot: #ffffff94;
   --glass-rim-start: #ffffff7a;
   transition: --glass-light-x 210ms cubic-bezier(.16, 1, .3, 1),
@@ -30,8 +31,8 @@
         color-mix(in srgb, var(--panel-bg) 14%, transparent) 58%,
         color-mix(in srgb, var(--accent) 9%, transparent)),
         color-mix(in srgb, var(--panel-bg) 48%, transparent);
-      --tinted-glass-filter: blur(10px) contrast(.58) saturate(1.4) brightness(.76);
-      --tinted-glass-edge: color-mix(in srgb, var(--accent) 34%, #ffffff54);
+      --tinted-glass-filter: blur(7px) contrast(.58) saturate(1.4) brightness(.76);
+      --tinted-glass-edge: transparent;
       --tinted-glass-depth: inset 0 1px 2px #ffffff38, inset 0 -1px 2px #02070c45, 0 6px 16px -6px #000a;
       --glass-inset: 10px;
       background: radial-gradient(ellipse at 0% 40%, color-mix(in srgb, var(--accent) 21%, var(--stage-bg)),
@@ -189,6 +190,10 @@
       background: transparent;
       box-shadow: none;
     }
+    .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .nav-group > .nav-item[aria-current='page'] .nav-glyph {
+      background: transparent;
+      box-shadow: none;
+    }
     .app-shell[data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens {
       --lens-rim: #ffffff78;
       --lens-rim-dark: #000000a6;
@@ -244,7 +249,7 @@
   }
   @media (max-width: 700px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-liquid-glass].tab-motion:not(.motion-off, .classic-dock) .sidebar .glass-nav-lens {
-      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), background-position 420ms ease-out, opacity 120ms ease-out;
+      transition: transform var(--glass-lens-travel), background-position var(--glass-lens-travel), opacity 180ms ease-out;
     }
   }
 }
@@ -259,13 +264,13 @@
     .app-shell[data-liquid-glass] .sidebar-glass-lens {
       position: absolute;
       display: block;
-      inset: 0 auto auto var(--hover-lens-x, var(--rail-lens-x, 0px));
+      inset: 0 auto auto 0;
       z-index: 0;
       width: var(--hover-lens-width, var(--rail-lens-width, 0px));
       height: var(--hover-lens-height, var(--rail-lens-height, 0px));
       pointer-events: none;
       opacity: 0;
-      transform: translateY(var(--hover-lens-y, var(--rail-lens-y, 0px)));
+      transform: translate(var(--hover-lens-x, var(--rail-lens-x, 0px)), var(--hover-lens-y, var(--rail-lens-y, 0px)));
       border-radius: 999px;
       border: 1px solid #ffffff73;
       background: radial-gradient(ellipse 42% 25% at var(--glass-light-x) 0%, #ffffff83, transparent 90%),
@@ -286,7 +291,7 @@
   }
   @media (min-width: 701px) and (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .sidebar-glass-lens {
-      transition: transform 390ms cubic-bezier(.22, .82, .25, 1), width 300ms ease-out, height 300ms ease-out, opacity 120ms ease-out;
+      transition: transform var(--glass-lens-travel), width var(--glass-lens-travel), height var(--glass-lens-travel), opacity 180ms ease-out;
     }
   }
 }
@@ -350,9 +355,3452 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .hub-tabs::before {
-        transition: transform 390ms cubic-bezier(.22, .82, .25, 1),
-          width 360ms cubic-bezier(.22, .82, .25, 1), height 300ms ease-out, opacity 120ms ease-out;
+        transition: transform var(--glass-lens-travel), width var(--glass-lens-travel), height var(--glass-lens-travel), opacity 180ms ease-out;
       }
+    }
+  }
+}
+
+
+/* Carry the widget's optical edge into the existing glass system, not its wallpaper. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+      --prism-rim: none;
+      --prism-surface: radial-gradient(ellipse at 9% -8%, #ffffff24, transparent 56%),
+        radial-gradient(ellipse at 100% 110%, color-mix(in srgb, var(--accent) 27%, transparent), transparent 59%),
+        linear-gradient(152deg, transparent 21%, color-mix(in srgb, var(--accent) 8%, transparent) 46%, transparent 62%);
+
+      --prism-panel-edge: 0 0 transparent;
+    }
+    .app-shell[data-liquid-glass][data-layout='glass']:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+
+      --prism-panel-edge: 0 0 transparent;
+      --prism-surface: radial-gradient(ellipse at 7% 0%, #ffffff73, transparent 51%),
+        radial-gradient(ellipse at 99% 111%, #61b1df50, transparent 59%),
+        linear-gradient(147deg, transparent 22%, #5d94db38 46%, transparent 65%);
+      --liquid-toolbar: var(--prism-surface), #e4effa78;
+      --liquid-sidebar: var(--prism-surface), #e4effa78;
+      --sidebar-capsule: var(--prism-surface), #e5effa59;
+      --liquid-dock: var(--prism-surface), #ebf4ff66;
+      --dock-glass: var(--prism-surface), #ebf4ff54;
+      --liquid-sheet: var(--prism-surface), #eff6fbcf;
+      --dock-glass-depth: var(--prism-panel-edge), 0 7px 17px -8px #21497d84;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))):not([data-layout='glass'], .widget-mode) {
+      --tinted-glass: var(--prism-surface), color-mix(in srgb, var(--panel-bg) 64%, transparent);
+      --tinted-glass-depth: var(--prism-panel-edge), 0 6px 16px -6px #000a;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.queue-menu,.desktop-widget:not([data-widget-layout='macos']) .widget-chrome)::after {
+      opacity: min(1, calc(.57 + var(--glass-energy)));
+      padding: 1px;
+      background: radial-gradient(ellipse 32% 45% at var(--glass-light-x) var(--glass-light-y), var(--glass-spot), transparent 78%),
+        var(--prism-rim);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) > .sidebar {
+      background: var(--sidebar-capsule);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) .hub-tabs { background: var(--prism-surface), #eef7ff70; }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.glass-nav-lens,.sidebar-glass-lens),
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) .hub-tabs::before {
+      border-color: color-mix(in srgb, var(--accent) 21%, #fffd);
+      box-shadow: inset 0 1px 2px #ffffffe0, inset 1px 0 2px #fffffe7c,
+        inset -2px -2px 3px color-mix(in srgb, var(--accent) 43%, transparent), 0 2px 7px #0005;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.glass-nav-lens,.sidebar-glass-lens)::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      padding: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: var(--prism-rim);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.library-grid > .track-card, .radio-shelves .station-tile, .setting-card:has(> .update-status)) {
+      background: var(--prism-surface), #e2effd66;
+      box-shadow: var(--prism-panel-edge), var(--tile-glass-depth, 0 7px 17px -10px #27446b64);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.library-grid > .track-card.track-card-active, .radio-shelves .station-tile[data-active]) {
+      background: var(--prism-surface), #bbd8fb83;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) :is(.settings-back, .hub-back, .back-action, .equalizer-dialog .dialog-header > .icon-button,
+      .equalizer-dialog :is(.preset-label, .eq-type) > select, .update-status .settings-actions .outline-button) {
+      background: var(--prism-surface), #e3f0ff95;
+      box-shadow: var(--prism-panel-edge), 0 3px 8px -5px #27446b82;
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    /* Keep a padded scrolling track around the visual rail so the raised lens is never clipped. */
+    .app-shell[data-liquid-glass] .hub-tabs {
+      --hub-lens-overhang-y: 8px;
+      --hub-lens-overhang-x: 4px;
+      z-index: 0;
+      padding: 11px 8px;
+      margin-block: -7px;
+      border-color: transparent;
+      border-radius: 0;
+      background: none;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .hub-tabs::after {
+      content: '';
+      position: absolute;
+      inset: 7px 2px;
+      z-index: -1;
+      border: 1px solid color-mix(in srgb, var(--accent) 23%, #ffffff7a);
+      border-radius: 999px;
+      pointer-events: none;
+      background: var(--tinted-glass);
+      box-shadow: var(--prism-panel-edge), 0 3px 8px -5px #142c545f;
+      backdrop-filter: var(--tinted-glass-filter);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs {
+      border-radius: 0;
+      background: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-tabs::after {
+      background: var(--prism-surface), #eaf5ff87;
+      backdrop-filter: var(--liquid-filter);
+    }
+    .app-shell[data-liquid-glass] .hub-tabs::before {
+      inset: calc(-1 * var(--hub-lens-overhang-y)) auto auto calc(-1 * var(--hub-lens-overhang-x));
+      width: calc(var(--hover-lens-width, var(--hub-glass-width, 0px)) + 2 * var(--hub-lens-overhang-x));
+      height: calc(var(--hover-lens-height, var(--hub-glass-height, 0px)) + 2 * var(--hub-lens-overhang-y));
+      border-color: color-mix(in srgb, var(--accent) 22%, #fff);
+      box-shadow: inset 0 1px 2px #ffffffe0, inset -2px -2px 3px color-mix(in srgb, var(--accent) 42%, #67deea52),
+        0 3px 8px -4px #20375e8c;
+    }
+
+    /* The menu has its own glass surfaces; navigating to Mixes does not inherit them. */
+    .app-shell[data-liquid-glass] .menu-page {
+      --menu-glass-material: var(--tinted-glass);
+      --menu-glass-blur: var(--tinted-glass-filter);
+      --menu-glass-stroke: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:has(.menu-page) { background: transparent; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .menu-page {
+      --menu-glass-material: var(--prism-surface), #eaf4ff80;
+      --menu-glass-blur: var(--liquid-sheet-filter);
+      --menu-glass-stroke: transparent;
+    }
+    .app-shell[data-liquid-glass] .menu-page :is(.menu-profile,.menu-items,.menu-about,.statistics-hero,.statistics-group) {
+      position: relative;
+      border: 1px solid var(--menu-glass-stroke);
+      border-radius: 19px;
+      background: var(--menu-glass-material);
+      backdrop-filter: var(--menu-glass-blur);
+      box-shadow: var(--prism-panel-edge), 0 5px 13px -8px #1834567a;
+    }
+    .app-shell[data-liquid-glass] .menu-page :is(.menu-profile,.menu-items,.menu-about,.statistics-hero,.statistics-group)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: .8;
+      background: var(--prism-rim);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    .app-shell[data-liquid-glass] .menu-page .menu-item + .menu-item { border-top-color: var(--line); }
+    .app-shell[data-liquid-glass] .menu-page .menu-item:is(:hover, :focus-visible):not(:disabled) {
+      background: var(--prism-surface), color-mix(in srgb, var(--accent) 13%, transparent);
+    }
+    .app-shell[data-liquid-glass] .menu-page :is(.menu-item-icon,.menu-profile-logo,.statistics-hero-mark) {
+      border-color: var(--menu-glass-stroke);
+      background: var(--prism-surface), var(--accent-fill);
+      box-shadow: var(--prism-panel-edge);
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+      --utility-glass-material: var(--prism-surface), color-mix(in srgb, var(--panel-bg) 76%, transparent);
+      --utility-glass-stroke: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+      --utility-glass-material: var(--prism-surface), #eaf5ff87;
+      --utility-glass-stroke: transparent;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.hub-search,.library-search,.sidebar-footer .add-button,.sidebar-footer .sidebar-diagnostic) {
+      position: relative;
+      background: var(--utility-glass-material);
+      border-color: var(--utility-glass-stroke);
+      box-shadow: var(--prism-panel-edge), 0 3px 8px -6px #17365e70;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.hub-search,.library-search,.sidebar-footer .add-button,.sidebar-footer .sidebar-diagnostic)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: .67;
+      background: var(--prism-rim);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.hub-search,.library-search):focus-within {
+      border-color: var(--accent);
+      outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+      outline-offset: 1px;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .sidebar-footer :is(.add-button,.sidebar-diagnostic):is(:hover:not(:disabled),[aria-current='page']) {
+      border-color: var(--accent-border);
+      background: var(--prism-surface), color-mix(in srgb, var(--accent) 22%, var(--panel-bg));
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+      --section-glass: var(--prism-surface), color-mix(in srgb, var(--panel-bg) 77%, transparent);
+      --section-control: var(--prism-surface), color-mix(in srgb, var(--raised-bg) 64%, transparent);
+      --section-accent: var(--prism-surface), color-mix(in srgb, var(--accent) 23%, var(--panel-bg));
+      --section-edge: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) {
+      --section-glass: var(--prism-surface), #eaf5ff8c;
+      --section-control: var(--prism-surface), #e6f4ff76;
+      --section-accent: var(--prism-surface), #c1ddfcaf;
+      --section-edge: transparent;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      > :is(.queue-panel,.equalizer-dialog) {
+      background: var(--section-glass);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge), 0 10px 24px -11px #102f617d;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .queue-panel :is(.queue-close,.queue-current,.queue-menu) {
+      background: var(--section-control);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge), 0 3px 8px -6px #16376370;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) .queue-panel .queue-current {
+      background: var(--section-accent);
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .queue-panel .queue-row:not(.dragging,.drop-target):is(:hover,:focus-within) {
+      background: var(--section-control);
+      box-shadow: var(--prism-panel-edge);
+    }
+    /* List rows get a paint-only highlight; don't add one blur layer per track. */
+    .app-shell[data-liquid-glass] .library-page:has(.collection-tabs)
+      :is(.collection-shortcuts > button,.library-grid > .track-card) {
+      background: var(--section-control);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge), 0 4px 11px -7px #1c3e6e80;
+    }
+    .app-shell[data-liquid-glass] .library-page:has(.collection-tabs)
+      :is(.collection-tabs button[aria-pressed='true'],.collection-shortcuts > button[aria-pressed='true'],
+          .library-grid > .track-card:is(.track-card-active,.track-card-selected),
+          .track-list > .track-card:is(.track-card-active,.track-card-selected,:hover,:focus-within)) {
+      background: var(--section-accent);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge);
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .equalizer-dialog :is(.eq-toolbar,.eq-response,.eq-board,.eq-inspector,.eq-preamp) {
+      background: var(--section-control);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge);
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .equalizer-dialog :is(.dialog-header .icon-button,.preset-label select,.eq-type select,.eq-number input) {
+      background: var(--section-control);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge), 0 3px 7px -6px #153b6872;
+    }
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      .equalizer-dialog :is(.eq-band[data-selected],.eq-switch[aria-checked='false'] i) {
+      background: var(--section-accent);
+      border-color: var(--section-edge);
+      box-shadow: var(--prism-panel-edge);
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) .equalizer-dialog .eq-preamp {
+      grid-template-columns: auto minmax(0, 1fr) minmax(58px, auto);
+      gap: clamp(6px, 1.25vw, 14px);
+      padding: 6px clamp(8px, 1.45vw, 15px);
+      min-height: 39px;
+      border: 1px solid var(--section-edge);
+      border-radius: 14px;
+      color: var(--text);
+      box-shadow: var(--prism-panel-edge), 0 4px 10px -8px #1836569c;
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > label { font-weight: 650; }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > output {
+      padding: 4px 7px;
+      border: 1px solid var(--section-edge);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      color: var(--text);
+      font-weight: 700;
+      text-align: center;
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > .range {
+      width: 100%;
+      height: 24px;
+      margin: 0;
+      min-width: 0;
+      border-radius: 999px;
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > .range::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffffff64, transparent 80%),
+        linear-gradient(to right, var(--accent) 0 var(--filled), color-mix(in srgb, var(--accent) 23%, transparent) var(--filled) 100%);
+      box-shadow: inset 0 1px 2px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > .range::-webkit-slider-thumb {
+      width: 14px;
+      height: 14px;
+      margin-top: -4px;
+      border: 1px solid #ffffffdf;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 29% 14%, #fff, color-mix(in srgb, var(--accent) 37%, #fff) 74%);
+      box-shadow: 0 1px 4px #122e5d6e;
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog .eq-preamp > .range:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    /* Karaoke gets its own glass material; the stage, scene and artwork keep their original paint. */
+    .app-shell[data-liquid-glass] .karaoke-stage {
+      --karaoke-glass: radial-gradient(ellipse at 9% 0%, #edf7ff37, transparent 56%),
+        radial-gradient(ellipse at 97% 109%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 54%),
+        #152137b8;
+      --karaoke-glass-rim: none;
+      --karaoke-glass-stroke: transparent;
+      --karaoke-glass-shadow: 0 13px 30px -17px #091427bb;
+      --karaoke-glass-ink: #fff;
+      --karaoke-glass-detail: #e4efff;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming,.karaoke-settings) {
+      border: 1px solid var(--karaoke-glass-stroke);
+      border-radius: 22px;
+      background: var(--karaoke-glass);
+      box-shadow: var(--karaoke-glass-shadow);
+      color: var(--karaoke-glass-ink);
+      backdrop-filter: blur(10px) saturate(1.22);
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming) { position: relative; }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      pointer-events: none;
+      border-radius: inherit;
+      background: var(--karaoke-glass-rim);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics {
+      padding: clamp(10px, 1.3vw, 19px);
+      --karaoke-current: #fff;
+      --karaoke-next: #e5efff;
+      --karaoke-played: #c4d2ec;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics .lyrics-scroll {
+      padding-inline: 5px;
+      scrollbar-color: #b7c8e98c transparent;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics .lyrics-timed > p {
+      padding-inline: 9px;
+      border-radius: 13px;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics .lyrics-timed > p[aria-current] {
+      color: var(--karaoke-current);
+      background: linear-gradient(153deg,#f1f8ff30,#dee7ff13 58%,#83c8ed2a);
+      box-shadow: inset 0 1px 1px #ffffff72, inset 0 -1px 2px #85d8f151;
+      text-shadow: 0 1px 6px #0e223c;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics .lyric-word[data-current-word] {
+      color: #e1fbff;
+      text-shadow: 0 0 8px #90d4ff9d, 0 1px 3px #0a1c39;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming,.karaoke-settings)
+      :is(h2,.timeline > span,.lyrics-empty > p,.lyric-line-seek,.lyrics-empty .button,.lyrics-status) { color: inherit; }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.karaoke-lyrics > header p,.karaoke-lyrics .lyrics-empty > small,
+      .immersive-upcoming .upcoming-copy small,.immersive-upcoming .upcoming-time,.karaoke-settings .karaoke-range output) { color: var(--karaoke-glass-detail); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage .karaoke-controls .timeline > span { color: var(--karaoke-glass-ink); }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.immersive-collapse,.immersive-karaoke-toggle,.immersive-queue-toggle,
+      .karaoke-settings-toggle,.karaoke-controls .icon-button,.karaoke-controls .play-button) {
+      background: radial-gradient(ellipse at 24% 0%,#f1f8ff35,transparent 58%), #213552a8;
+      color: var(--karaoke-glass-ink);
+      border-color: var(--karaoke-glass-stroke);
+      box-shadow: inset 0 1px 1px #f7fbff5c, 0 4px 10px -7px #051327ed;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.immersive-karaoke-toggle,.immersive-queue-toggle,.karaoke-controls .icon-button)
+      :is(svg) { color: inherit; }
+    .app-shell[data-liquid-glass] .karaoke-stage :is(.immersive-karaoke-toggle,.immersive-queue-toggle,.karaoke-controls .icon-button)
+      :is(:focus-visible) { outline-color: #d3edff; }
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-controls {
+      padding: 10px clamp(10px, 1.65vw, 18px) 12px;
+    }
+    .app-shell[data-liquid-glass] .karaoke-stage .karaoke-lyrics > header :is(h2,svg) { color: #f4fbff; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage .immersive-header > div:nth-child(2) {
+      border: 1px solid var(--karaoke-glass-stroke);
+      border-radius: 999px;
+      background: var(--karaoke-glass);
+      box-shadow: var(--karaoke-glass-shadow);
+      color: var(--karaoke-glass-ink);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage .immersive-header .overline { color: var(--karaoke-glass-detail); }
+  }
+}
+
+/* Apply the widget's optics to fullscreen panels, sampling the
+   actual fullscreen scene rather than painting the widget wallpaper over it. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-main > :is(.immersive-content,.immersive-upcoming), .immersive-header > :is(.immersive-collapse,div:nth-child(2),.immersive-header-actions)) {
+      border: 1px solid transparent;
+      border-radius: 32px;
+      background: radial-gradient(ellipse at 9% -12%, #edffff36, transparent 53%),
+        linear-gradient(160deg, #bedffa1d, #18253e20 45%, #10203d78 100%), #101b323f;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(4px) saturate(1.40);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-main > :is(.immersive-content,.immersive-upcoming), .immersive-header > :is(.immersive-collapse,div:nth-child(2),.immersive-header-actions))::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: .9;
+      padding: 1.5px;
+      background: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-content :is(.immersive-meta,.timeline,.transport-controls) {
+      text-shadow: 0 1px 3px #071322, 0 1px 9px #0c1938b8;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-content .transport-controls :is(.icon-button,.play-button) {
+      border-color: transparent;
+      color: #fff;
+      background: transparent;
+      box-shadow: none;
+      filter: drop-shadow(0 1px 2px #091427b0);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-content .transport-controls :is(.icon-button,.play-button):is(:hover:not(:disabled),[aria-pressed='true']) {
+      background: #e4f6ff21;
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-content .timeline .range { --accent: #fff; --accent-light: #fff; }
+
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > :is(.immersive-collapse,div:nth-child(2),.immersive-header-actions) {
+      position: relative;
+      border-radius: 999px;
+      backdrop-filter: blur(4px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(2px) saturate(1.4);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header-actions {
+      gap: clamp(2px, 1vw, 12px);
+      padding-inline: 5px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header-actions :is(.icon-button,.immersive-brand) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header-actions .icon-button:is(:hover:not(:disabled),[aria-expanded='true'],[aria-pressed='true']) {
+      background: #e4f6ff21;
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-upcoming,.immersive-header) { text-shadow: 0 1px 3px #071322, 0 1px 6px #0c1938b8; }
+  }
+}
+
+
+/* Transparent glass perimeter: surface reflections, refraction and focus
+   outlines are independent of the decorative white stroke. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog),
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.queue-menu,.sidebar .glass-nav-lens,.sidebar .sidebar-glass-lens),
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open]))) .hub-tabs::before,
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open]))) .hub-tabs::after {
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      > :is(.title-bar,.sidebar,.player-bar,.queue-panel,.cover-dialog,.equalizer-dialog,.track-details-dialog,.music-link-dialog)::after,
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.queue-menu,.glass-nav-lens,.sidebar-glass-lens)::after {
+      background: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open]))) > .sidebar {
+      box-shadow: 0 8px 18px -9px #243a5a64;
+    }
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.sidebar .glass-nav-lens,.sidebar .sidebar-glass-lens),
+    .app-shell[data-liquid-glass]:is([data-layout],[data-theme]):where(:not(:has(.mixes-page, .immersive-player[open]))) .hub-tabs::before {
+      box-shadow: 0 3px 8px -4px #20375e70;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]:where(:not(:has(.mixes-page, .immersive-player[open])))
+      :is(.library-grid > .track-card, .radio-shelves .station-tile, .setting-card:has(> .update-status),
+          .settings-back,.hub-back,.back-action,.update-status .settings-actions .outline-button):where(:not(:focus-visible)) {
+      border-color: transparent;
+    }
+  }
+}
+
+/* The widget has its own material switch: leave its image and size unchanged. */
+.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur']) {
+  border-color: transparent;
+  box-shadow: 0 2px 6px #0e31775c;
+}
+.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur'])::before {
+  background: none;
+  box-shadow: none;
+}
+.app-shell .desktop-widget:is([data-widget-background='liquid'], [data-widget-layout='macos'][data-widget-background='blur'])::after {
+  box-shadow: none;
+}
+
+
+/* Karaoke in macOS glass mode shares the dark scene and optical material of
+   Now Playing. Keep the lyrics layout, selected scene and opacity setting. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off']) {
+      --text: #f7faff;
+      --muted: #e9f0fc;
+      --quiet: #dce7f8;
+      --karaoke-glass: radial-gradient(ellipse at 9% -12%, #edffff36, transparent 53%),
+        linear-gradient(160deg, #bedffa1d, #18253e20 45%, #10203d78 100%), #101b323f;
+      color: var(--text);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming,.karaoke-settings) {
+      border-color: transparent;
+      border-radius: 32px;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+      text-shadow: 0 1px 3px #071322, 0 1px 9px #0c1938b8;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-meta :is(h1,p) { color: var(--text); text-shadow: 0 1px 4px #071322; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-lyrics > header :is(h2,svg) { color: #fff; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-controls .transport-controls :is(.icon-button,.play-button) {
+      color: #fff;
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      filter: drop-shadow(0 1px 2px #091427b0);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-controls .transport-controls :is(.icon-button,.play-button):is(:hover:not(:disabled),[aria-pressed='true']) {
+      background: #e4f6ff21;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-controls .range { --accent: #fff; --accent-light: #fff; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header > :is(.immersive-collapse,div:nth-child(2),.immersive-header-actions) {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--karaoke-glass);
+      color: #fff;
+      backdrop-filter: blur(4px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(2px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header-actions { gap: clamp(2px, 1vw, 12px); padding-inline: 5px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header-actions :is(.immersive-karaoke-toggle,.immersive-queue-toggle,.karaoke-settings-toggle) {
+      border-radius: 999px;
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      color: #fff;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header-actions :is(.immersive-karaoke-toggle,.immersive-queue-toggle,.karaoke-settings-toggle):is(:hover:not(:disabled),[aria-expanded='true'],[aria-pressed='true']) {
+      background: #e4f6ff21;
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-lyrics .lyrics-empty > svg { color: #e4efff; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-lyrics .lyrics-empty .outline-button {
+      background: #14283fe0;
+      color: #fff;
+      border-color: transparent;
+      box-shadow: none;
+    }
+  }
+}
+
+
+/* Bare glyphs over the shared glass, without individual circular backplates.
+   Keep the hit targets, focus outlines and pressed-state indication. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']):is(.karaoke-stage,:not(.karaoke-stage))
+      :is(.immersive-content :is(.icon-button,.play-button), .immersive-header > .immersive-collapse):is(:enabled,:disabled) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      color: #fff;
+      backdrop-filter: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']):is(.karaoke-stage,:not(.karaoke-stage))
+      .immersive-header > .immersive-collapse::after {
+      background: none;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']):is(.karaoke-stage,:not(.karaoke-stage))
+      .immersive-content .icon-button:is([aria-pressed='true'],[aria-expanded='true']) {
+      color: #95e9ff;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']):is(.karaoke-stage,:not(.karaoke-stage))
+      :is(.immersive-content :is(.icon-button,.play-button), .immersive-header > .immersive-collapse):hover:not(:disabled) {
+      color: #b6f1ff;
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage[data-effect]:not([data-effect='off']):is(.karaoke-stage,.immersive-stage)
+      :is(.immersive-content .transport-controls, .immersive-content .immersive-tools,.immersive-content .immersive-feedback) :is(.icon-button,.play-button):is(:hover:not(:disabled),[aria-pressed='true'],[aria-expanded='true']) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      color: #b6f1ff;
+    }
+  }
+}
+
+
+/* A padded, rounded preset rail and a native select with a glass picker.
+   The browser retains focus, keyboard navigation and selection semantics. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar {
+      padding: 8px 12px;
+      gap: 8px 16px;
+      border: 1px solid transparent;
+      border-radius: 17px;
+      background: var(--section-control, var(--tinted-glass, var(--panel-bg)));
+      box-shadow: 0 4px 12px -9px #162c4d99;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar .preset-label {
+      flex: 1 1 200px;
+      min-width: 0;
+      gap: 9px;
+      color: var(--text);
+      font-weight: 650;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar .preset-label > select:is(:enabled,:disabled) {
+      flex: 1 1 160px;
+      width: min(210px, 100%);
+      max-width: 240px;
+      min-width: 0;
+      min-height: 36px;
+      padding: 7px 12px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--section-accent, var(--tinted-glass, var(--raised-bg)));
+      box-shadow: 0 3px 9px -6px #16365d95;
+      color: var(--text);
+      text-overflow: ellipsis;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog :is(.eq-toolbar .preset-label,.eq-inspector .eq-type) > select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar .eq-tools {
+      margin-inline-start: auto;
+      justify-content: flex-end;
+    }
+    @media (max-width: 650px) {
+      .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar .preset-label {
+        flex-basis: 100%;
+      }
+      .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar .preset-label > select:is(:enabled,:disabled) {
+        width: auto;
+        max-width: none;
+      }
+    }
+
+  }
+}
+
+
+/* The preset rail and native top-layer picker use the same live glass
+   optics as the fullscreen deck, not an opaque imitation of the scene. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-toolbar {
+      background: var(--prism-surface, linear-gradient(transparent, transparent)), color-mix(in srgb, var(--panel-bg) 24%, transparent);
+      backdrop-filter: blur(4px) saturate(1.34);
+      backdrop-filter: url(#luma-eq-refraction) blur(3px) saturate(1.40);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog :is(.eq-toolbar .preset-label,.eq-inspector .eq-type) > select:is(:enabled,:disabled) {
+      background: radial-gradient(ellipse at 10% 0%, #ffffff29, transparent 56%),
+        color-mix(in srgb, var(--accent) 12%, transparent);
+      border-color: transparent;
+      color: var(--text);
+    }
+
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .equalizer-dialog .eq-inspector .eq-type > select:is(:enabled,:disabled) {
+      min-width: 0;
+      width: 100%;
+      min-height: 36px;
+      padding: 7px 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: 0 3px 9px -6px #16365d95;
+      color: var(--text);
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+
+/* Release status gets one live glass layer; the history rows remain cheap
+   paint-only surfaces to preserve responsive scrolling on long changelogs. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .setting-card:has(> .update-status) {
+      --update-glass: color-mix(in srgb, var(--panel-bg) 24%, transparent);
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: var(--update-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-update-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 8px 20px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-status .settings-actions {
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-status .settings-actions .button {
+      min-height: 36px;
+      padding-inline: 12px;
+      border-radius: 999px;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-status .settings-actions .outline-button {
+      background: radial-gradient(ellipse at 10% 0%, #ffffff25, transparent 56%), color-mix(in srgb, var(--accent) 12%, transparent);
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-status .settings-actions .outline-button:is(:hover:not(:disabled),[aria-expanded='true']) {
+      background: color-mix(in srgb, var(--accent) 23%, transparent);
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-status .settings-actions .button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-history {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--panel-bg) 28%, transparent);
+      scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .update-history-list > li {
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--panel-bg) 24%, transparent);
+    }
+  }
+}
+
+
+/* Use exactly the floating transport's material on update navigation and
+   action buttons. Primary actions remain identifiable by their accent tint. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:has(.update-status) {
+      --update-button-glass: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 84%, var(--accent)) 34%, transparent);
+      --update-button-filter: var(--dock-glass-filter, var(--tinted-glass-filter, blur(7px) saturate(1.4)));
+      --update-button-depth: 0 3px 8px -6px #20375e50;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:has(.update-status)
+      :is(.settings-back,.update-status .settings-actions .button) {
+      background: var(--update-button-glass);
+      backdrop-filter: var(--update-button-filter);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: var(--update-button-depth);
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:has(.update-status)
+      :is(.settings-back,.update-status .settings-actions .button):is(:hover:not(:disabled),[aria-expanded='true']) {
+      background: color-mix(in srgb,var(--accent) 15%,var(--update-button-glass));
+      border-color: transparent;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:has(.update-status) .update-status .settings-actions .primary-button {
+      background: color-mix(in srgb,var(--accent) 27%,var(--update-button-glass));
+      color: var(--text);
+      font-weight: 700;
+    }
+  }
+}
+
+
+/* The two sidebar utility actions are fixed glass capsules, not navigation lenses. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      .sidebar .sidebar-footer :is(.add-button,.sidebar-diagnostic) {
+      background: var(--sidebar-action-tint, color-mix(in srgb, var(--accent) 17%, transparent));
+      backdrop-filter: none; /* the parent sidebar already composites the backdrop */
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      .sidebar .sidebar-footer :is(.add-button,.sidebar-diagnostic)::after {
+      background: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]):where(:not(:has(.mixes-page, .immersive-player[open])))
+      .sidebar .sidebar-footer :is(.add-button,.sidebar-diagnostic):is(:hover:not(:disabled),[aria-current='page']) {
+      background: var(--sidebar-action-tint, color-mix(in srgb, var(--accent) 17%, transparent));
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .sidebar .sidebar-footer :is(.add-button,.sidebar-diagnostic):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar-footer {
+      --sidebar-action-tint: #83bff238;
+    }
+  }
+}
+
+/* Search catalogs: one real glass surface behind the expandable source
+   list. Keep the status text and error indicators readable. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search {
+      --catalog-chip: color-mix(in srgb, var(--accent) 12%, transparent);
+      padding: 14px 16px;
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: color-mix(in srgb, var(--panel-bg) 24%, transparent);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-catalog-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+      color: var(--text);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .catalog-search {
+      --catalog-chip: #83bff230;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search :is(.catalog-toggle,.catalog-details > summary,.catalog-request,.catalog-vk-handoff .outline-button) {
+      min-height: 31px;
+      padding: 5px 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--catalog-chip);
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-request {
+      padding: 0;
+      width: 31px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search :is(.catalog-toggle,.catalog-details > summary,.catalog-request,.catalog-vk-handoff .outline-button):hover {
+      color: var(--accent-light);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search .catalog-details[open] > summary { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-sources > li {
+      min-height: 29px;
+      padding: 6px 9px;
+      border-color: transparent;
+      border-radius: 12px;
+      background: var(--catalog-chip);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search .catalog-sources > li:is([data-state='error'],[data-state='partial']) {
+      border-color: var(--accent-border);
+      border-style: dashed;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search .catalog-privacy { margin-block: 7px 0; }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout])
+      .catalog-search :is(summary,.catalog-request,.catalog-vk-handoff .outline-button):focus-visible,
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle:has(input:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+
+/* Diagnostics: glass groups and clear native controls, with no expensive
+   per-entry backdrop layers. Severity and clear-confirmation colors remain. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .diagnostic-page {
+      --diagnostic-glass: color-mix(in srgb, var(--panel-bg) 26%, transparent);
+      --diagnostic-chip: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page {
+      --diagnostic-chip: #83bff230;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page
+      :is(.diagnostic-system > div,.journal) {
+      border: 1px solid transparent;
+      border-radius: 20px;
+      background: var(--diagnostic-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-diagnostics-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page
+      :is(.diagnostic-badge,.diagnostic-system-icon,.settings-back,.journal-actions .button,.journal-actions .icon-button,.journal-filter select) {
+      border-color: transparent;
+      border-radius: 999px;
+      background: var(--diagnostic-chip);
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page .journal-filter {
+      background: transparent;
+      gap: 8px 12px;
+      border-bottom-color: var(--line);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page .journal-filter select {
+      min-width: 0;
+      max-width: min(100%, 190px);
+      padding: 5px 10px;
+      min-height: 34px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page .journal-header { border-bottom-color: var(--line); }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page .journal-entry { border-bottom-color: var(--line); }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page .journal-entry:nth-child(even) { background: color-mix(in srgb, var(--panel-bg) 12%, transparent); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page .diagnostic-connection.state-online strong { color: #17613c; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page .diagnostic-connection.state-offline strong { color: #a62927; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page .journal-level { color: #264b82; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page .level-warn .journal-level { color: #865313; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .diagnostic-page :is(.level-error,.level-critical) .journal-level { color: #a12c27; }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .diagnostic-page
+      :is(.settings-back,.journal-actions .button,.journal-actions .icon-button,.journal-filter select):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+  }
+}
+
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:has(.diagnostic-page) {
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass] .diagnostic-connection .connection-dot {
+      box-shadow: none;
+      animation: none;
+    }
+  }
+}
+
+
+/* One native single-select picker material across the whole Luma interface.
+   Keep the platform widget unchanged in reduced transparency, forced colors
+   and engines without customizable select. Individual pages keep sizing. */
+@supports (backdrop-filter: blur(1px)) and (appearance: base-select) and selector(::picker(select)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size]),
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size])::picker(select) {
+      appearance: base-select;
+    }
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size])::picker(select) {
+      min-width: anchor-size(width);
+      max-width: min(94vw,480px);
+      max-height: min(320px,52dvh);
+      overflow-y: auto;
+      margin-block-start: 5px;
+      padding: 6px;
+      border: 1px solid transparent;
+      border-radius: 17px;
+      background: radial-gradient(ellipse at 2% 0%, #ffffff44, transparent 56%),
+        radial-gradient(ellipse at 98% 109%, color-mix(in srgb, var(--accent) 21%, transparent), transparent 62%),
+        color-mix(in srgb, var(--panel-bg) 40%, transparent);
+      color: var(--text);
+      backdrop-filter: blur(2px) saturate(1.4);
+      box-shadow: 0 8px 24px #10253f45;
+    }
+    .app-shell[data-liquid-glass]:not([data-layout='glass']) select:not([multiple]):not([size])::picker(select) {
+      background: radial-gradient(ellipse at 2% 0%, #ffffff1a, transparent 56%),
+        radial-gradient(ellipse at 98% 109%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%),
+        color-mix(in srgb, var(--panel-bg) 76%, transparent);
+    }
+    .app-shell[data-liquid-glass] .equalizer-dialog select:not([multiple]):not([size])::picker(select) {
+      backdrop-filter: blur(2px) saturate(1.4);
+      backdrop-filter: url(#luma-eq-refraction) blur(2px) saturate(1.4);
+    }
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size]) option {
+      min-height: 30px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      color: inherit;
+    }
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size]) option:checked {
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size]) option:is(:hover,:focus-visible):not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .app-shell[data-liquid-glass] select:not([multiple]):not([size]) option:disabled { opacity: .55; }
+  }
+}
+
+/* Common settings material: preserve the actual settings, theme thumbnails and
+   preview scene; make their containing cards share the application's glass. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:has(.settings-page) {
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page {
+      --settings-glass: color-mix(in srgb, var(--panel-bg) 47%, transparent);
+      --settings-control: color-mix(in srgb, var(--accent) 12%, transparent);
+      --settings-active: color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .settings-page {
+      --settings-control: #83bff230;
+      --settings-active: #538de24a;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page
+      :is(.setting-card:not(:has(> .update-status)),.settings-preview,.menu-items) {
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: var(--settings-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-settings-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:not(:has(.update-status))
+      :is(.settings-back,.setting-row select,.setting-row input:not([type='range'],[type='color'],[type='checkbox']),
+        .theme-option,.scene-layouts button,.scene-choice,.settings-actions .outline-button) {
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: var(--settings-control);
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:not(:has(.update-status))
+      :is(.settings-back,.settings-actions .outline-button,.setting-row select) {
+      border-radius: 999px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .setting-row select {
+      padding-inline: 10px;
+      flex-shrink: 0;
+      max-inline-size: 50%;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page
+      :is(.theme-option,.scene-layouts button,.scene-choice)[aria-pressed='true'] {
+      background: var(--settings-active);
+      border-color: var(--accent);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .settings-switch i {
+      background: color-mix(in srgb, var(--muted) 24%, transparent);
+      border: 1px solid transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .settings-switch[aria-checked='true'] i {
+      background: color-mix(in srgb, var(--accent) 79%, transparent);
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .settings-switch i::after {
+      background: color-mix(in srgb, var(--panel-bg) 85%, white);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .settings-switch[aria-checked='true'] i::after {
+      background: var(--accent-ink);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page .setting-row + .setting-row {
+      border-top-color: var(--line);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page
+      :is(.settings-back,.setting-row select,.settings-switch,.theme-option,.scene-choice,.scene-layouts button):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @media (max-width: 720px) {
+      .app-shell[data-liquid-glass] .settings-page .setting-row.select-row select { max-inline-size: 100%; }
+    }
+  }
+}
+
+/* Music link and playlist import: one refracting surface per modal. Keep
+   native dialog focus, screen bounds, service branding and disabled states. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) > :is(.music-link-dialog,.playlist-import,.cover-dialog) {
+      --import-glass: color-mix(in srgb, var(--panel-bg) 65%, transparent);
+      --import-control: color-mix(in srgb, var(--accent) 15%, transparent);
+      border: 1px solid transparent;
+      border-radius: 24px;
+      background: var(--import-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: var(--modal-optics, url(#luma-import-refraction)) blur(4px) saturate(1.4);
+      box-shadow: 0 12px 35px -12px #152b506f;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > :is(.music-link-dialog,.playlist-import,.cover-dialog) {
+      --import-glass: #e7f4ffad;
+      --import-control: #83bff23c;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) > :is(.music-link-dialog,.playlist-import,.cover-dialog)::backdrop {
+      background: #101c3424;
+      backdrop-filter: blur(3px);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) > :is(.music-link-dialog,.playlist-import,.cover-dialog)::after {
+      background: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.music-link-dialog,.playlist-import)
+      :is(.music-link-target,.playlist-import-card,.playlist-import-preview > li) {
+      border: 1px solid transparent;
+      border-radius: 16px;
+      background: var(--import-control);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.music-link-dialog,.playlist-import)
+      :is(.icon-button,.outline-button,.online-search-form input,.playlist-import-field input,.playlist-import-field select) {
+      border: 1px solid transparent;
+      border-radius: 13px;
+      background: var(--import-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.music-link-dialog,.playlist-import)
+      :is(.icon-button,.outline-button,.primary-button,.playlist-import-field select) {
+      border-radius: 999px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.music-link-dialog,.playlist-import)
+      .primary-button {
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-import .playlist-import-sources > li + li > button {
+      border-top-color: var(--line);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-import .playlist-source-file > button {
+      background: var(--import-control);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.music-link-dialog,.playlist-import,.cover-dialog)
+      :is(button,input,select,a,summary):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .app-shell[data-layout="glass"][data-liquid-glass] > :is(.music-link-dialog,.playlist-import,.cover-dialog) { --muted: #344a61; }
+  .app-shell[data-liquid-glass] :is(.music-link-dialog,.playlist-import) .online-mark { background: var(--import-control); border-color: transparent; box-shadow: none; }
+}
+
+.app-shell[data-liquid-glass] > .music-link-dialog { --modal-optics: url(#luma-link-refraction); }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] > .cover-dialog { --modal-optics: url(#luma-cover-refraction); }
+    .app-shell[data-liquid-glass] > .track-details-dialog { --modal-optics: url(#luma-details-refraction); }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .cover-dialog
+      :is(.dialog-mark,.cover-picker,.track-details-fields input,.metadata-lookup,.metadata-source select,
+          .metadata-search-controls input,.metadata-results li,.genius-result,.genius-excerpts,.outline-button,.ghost-button,.icon-button) {
+      background: var(--import-control);
+      border: 1px solid transparent;
+      border-radius: 13px;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .cover-dialog .metadata-lookup {
+      border-radius: 16px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .cover-dialog
+      :is(.icon-button,.outline-button,.ghost-button,.metadata-source select,.primary-button) {
+      border-radius: 999px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .cover-dialog .cover-preview > .artwork {
+      border-color: transparent;
+      border-radius: 15px;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .cover-dialog .cover-picker:is(:hover:not(:disabled),.cover-picker-active) {
+      background: color-mix(in srgb, var(--accent) 23%, transparent);
+      border: 1px dashed var(--accent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .cover-dialog .cover-error {
+      color: #962e20;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .app-shell[data-liquid-glass] > .cover-dialog,
+  .app-shell[data-liquid-glass] .playlist-import-body {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+  }
+}
+/* Radio: one moving selection lens, one glass filter surface, paint-only
+   station actions. No individual backdrop filters for hundreds of cards. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .radio-shelves {
+      --radio-control: color-mix(in srgb, var(--accent) 15%, transparent);
+      --radio-glass: color-mix(in srgb, var(--panel-bg) 52%, transparent);
+      --radio-lens: color-mix(in srgb, var(--panel-bg) 48%, transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .radio-shelves {
+      --radio-glass: #e7f4ff70;
+      --radio-control: #83bff23c;
+      --radio-lens: #edf7ff58;
+    }
+    .app-shell[data-liquid-glass] .radio-views {
+      position: relative; z-index: 0; width: fit-content; max-width: 100%;
+      padding: 5px 6px; gap: 5px; border-radius: 22px;
+      background: var(--radio-glass); border: 1px solid transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .radio-views[data-glass-selection]::before {
+      content: '';
+      position: absolute;
+      inset: -4px auto auto -3px;
+      width: calc(var(--hover-lens-width,var(--radio-lens-width,0px)) + 6px);
+      height: calc(var(--hover-lens-height,var(--radio-lens-height,0px)) + 8px);
+      transform: translate(var(--hover-lens-x,var(--radio-lens-x,0px)),var(--hover-lens-y,var(--radio-lens-y,0px)));
+      pointer-events: none; z-index: 0;
+      border-radius: 999px;
+      background: var(--radio-lens);
+      backdrop-filter: saturate(1.3);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.3);
+      box-shadow: 0 3px 8px -4px #20375e70;
+    }
+    .app-shell[data-liquid-glass] .radio-views[data-nav-pointer]::before { z-index: 2; }
+    .app-shell[data-liquid-glass] .radio-views button {
+      position: relative; z-index: 1;
+      background: transparent; border-color: transparent; box-shadow: none;
+      border-radius: 999px;
+    }
+    .app-shell[data-liquid-glass] .radio-views button span {
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass] .radio-shelves :is(.radio-controls,.radio-browser-form) {
+      border-radius: 20px; padding: 9px;
+      border: 1px solid transparent; background: var(--radio-glass);
+      backdrop-filter: blur(4px) saturate(1.3);
+      backdrop-filter: url(#luma-radio-refraction) blur(4px) saturate(1.3);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass] .radio-shelves
+      :is(.radio-search,.radio-controls select,.radio-browser-form input) {
+      background: var(--radio-control); border: 1px solid transparent;
+      border-radius: 999px; box-shadow: none; color: var(--text);
+    }
+    .app-shell[data-liquid-glass] .radio-browser-form > .primary-button {
+      border-color: transparent; border-radius: 999px; box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .station-tile :is(.station-add,.station-play,.station-link) {
+      border-color: transparent; background: var(--radio-control); box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .station-tile :is(.station-add[aria-pressed='true'],.station-play) {
+      background: color-mix(in srgb, var(--accent) 23%, transparent);
+    }
+    .app-shell[data-liquid-glass] .radio-shelves :is(button,input,select,a):focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .app-shell[data-liquid-glass].tab-motion:not(.motion-off) .radio-views::before {
+        transition: transform var(--glass-lens-travel), width var(--glass-lens-travel), height var(--glass-lens-travel);
+      }
+    }
+  }
+}
+
+/* Personal playlists only: no changes to discovery or the Mix Luma hero. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .playlist-shelf {
+      --playlist-glass: color-mix(in srgb, var(--panel-bg) 55%, transparent);
+      --playlist-control: color-mix(in srgb, var(--accent) 15%, transparent);
+      --playlist-selected: color-mix(in srgb, var(--accent) 27%, transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .playlist-shelf {
+      --playlist-glass: #e7f4ff85;
+      --playlist-control: #83bff23c;
+      --playlist-selected: #83bff267;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf :is(.playlist-editor,.topic-detail) {
+      background: var(--playlist-glass);
+      border: 1px solid transparent;
+      border-radius: 22px;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-playlist-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf :is(.playlist-fields input,.topic-actions .outline-button,.topic-detail .icon-button,.playlist-import-actions .text-button) {
+      background: var(--playlist-control);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-import-actions .text-button {
+      padding: 5px 10px;
+      min-height: 34px;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .topic-actions .primary-button {
+      border-radius: 999px;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile {
+      border: 1px solid transparent;
+      border-radius: 22px;
+      color: var(--text);
+      background: var(--prism-surface),var(--playlist-control);
+      box-shadow: 0 5px 14px -9px #20375e80;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile .artwork {
+      opacity: .46;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile :is(.hub-tile-play,.hub-tile-symbol) {
+      color: var(--accent-light);
+      background: transparent;
+      box-shadow: none;
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile.topic-selected:not(:focus-visible) {
+      outline: none;
+      background: var(--prism-surface),var(--playlist-selected);
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker label:has(input:checked),
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-track:is([aria-current='true'],:hover,:focus-visible) {
+      border-radius: 12px;
+      background: var(--playlist-control);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf :is(button,input,a):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:has(.playlist-shelf) {
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass] .home-page:has(.playlist-shelf) > .hub-shelf:not(.playlist-shelf) {
+      background: color-mix(in srgb, var(--panel-bg) 45%, transparent);
+      border-color: transparent;
+      border-radius: 22px;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page:has(.playlist-shelf) > .hub-shelf:not(.playlist-shelf) {
+      background: #e7f4ff85;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile::before { content: none; }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile-copy { text-shadow: none; }
+    .app-shell[data-liquid-glass] .playlist-shelf .hub-tile-copy small { color: var(--muted); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .playlist-shelf .hub-tile-copy {
+      background: transparent;
+    }
+  }
+}
+
+/* Refined selection and transport-like action capsules. Selected rows carry
+   depth rather than a rectangular solid highlight; retain native checkbox
+   keyboard semantics and do not alter the actions or the primary priority. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .playlist-shelf {
+      --playlist-button-surface: color-mix(in srgb,var(--panel-bg) 31%,transparent);
+      --playlist-button-primary: color-mix(in srgb,var(--accent) 25%,transparent);
+      --playlist-selection-surface: color-mix(in srgb,var(--accent) 24%,transparent);
+      --playlist-control-depth: inset 0 -2px 6px color-mix(in srgb,var(--accent) 16%,transparent),0 4px 10px -6px #18395b88;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .playlist-shelf {
+      --playlist-button-surface: #b8dafa56;
+      --playlist-button-primary: #82baf976;
+      --playlist-selection-surface: #a4d3ff6e;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf
+      :is(.topic-actions .button,.playlist-import-actions .text-button,.topic-detail .icon-button) {
+      background: var(--playlist-button-surface);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      color: var(--text);
+      backdrop-filter: saturate(1.3);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.3);
+      box-shadow: var(--playlist-control-depth);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf .topic-actions .primary-button {
+      background: var(--playlist-button-primary);
+      color: var(--text);
+      font-weight: 720;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf
+      :is(.topic-actions .button,.playlist-import-actions .text-button,.topic-detail .icon-button):is(:hover,:active):not(:disabled) {
+      background: var(--playlist-selection-surface);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf
+      :is(.topic-actions .button,.playlist-import-actions .text-button):disabled {
+      opacity: .48;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker {
+      gap: 6px;
+      padding: 3px 4px 5px;
+      align-content: start;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf .playlist-picker label {
+      align-items: center;
+      min-height: 41px;
+      gap: 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 6px 12px;
+      background: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .playlist-shelf
+      :is(.playlist-picker label:has(input:checked),.topic-detail .hub-track[aria-current='true']) {
+      background: var(--playlist-selection-surface);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: var(--playlist-control-depth);
+    }
+    /* A rounded native checkbox rendered as a small optical control. */
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker input[type='checkbox'] {
+      appearance: none;
+      display: grid;
+      place-items: center;
+      width: 20px; height: 20px;
+      border: 1px solid color-mix(in srgb,var(--muted) 32%,transparent);
+      border-radius: 50%;
+      background: var(--playlist-button-surface);
+      color: var(--accent);
+      box-shadow: inset 0 -1px 3px #18395b25;
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker input[type='checkbox']:checked {
+      border-color: transparent;
+      background: var(--playlist-button-primary);
+      box-shadow: var(--playlist-control-depth);
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker input[type='checkbox']:checked::after {
+      content: '';
+      width: 5px; height: 9px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    .app-shell[data-liquid-glass] .playlist-shelf .playlist-picker input[type='checkbox']:disabled { opacity: .48; }
+    .app-shell[data-liquid-glass] .playlist-shelf .topic-detail .hub-track[aria-current='true'] {
+      padding-inline: 8px 13px;
+    }
+  }
+}
+
+/* Scene choice dialog and sleep timer: only controls, never the chosen scene. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] > .scene-dialog {
+      --modal-optics: url(#luma-scene-settings-refraction);
+      --scene-select-glass: color-mix(in srgb,var(--accent) 23%,transparent);
+      --scene-button-depth: inset 0 -2px 6px color-mix(in srgb,var(--accent) 15%,transparent),0 4px 10px -6px #18395b88;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .scene-dialog {
+      --scene-select-glass: #a4d3ff6e;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog
+      :is(.scene-layouts > button,.scene-choice,.scene-dialog-tuning select,.cover-footer .primary-button) {
+      border: 1px solid transparent;
+      border-radius: 16px;
+      background: var(--import-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog
+      :is(.scene-layouts > button,.scene-dialog-tuning select,.cover-footer .primary-button) {
+      border-radius: 999px;
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.3);
+      box-shadow: var(--scene-button-depth);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog
+      :is(.scene-layouts > button,.scene-choice)[aria-pressed='true'] {
+      background: var(--scene-select-glass);
+      border-color: transparent;
+      box-shadow: var(--scene-button-depth);
+    }
+    .app-shell[data-liquid-glass] .scene-dialog .cover-footer .primary-button {
+      background: var(--scene-select-glass);
+    }
+    .app-shell[data-liquid-glass] .scene-dialog :is(.scene-choice-preview,.scene-dialog-preview) {
+      border-color: transparent;
+      border-radius: 12px;
+    }
+    .app-shell[data-liquid-glass] .scene-dialog .scene-strength {
+      background: var(--import-control);
+      padding: 8px 11px;
+      border-radius: 16px;
+    }
+    .app-shell[data-liquid-glass] .scene-dialog .scene-strength .range::-webkit-slider-thumb {
+      border-radius: 50%;
+      background: color-mix(in srgb,var(--panel-bg) 80%,transparent);
+      border-color: transparent;
+      box-shadow: var(--scene-button-depth);
+    }
+    .app-shell[data-liquid-glass] .scene-dialog .scene-strength output {
+      border-radius: 999px;
+      padding: 3px 5px;
+      background: var(--scene-select-glass);
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .settings-page:not(:has(.update-status)) .sleep-timer .settings-actions .button {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb,var(--accent) 15%,transparent);
+      color: var(--text);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.3);
+      box-shadow: inset 0 -2px 6px color-mix(in srgb,var(--accent) 15%,transparent),0 4px 10px -6px #18395b88;
+    }
+    .app-shell[data-liquid-glass] .settings-page .sleep-timer .settings-actions .button:hover:not(:disabled) {
+      background: color-mix(in srgb,var(--accent) 24%,transparent);
+    }
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog
+      :is(.scene-choice-preview,.scene-dialog-preview) {
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog .scene-dialog-preview .scene-preview-copy :is(strong,span,.overline) {
+      color: #fff;
+      text-shadow: 0 1px 5px #090f20b0;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog .scene-dialog-preview .scene-preview-copy .overline {
+      color: #e2ecfa;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .scene-dialog .scene-layouts > button[aria-pressed='true'] {
+      background: color-mix(in srgb,var(--accent) 25%,transparent);
+      box-shadow: var(--scene-button-depth);
+      font-weight: 750;
+    }
+  }
+}
+
+/* Text settings is a top-layer popover, so it gets its own optical filter,
+   independent of the scene and the header's backdrop. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .karaoke-stage[data-effect] .karaoke-settings:popover-open {
+      --karaoke-popover-control: #a4d5ff21;
+      --karaoke-popover-selected: #8ed2ff38;
+      --karaoke-popover-depth: inset 0 -2px 6px #79acd724, 0 4px 12px -6px #050b18b5;
+      --text: #f7faff;
+      --muted: #d3e2f5;
+      --accent: #c1e6ff;
+      --accent-light: #dcefff;
+      --accent-ink: #122742;
+      color-scheme: dark;
+      width: min(330px,calc(100vw - 24px));
+      border-radius: 24px;
+      border: 1px solid transparent;
+      background: #12243c88;
+      backdrop-filter: blur(5px) saturate(1.35);
+      backdrop-filter: url(#luma-karaoke-settings-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 12px 32px -12px #020916c0;
+      scrollbar-width: thin;
+      scrollbar-color: #b7c8e988 transparent;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range {
+      padding: 8px 10px;
+      border-radius: 14px;
+      background: var(--karaoke-popover-control);
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range output {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--karaoke-popover-selected);
+      color: #fff;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range input[type='range'] {
+      appearance: none;
+      height: 22px;
+      margin: 0;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range input::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #a4d5ff44;
+      box-shadow: inset 0 1px 3px #050b186d;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range input::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      margin-top: -5px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: #d3eeffdc;
+      box-shadow: 0 3px 7px #02071480;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .karaoke-settings
+      :is(.karaoke-align button,.karaoke-sources > .text-button,.karaoke-custom .button,select,.karaoke-follow) {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 7px 10px;
+      background: var(--karaoke-popover-control);
+      color: #f7faff;
+      box-shadow: var(--karaoke-popover-depth);
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings
+      :is(.karaoke-align button[aria-pressed='true'],.karaoke-custom .primary-button) {
+      background: var(--karaoke-popover-selected);
+      color: #fff;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-custom textarea {
+      border: 1px solid transparent;
+      border-radius: 13px;
+      background: var(--karaoke-popover-control);
+      color: #f7faff;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-follow input {
+      accent-color: #a1d6f9;
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings :is(input,textarea,button,select):focus-visible {
+      outline: 2px solid #bee6ff;
+      outline-offset: 2px;
+    }
+    @supports (appearance: base-select) {
+      .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .karaoke-settings select::picker(select) {
+        background: #162a46dc;
+        color: #f7faff;
+        border-color: transparent;
+        backdrop-filter: blur(5px) saturate(1.3);
+      }
+    }
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .karaoke-stage .karaoke-settings
+      :is(.karaoke-align button[aria-pressed='true'],.karaoke-custom .primary-button) {
+      background: #8ed2ff48;
+      color: #fff;
+      font-weight: 720;
+      box-shadow: var(--karaoke-popover-depth);
+    }
+    .app-shell[data-liquid-glass] .karaoke-settings .karaoke-range input::-webkit-slider-runnable-track {
+      background: linear-gradient(90deg,#c1e6ffba 0 var(--karaoke-fill,0%),#a4d5ff38 var(--karaoke-fill,0%) 100%);
+    }
+  }
+}
+
+/* Compact transport: preserve every control and the scrubber instead of
+   allowing the utility column to intrude into the central transport. */
+@media (min-width: 701px) and (max-width: 980px) {
+  .app-shell:not(.widget-mode) > .player-bar {
+    grid-template-columns: minmax(100px,1fr) minmax(194px,1.6fr) auto;
+    column-gap: 8px;
+  }
+  .app-shell:not(.widget-mode) .player-bar .player-side-controls { gap: 4px; }
+  .app-shell:not(.widget-mode) .player-bar .volume .range { width: clamp(36px,5vw,48px); }
+  .app-shell:not(.widget-mode) .player-bar .player-side-controls > .icon-button { width: 32px; height: 34px; }
+  .app-shell:not(.widget-mode) .player-bar .transport-controls { gap: clamp(3px,1vw,8px); }
+}
+@media (min-width: 520px) and (max-width: 700px) and (max-height: 650px) {
+  .app-shell[data-layout='glass']:not(.widget-mode),
+  .app-shell[data-liquid-glass]:not(.widget-mode) {
+    --player-height: 98px;
+    --dock-height: 60px;
+    --playback-gap: 6px;
+    --nav-bottom: 6px;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) > .player-bar,
+  .app-shell[data-liquid-glass]:not(.widget-mode) > .player-bar {
+    grid-template: 34px 34px / minmax(0,1fr) auto;
+    gap: 2px 8px;
+    padding: 5px 25px;
+    border-radius: 40px;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .transport,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .transport {
+    grid-template-columns: auto minmax(0,1fr);
+    gap: 8px;
+    align-items: center;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .transport-controls,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .transport-controls {
+    gap: 4px;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar :is(.transport-controls,.player-side-controls) :is(.icon-button,.play-button),
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar :is(.transport-controls,.player-side-controls) :is(.icon-button,.play-button) {
+    width: 34px; height: 34px;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .playing-mini .artwork,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .playing-mini .artwork {
+    width: 34px; height: 34px;
+  }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .playing-mini strong,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .playing-mini strong { font-size: 13px; }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .playing-mini small,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .playing-mini small { font-size: 11px; }
+  .app-shell[data-layout='glass']:not(.widget-mode) .player-bar .timeline,
+  .app-shell[data-liquid-glass]:not(.widget-mode) .player-bar .timeline { width: 100%; gap: 5px; }
+  .app-shell[data-liquid-glass]:not(.widget-mode) .sidebar .nav-group .nav-item { height: 46px; }
+  .app-shell[data-liquid-glass]:not(.widget-mode) > .main-pane[data-dock-underlay]:not(.vk-pane,.web-pane) {
+    scroll-padding-block-end: calc(var(--player-height) + var(--dock-height) + 10px);
+  }
+}
+
+/* Short presentation windows: show track information beside a compact
+   cover, and keep the lyrics and all transport buttons within the first
+   viewport wherever the landscape width permits. */
+@media (max-height: 650px) {
+  .karaoke-stage { --stage-padding: clamp(12px,3vw,34px); }
+  .karaoke-stage .karaoke-grid { padding-block: 8px; gap: 10px; }
+  .karaoke-stage .karaoke-card { gap: clamp(12px,3vw,30px); align-items: start; }
+  .karaoke-stage .karaoke-deck { gap: 9px; }
+  .karaoke-stage .karaoke-track {
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 9px;
+  }
+  .karaoke-stage .karaoke-track .artwork { width: clamp(58px,12dvh,100px); border-radius: 12px; }
+  .karaoke-stage .karaoke-meta { text-align: left; }
+  .karaoke-stage .karaoke-meta h1 { font-size: clamp(20px,3vw,28px); }
+  .karaoke-stage .karaoke-meta > p { font-size: 12px; }
+  .karaoke-stage .karaoke-controls { gap: 6px; padding: 10px; }
+  .karaoke-stage .karaoke-controls :is(.play-button,.transport-controls .icon-button) { width: 35px; height: 35px; }
+  .karaoke-stage .karaoke-controls .transport-controls { gap: 4px; }
+  .karaoke-stage .karaoke-tools { padding-top: 3px; }
+  .karaoke-stage .karaoke-lyrics :is(.lyrics-scroll,.lyrics-empty) {
+    height: clamp(150px,calc(100dvh - 180px),430px);
+  }
+  .karaoke-stage .karaoke-lyrics .lyrics-scroll {
+    font-size: max(18px,calc(var(--karaoke-size) * .75));
+    --karaoke-gap: calc(var(--karaoke-spacing) * .7);
+  }
+  .immersive-stage:not(.karaoke-stage) .immersive-main { padding-block: 9px; gap: 12px 24px; }
+  .immersive-stage:not(.karaoke-stage) .immersive-art { width: min(100%,36dvh,290px); }
+  .immersive-stage:not(.karaoke-stage) .immersive-content { gap: 9px; }
+}
+@media (max-width: 690px) and (max-height: 650px) {
+  .karaoke-stage .karaoke-lyrics :is(.lyrics-scroll,.lyrics-empty) {
+    height: clamp(150px,calc(100dvh - 260px),320px);
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1200px) and (max-height: 650px) {
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue {
+    width: 100%; max-width: 100%;
+    grid-template: 'art controls queue' auto / minmax(86px,.68fr) minmax(210px,1.35fr) minmax(170px,1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue > .immersive-art { width: min(100%,36dvh); }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue > .immersive-content {
+    width: 100%; min-width: 0;
+    padding: 10px;
+    gap: 6px;
+  }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .immersive-meta h1 { font-size: clamp(20px,3vw,30px); }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .immersive-meta p { font-size: 13px; }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .transport-controls { gap: 4px; }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .transport-controls :is(.icon-button,.play-button) { width: 34px; height: 34px; }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue > .immersive-upcoming {
+    width: 100%; min-width: 0;
+    max-height: calc(100dvh - 100px);
+    padding: 10px;
+  }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .upcoming-track {
+    grid-template-columns: 19px 30px minmax(0,1fr) auto;
+    gap: 4px;
+    min-height: 38px;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1200px) and (max-height: 650px) {
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue .upcoming-track > .artwork {
+    width: 30px; height: 30px;
+  }
+  .immersive-stage:not(.karaoke-stage) .immersive-with-queue :is(.immersive-upcoming,.upcoming-list) {
+    scrollbar-width: thin;
+    scrollbar-color: #b7c8e988 transparent;
+  }
+}
+/* Statistics/About share the real backdrop material rather than a flat
+   white card. Keep labels and figures semantic, and do not blur every row. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .menu-page {
+      --info-glass: color-mix(in srgb,var(--panel-bg) 54%,transparent);
+      --info-control: color-mix(in srgb,var(--accent) 15%,transparent);
+      --info-depth: inset 0 -2px 6px color-mix(in srgb,var(--accent) 13%,transparent),0 4px 10px -6px #18395b88;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .menu-page {
+      --info-glass: #e7f4ff85;
+      --info-control: #83bff23c;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .menu-page
+      :is(.statistics-hero,.statistics-group,.about-identity,.about-description) {
+      background: var(--info-glass);
+      border: 1px solid transparent;
+      border-radius: 22px;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-menu-info-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .menu-page
+      :is(.statistics-hero-mark,.about-build,.about-description a,.statistics-group .account-state) {
+      background: var(--info-control);
+      border: 1px solid transparent;
+      border-radius: 15px;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass] .menu-page .about-description a {
+      border-radius: 999px;
+      padding: 8px 12px;
+      color: var(--text);
+      backdrop-filter: url(#luma-rail-refraction) saturate(1.3);
+      box-shadow: var(--info-depth);
+    }
+    .app-shell[data-liquid-glass] .menu-page .statistics-group .account-state {
+      border-radius: 999px;
+      padding: 5px 8px;
+      max-width: 100%;
+      text-align: start;
+      line-height: 1.3;
+    }
+    .app-shell[data-liquid-glass] .menu-page .statistics-group .account-state > i {
+      box-shadow: none;
+      animation: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .menu-page .statistics-group .account-state.is-on {
+      color: #17613c;
+    }
+    .app-shell[data-liquid-glass] .menu-page .statistics-group dl > div {
+      gap: 8px;
+    }
+    .app-shell[data-liquid-glass] .menu-page .statistics-group :is(dt,dd) {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .app-shell[data-liquid-glass] .menu-page .statistics-group dd { text-align: end; }
+    .app-shell[data-liquid-glass] .menu-page .about-description a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+.statistics-view { grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); }
+
+/* Keep the long listening card beside the smaller account and collection
+   cards when the actual content column is wide enough. */
+.menu-page:has(.statistics-view) { container-type: inline-size; }
+@container (min-width: 880px) {
+  .statistics-view {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    grid-template-areas: 'hero hero hero' 'listening library history' 'listening accounts accounts' 'note note note';
+    gap: 14px;
+  }
+  .statistics-view > .statistics-hero { grid-area: hero; }
+  .statistics-view > .statistics-group:nth-child(2) { grid-area: listening; }
+  .statistics-view > .statistics-group:nth-child(3) { grid-area: library; }
+  .statistics-view > .statistics-group:nth-child(4) { grid-area: history; }
+  .statistics-view > .statistics-accounts { grid-area: accounts; }
+  .statistics-view > .statistics-note { grid-area: note; }
+}
+/* Search: shared material on the history disclosure and its controls.
+   Results remain paint-only so large libraries do not create one optical
+   compositor layer per result. The native disclosure and keyboard focus
+   retain their existing semantics. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] :is(.library-page,.home-page) {
+      --search-glass: color-mix(in srgb,var(--panel-bg) 35%,transparent);
+      --search-chip: color-mix(in srgb,var(--accent) 15%,transparent);
+      --search-hover: color-mix(in srgb,var(--accent) 24%,transparent);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.library-page,.home-page) {
+      --search-glass: #a9d8fa24;
+      --search-chip: #83bff23c;
+      --search-hover: #83bff265;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page,.home-page) .search-history {
+      width: fit-content;
+      max-width: 100%;
+      padding: 3px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--search-glass);
+      backdrop-filter: blur(4px) saturate(1.34);
+      backdrop-filter: url(#luma-rail-refraction) blur(4px) saturate(1.34);
+      box-shadow: 0 5px 12px -9px #20375e80;
+    }
+    .app-shell[data-liquid-glass] :is(.library-page,.home-page) .search-history[open] {
+      width: 100%;
+      border-radius: 16px;
+      padding: 5px 8px 8px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page,.home-page)
+      :is(.search-history > summary,.search-history-entries > button,.search-scope > button,.library-play-all) {
+      min-height: 31px;
+      padding: 5px 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--search-chip);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page,.home-page)
+      :is(.search-history > summary,.search-history-entries > button,.search-scope > button,.library-play-all):hover:not(:disabled) {
+      background: var(--search-hover);
+      color: var(--text);
+    }
+    .app-shell[data-liquid-glass] :is(.library-page,.home-page) .search-history-entries > button {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .layout-toggle {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--search-chip);
+      backdrop-filter: blur(3px) saturate(1.3);
+      backdrop-filter: url(#luma-rail-refraction) blur(3px) saturate(1.3);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .layout-toggle > .icon-button {
+      border-radius: 999px;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .layout-toggle > .icon-button:is([aria-pressed='true'],:hover) {
+      background: var(--search-hover);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .search-local-empty {
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: var(--search-glass);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .track-list > .track-card {
+      border-color: transparent;
+      border-radius: 14px;
+      background: var(--search-glass);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .library-page:has(.search-scope) .track-list > .track-card:is(.track-card-active,:hover,:focus-within) {
+      background: var(--search-hover);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .online-results > li {
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: var(--catalog-chip);
+      padding-inline: 8px;
+      margin-block: 4px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .online-result-actions > .icon-button {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .online-result-actions > .icon-button:is(:first-child,:hover:not(:disabled)) {
+      background: var(--search-hover,var(--catalog-chip));
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .recording-sources > summary small {
+      border-color: transparent;
+      background: var(--catalog-chip);
+    }
+    .app-shell[data-liquid-glass] :is(.library-page,.home-page)
+      :is(.search-history summary,.search-history-entries button,.search-scope button,.library-play-all,.layout-toggle button):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page .library-search,.home-page .hub-search) {
+      min-width: 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--search-glass);
+      box-shadow: 0 5px 12px -9px #20375e80;
+      backdrop-filter: blur(4px) saturate(1.34);
+      backdrop-filter: url(#luma-rail-refraction) blur(4px) saturate(1.34);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page .library-search,.home-page .hub-search)::after {
+      background: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.library-page .library-search,.home-page .hub-search):focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+}
+
+/* The native catalog checkbox is drawn as a glass switch. It remains a
+   checkbox for keyboard and assistive technology; platform high contrast
+   and reduced-transparency preferences retain their native presentation. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle {
+      gap: 7px;
+      min-height: 34px;
+      padding: 5px 10px 5px 7px;
+      background: color-mix(in srgb,var(--accent) 12%,transparent);
+      border-radius: 999px;
+      backdrop-filter: blur(2px) saturate(1.3);
+      backdrop-filter: url(#luma-rail-refraction) blur(2px) saturate(1.3);
+      box-shadow: none;
+      cursor: pointer;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle:has(input:checked) {
+      background: color-mix(in srgb,var(--accent) 19%,transparent);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle input {
+      appearance: none;
+      display: block;
+      position: relative;
+      flex: 0 0 36px;
+      width: 36px;
+      height: 20px;
+      margin: 0;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: color-mix(in srgb,var(--muted) 32%,transparent);
+      box-shadow: inset 0 1px 3px #162c5426;
+      cursor: pointer;
+      transition: background-color 160ms ease;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle input::after {
+      content: '';
+      position: absolute;
+      inset: 2px auto auto 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: color-mix(in srgb,var(--panel-bg) 85%,white);
+      box-shadow: 0 1px 3px #20375e50;
+      transition: transform 160ms ease;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle input:checked {
+      background: color-mix(in srgb,var(--accent) 77%,transparent);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .catalog-search .catalog-toggle input:checked::after {
+      transform: translateX(16px);
+      background: var(--accent-ink);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .app-shell[data-liquid-glass] .catalog-search .catalog-toggle input,
+      .app-shell[data-liquid-glass] .catalog-search .catalog-toggle input::after {
+        transition: none;
+      }
+    }
+  }
+}
+
+/* MacOS: match the catalog auto-search switch across true preference
+   toggles. Keep native checkbox inputs and native/ARIA switch buttons;
+   ordinary selection checkboxes and other themes are intentionally unchanged. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] {
+      --mac-toggle-off: color-mix(in srgb,var(--muted) 32%,transparent);
+      --mac-toggle-on: color-mix(in srgb,var(--accent) 77%,transparent);
+      --mac-toggle-thumb: color-mix(in srgb,var(--panel-bg) 85%,white);
+      --mac-toggle-thumb-on: var(--accent-ink);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .karaoke-settings {
+      --mac-toggle-off: #a7bed752;
+      --mac-toggle-on: #89c5f7c5;
+      --mac-toggle-thumb: #eef6ff;
+      --mac-toggle-thumb-on: #fff;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch'] > i,
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox'] {
+      display: block;
+      position: relative;
+      flex: 0 0 36px;
+      width: 36px;
+      height: 20px;
+      margin: 0;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: var(--mac-toggle-off);
+      box-shadow: inset 0 1px 3px #162c5426;
+      cursor: pointer;
+      transition: background-color 160ms ease;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox'] {
+      appearance: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch'] > i::after,
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']::after {
+      content: '';
+      position: absolute;
+      inset: 2px auto auto 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--mac-toggle-thumb);
+      box-shadow: 0 1px 3px #20375e50;
+      transition: transform 160ms ease;
+      transform: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch'][aria-checked='true'] > i,
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']:checked {
+      background: var(--mac-toggle-on);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch'][aria-checked='true'] > i::after,
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']:checked::after {
+      transform: translateX(16px);
+      background: var(--mac-toggle-thumb-on);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch']:disabled > i,
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']:disabled {
+      cursor: default;
+      opacity: .46;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass]
+      :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']:focus-visible,
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+      :is(.settings-switch,.eq-switch)[role='switch']:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+        :is(.settings-switch,.eq-switch)[role='switch'] > i,
+      .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-page,.equalizer-dialog)
+        :is(.settings-switch,.eq-switch)[role='switch'] > i::after,
+      .app-shell[data-layout='glass'][data-liquid-glass]
+        :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox'],
+      .app-shell[data-layout='glass'][data-liquid-glass]
+        :is(.karaoke-follow,.scene-dialog-tuning label) > input[type='checkbox']::after {
+        transition: none;
+      }
+    }
+  }
+}
+
+/* MacOS equalizer: one translucent optical sheet behind the controls.
+   Avoid the old white gradients, preserve the legible graph and native
+   sliders, and keep the compact layout unchanged. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .equalizer-dialog {
+      --eq-glass: #e7f4ff66;
+      --eq-group: #e7f4ff38;
+      --eq-control: #83bff230;
+      --eq-active: #538de24a;
+      --eq-ink: #18324e;
+      --eq-muted: #344f68;
+      --mac-toggle-lens-depth: inset 0 0 0 1px #294e8255,inset 0 -2px 3px #234d7d33,0 1px 2px #20375e50;
+      background: var(--eq-glass);
+      border: 1px solid transparent;
+      color: var(--eq-ink);
+      box-shadow: 0 15px 40px -15px #20375e80;
+      backdrop-filter: blur(5px) saturate(1.4);
+      backdrop-filter: blur(5px) saturate(1.4);
+      scrollbar-color: #537da363 transparent;
+      scrollbar-width: thin;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .equalizer-dialog::backdrop {
+      background: #19355016;
+      backdrop-filter: blur(5px) saturate(1.2);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .equalizer-dialog::after { background: none; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.eq-toolbar,.eq-response,.eq-board,.eq-inspector,.eq-preamp) {
+      background: var(--eq-group);
+      border-color: transparent;
+      box-shadow: 0 4px 11px -9px #16365d70;
+      color: var(--eq-ink);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.eq-toolbar .preset-label,.eq-inspector .eq-type) > select:is(:enabled,:disabled),
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.eq-number input,.dialog-header .icon-button,.eq-preamp output,.dialog-mark,.dialog-footer .outline-button) {
+      background: var(--eq-control);
+      border-color: transparent;
+      color: var(--eq-ink);
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.eq-toolbar .preset-label,.eq-inspector .eq-type) > select:hover:not(:disabled),
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.dialog-header .icon-button,.dialog-footer .outline-button):hover {
+      background: var(--eq-active);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .dialog-footer .primary-button {
+      background: #1d5ca9bc;
+      color: #fff;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog
+      :is(.eq-response-head span,.eq-chart-db,.eq-chart-hz,.eq-note,.eq-inspector label,.eq-switch,.eq-band-choice) { color: var(--eq-muted); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-chart svg {
+      background: #d3e8fa66;
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-gridline {
+      stroke: #315a8050;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-zero {
+      stroke: #254c7a80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-response-path {
+      stroke: #174e97;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-band[data-selected],
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-band-choice[aria-pressed='true'] {
+      background: var(--eq-active);
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-band input {
+      appearance: none;
+      background: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-band input::-webkit-slider-runnable-track {
+      width: 6px;
+      height: 100%;
+      background: #315f943b;
+      border-radius: 999px;
+      box-shadow: inset 1px 0 2px #214a7826;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-band input::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-left: -4px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: #245fa4a6;
+      box-shadow: var(--mac-toggle-lens-depth);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-preamp > .range::-webkit-slider-runnable-track {
+      background: linear-gradient(to right,#255ea3b8 0 var(--filled),#326eac42 var(--filled) 100%);
+      box-shadow: inset 0 1px 2px #214a7826;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog .eq-preamp > .range::-webkit-slider-thumb {
+      border: 1px solid transparent;
+      background: #245fa4a6;
+      box-shadow: var(--mac-toggle-lens-depth);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog :is(input,select,button):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @supports (appearance: base-select) {
+      .app-shell[data-layout='glass'][data-liquid-glass] .equalizer-dialog select:not([multiple]):not([size])::picker(select) {
+        background: #d7ecfbbb;
+        color: var(--eq-ink);
+      }
+    }
+  }
+}
+
+/* The ordinary Home lyrics card is separate from the fullscreen karaoke
+   presentation. Use one backdrop layer and paint-only lines to preserve
+   text selection, seek semantics and performance with long lyrics. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics) {
+      --lyrics-glass: color-mix(in srgb,var(--panel-bg) 47%,transparent);
+      --lyrics-control: color-mix(in srgb,var(--accent) 15%,transparent);
+      --lyrics-active: color-mix(in srgb,var(--accent) 25%,transparent);
+      min-width: 0;
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: var(--lyrics-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-lyrics-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:not(.vk-pane,.web-pane):has(> .page-body:not([hidden]) .home-page > .lyrics-card:not(.karaoke-lyrics)) {
+      background: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics) {
+      --lyrics-control: #83bff230;
+      --lyrics-active: #538de24a;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-page > .lyrics-card:not(.karaoke-lyrics) .lyrics-scroll {
+      background: var(--lyrics-control);
+      border-radius: 14px;
+      color: var(--muted);
+      scrollbar-color: #537da363 transparent;
+      scrollbar-width: thin;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-page > .lyrics-card:not(.karaoke-lyrics) .lyrics-scroll [aria-current='true'] {
+      background: var(--lyrics-active);
+      border-radius: 8px;
+      color: var(--accent-light);
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-page > .lyrics-card:not(.karaoke-lyrics)
+      :is(.lyrics-version select,.lyrics-sources > .text-button,header .outline-button) {
+      min-height: 32px;
+      padding: 5px 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--lyrics-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-page > .lyrics-card:not(.karaoke-lyrics)
+      :is(.lyrics-version select,.lyrics-sources > .text-button,header .outline-button):hover:not(:disabled) {
+      background: var(--lyrics-active);
+    }
+    .app-shell[data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics) .lyrics-sources {
+      gap: 7px;
+      padding-top: 9px;
+    }
+    .app-shell[data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics) .lyrics-version {
+      display: flex;
+      flex-wrap: wrap;
+      max-width: 100%;
+      min-width: 0;
+    }
+    .app-shell[data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics) .lyrics-version select {
+      max-width: 100%;
+      min-width: 0;
+    }
+    .app-shell[data-liquid-glass] .home-page > .lyrics-card:not(.karaoke-lyrics)
+      :is(button,select,a,.lyrics-scroll):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+/* Home music shelves: the same live glass material as playback settings.
+   The colorful mix tiles retain their artwork/backgrounds; row and tile
+   states use paint only to avoid a blur layer per item. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:not(.vk-pane,.web-pane):has(> .page-body:not([hidden]) .home-page > :is(.home-tracks-shelf,.home-collected-shelf,.home-discovery-shelf,.home-history-shelf)) {
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-page:has(> .home-tracks-shelf, > .home-collected-shelf, > .home-discovery-shelf, > .home-history-shelf) > .hub-shelf:is(.home-tracks-shelf,.home-collected-shelf,.home-discovery-shelf,.home-history-shelf) {
+      --home-shelf-glass: color-mix(in srgb,var(--panel-bg) 47%,transparent);
+      --home-shelf-control: color-mix(in srgb,var(--accent) 12%,transparent);
+      --home-shelf-active: color-mix(in srgb,var(--accent) 24%,transparent);
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: var(--home-shelf-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-home-shelf-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page:has(> .home-tracks-shelf, > .home-collected-shelf, > .home-discovery-shelf, > .home-history-shelf) > .hub-shelf:is(.home-tracks-shelf,.home-collected-shelf,.home-discovery-shelf,.home-history-shelf) {
+      --home-shelf-control: #83bff230;
+      --home-shelf-active: #538de24a;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.home-tracks-shelf,.home-discovery-shelf,.home-history-shelf) .hub-shelf-head > .text-button {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 5px 10px;
+      min-height: 31px;
+      background: var(--home-shelf-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.home-tracks-shelf,.home-discovery-shelf,.home-history-shelf) .hub-track {
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: transparent;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.home-tracks-shelf,.home-discovery-shelf,.home-history-shelf) .hub-track:is(:hover,:focus-within,[aria-current]),
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) :is(.home-tracks-shelf,.home-discovery-shelf,.home-history-shelf) .hub-shelf-head > .text-button:hover {
+      background: var(--home-shelf-active);
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass] .home-page > :is(.home-tracks-shelf,.home-collected-shelf,.home-discovery-shelf,.home-history-shelf) :is(.hub-rail,.hub-tracks-strip) {
+      scrollbar-width: thin;
+      scrollbar-color: #537da363 transparent;
+      scroll-padding-inline: 5px;
+    }
+    .app-shell[data-liquid-glass] .home-page > :is(.home-tracks-shelf,.home-collected-shelf,.home-discovery-shelf,.home-history-shelf) :is(button,a):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Discovery details sit within their optical shelf: a translucent painted
+   inset and glass actions, not a second filter over every expanded group. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-discovery-shelf .topic-detail {
+      background: var(--home-shelf-control);
+      border: 1px solid transparent;
+      border-radius: 17px;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-discovery-shelf .topic-detail
+      :is(.topic-actions > .button,.hub-shelf-head > .icon-button,.text-button) {
+      min-height: 32px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--home-shelf-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-discovery-shelf .topic-detail .topic-actions > .primary-button {
+      background: color-mix(in srgb,var(--accent) 25%,transparent);
+      color: var(--accent-light);
+    }
+    .app-shell[data-liquid-glass] .home-discovery-shelf .topic-detail
+      :is(.topic-actions > .button,.hub-shelf-head > .icon-button,.text-button):hover:not(:disabled) {
+      background: var(--home-shelf-active);
+    }
+    .app-shell[data-liquid-glass] .home-discovery-shelf .hub-topic-rail .hub-tile.topic-selected {
+      outline: 2px solid currentColor;
+      outline-offset: -3px;
+    }
+    .app-shell[data-liquid-glass]:is([data-theme],[data-layout]) .home-history-shelf :is(.vk-history-row,.vk-history-badge,.vk-history-play) {
+      background: var(--home-shelf-control);
+      border-color: transparent;
+      border-radius: 14px;
+      box-shadow: none;
+    }
+  }
+}
+
+/* Discovery artwork is decoration, not a second flex column squeezing
+   editorial titles into single-character fragments. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .app-shell[data-liquid-glass] .home-discovery-shelf .hub-topic-rail .hub-tile-copy {
+    width: 100%;
+    max-width: 100%;
+    padding: 0 3px 20px 0;
+  }
+  .app-shell[data-liquid-glass] .home-discovery-shelf .hub-topic-rail .hub-tile-copy strong {
+    font-size: clamp(16px,1.8vw,22px);
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .app-shell[data-liquid-glass] .home-discovery-shelf .hub-topic-rail .hub-tile > .artwork {
+    position: absolute;
+    inset: auto 0 0 auto;
+    width: 47%;
+    height: auto;
+    aspect-ratio: 1;
+    z-index: 0;
+    pointer-events: none;
+  }
+}
+
+/* MacOS collection pages: show the original wallpaper, with a small number
+   of optical groups. The potentially virtualized track cards/rows remain
+   paint-only, so the compositor cost does not grow with the collection. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass]:has(> .main-pane > .page-body:not([hidden]) .library-page[data-library-mode]:not([data-library-mode='search'])) {
+      background-image: url('./assets/liquid-wallpaper.webp');
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search']) {
+      --library-glass: color-mix(in srgb,var(--panel-bg) 47%,transparent);
+      --library-item: #e7f4ff6b;
+      --library-card-active: #9ac6ef88;
+      --muted: #344a61;
+      --library-control: #83bff230;
+      --library-active: #538de24a;
+      --library-depth: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.collection-tabs,.collection-shortcuts,.collection-facet,.online-import,.empty-library,.vk-history-section) {
+      border: 1px solid transparent;
+      border-radius: 22px;
+      background: var(--library-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-library-refraction) blur(4px) saturate(1.4);
+      box-shadow: var(--library-depth);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .collection-tabs {
+      width: fit-content;
+      max-width: 100%;
+      padding: 4px;
+      border-radius: 999px;
+      gap: 4px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .collection-shortcuts { padding: 6px; gap: 6px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.collection-tabs > button,.collection-shortcuts > button,.collection-facet select,.demo-toggle,
+          .page-header .primary-button,.library-actions > .text-button,.library-actions > .icon-button,
+          .layout-toggle,.online-import input,.online-import .outline-button,.empty-library .outline-button) {
+      border: 1px solid transparent;
+      background: var(--library-control);
+      box-shadow: none;
+      color: var(--text);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.collection-tabs > button,.collection-facet select,.demo-toggle,.page-header .primary-button,.library-actions > .text-button,
+          .library-actions > .icon-button,.layout-toggle,.online-import .outline-button,.empty-library .outline-button) {
+      border-radius: 999px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .collection-shortcuts > button {
+      border-radius: 16px;
+      min-height: 66px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.collection-tabs > button,.collection-shortcuts > button,.demo-toggle,.library-actions > .text-button,.library-actions > .icon-button):is([aria-pressed='true'],:hover:not(:disabled)) {
+      background: var(--library-active);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.collection-facet,.vk-history-section) { padding: 9px 12px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .layout-toggle { backdrop-filter: url(#luma-rail-refraction) blur(3px) saturate(1.3); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .layout-toggle > .icon-button { background: transparent; border-color: transparent; border-radius: 999px; box-shadow: none; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .layout-toggle > .icon-button:is([aria-pressed='true'],:hover) { background: var(--library-active); }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.library-grid > .track-card,.track-list > .track-card,.vk-history-row) {
+      background: var(--library-item);
+      border-color: transparent;
+      border-radius: 16px;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.library-grid,.track-list) > .track-card:is(.track-card-active,.track-card-selected,:hover,:focus-within),
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .vk-history-row:is(:hover,:focus-within) {
+      background: var(--library-card-active);
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .track-card-selecting .card-select {
+      border-radius: 50%;
+      background: #e7f4ffc0;
+      border: 1px solid #315c8670;
+      color: var(--accent-ink);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .track-card-selected .card-select {
+      background: var(--accent);
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(.empty-library > div,.vk-history-badge,.vk-history-play) {
+      border-radius: 14px;
+      background: var(--library-control);
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      .library-confirm { color: #233d60; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .library-page[data-library-mode]:not([data-library-mode='search'])
+      :is(button,input,select,a):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Luma-owned provider chrome only. Native WebContentsView slots retain
+   their existing geometry and official-site content; never filter or
+   transform the guest itself. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] > .main-pane:has(> .page-body:not([hidden]) .home-page > :is(.vk-site,.web-site,.vk-site-placeholder,.spotify-source-picker)) {
+      background: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page {
+      --provider-glass: color-mix(in srgb,var(--panel-bg) 47%,transparent);
+      --provider-control: #83bff230;
+      --provider-active: #538de24a;
+      --provider-depth: 0 7px 17px -12px #20375e80;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page > :is(.vk-site,.web-site) {
+      background: transparent;
+      border-color: transparent;
+      border-radius: 22px 22px 0 0;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page
+      :is(.vk-site-bar,.vk-site-login,.vk-site-warning,.vk-site-notice,.vk-site-placeholder,.spotify-source-picker) {
+      background: var(--provider-glass);
+      border: 1px solid transparent;
+      border-radius: 18px;
+      color: var(--text);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-provider-refraction) blur(4px) saturate(1.4);
+      box-shadow: var(--provider-depth);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-bar {
+      padding: 5px 7px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page :is(.vk-site-login,.vk-site-warning,.vk-site-notice) {
+      margin: 0 0 5px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page
+      :is(.vk-site-bar > .icon-button,.vk-site-mark,.vk-site-warning .button,.vk-site-warning .text-button,.vk-site-error .button,.spotify-source-picker .edge-media-button) {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--provider-control);
+      color: var(--text);
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page
+      :is(.vk-site-bar > .icon-button,.vk-site-warning .button,.vk-site-warning .text-button,.vk-site-error .button,.spotify-source-picker .edge-media-button):hover:not(:disabled) {
+      background: var(--provider-active);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-slot:has(.vk-site-loading,.vk-site-error) {
+      background: var(--provider-glass);
+      border-radius: 18px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker {
+      max-width: min(740px,100%);
+      padding: clamp(14px,2.2vw,24px);
+      border-radius: 22px;
+      gap: 12px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker :is(.edge-media-track,p[role='status']) {
+      background: var(--provider-control);
+      border-radius: 15px;
+      padding: 10px 12px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker > .edge-media-button {
+      width: fit-content;
+      max-width: 100%;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-page
+      :is(.vk-site,.web-site,.spotify-source-picker) :is(button,a):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* On a short window, the official-site viewport must not disappear behind
+   the Luma sign-in instructions. Keep the complete advice reachable in
+   its own small scroll area and reserve space for the native guest. */
+@media (max-width: 700px) and (max-height: 650px) {
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+      .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-bar {
+        padding: 2px 5px;
+        margin-bottom: 3px;
+      }
+      .app-shell[data-layout='glass'][data-liquid-glass] .home-page :is(.vk-site-login,.vk-site-warning) {
+        max-height: 68px;
+        overflow: auto;
+        padding: 5px 8px;
+        margin-bottom: 3px;
+        scrollbar-width: thin;
+        scrollbar-color: #537da363 transparent;
+      }
+    }
+  }
+}
+
+/* A single provider masthead row leaves more usable space for its guest. */
+@media (max-width: 700px) and (max-height: 650px) {
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page:is(.home-page-vk,:has(> .spotify-source-picker,> .vk-site-placeholder)) .hub-topline {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page:is(.home-page-vk,:has(> .spotify-source-picker,> .vk-site-placeholder)) .hub-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page:is(.home-page-vk,:has(> .spotify-source-picker,> .vk-site-placeholder)) .hub-tabs button {
+    padding-inline: 8px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page:is(.home-page-vk,:has(> .spotify-source-picker,> .vk-site-placeholder)) .hub-top-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page:is(.home-page-vk,:has(> .spotify-source-picker,> .vk-site-placeholder)) .hub-top-actions .icon-button {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* Compact provider text must reflow inside the glass, not beneath its rim.
+   Keep the guest height and an integral number of instruction lines. */
+@media (max-width: 700px) and (max-height: 650px) {
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-login {
+    gap: 6px;
+    padding: 4px 8px;
+    max-height: none;
+    overflow: visible;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-login > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-login .vk-site-mark {
+    width: 25px;
+    height: 25px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-login strong {
+    display: block;
+    font-size: 12px;
+    line-height: 14px;
+    overflow-wrap: anywhere;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-login p {
+    margin: 1px 0 0;
+    max-width: none;
+    font-size: 11.5px;
+    line-height: 14px;
+    max-height: 42px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: #537da363 transparent;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page :is(.vk-site-warning,.vk-site-notice,.vk-site-placeholder,.vk-site-error,.spotify-source-picker) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page :is(.vk-site-warning,.vk-site-error) :is(p,button,h3) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .vk-site-error {
+    overflow: auto;
+    align-content: safe center;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker {
+    padding: 12px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker > h2 {
+    font-size: 20px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker :is(.edge-media-track,p[role='status']) {
+    padding: 7px 9px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .home-page .spotify-source-picker .edge-media-button {
+    min-height: 30px;
+    padding: 5px 12px;
+    white-space: normal;
+    max-width: 100%;
+  }
+}
+/* Single-layer glass for transient utilities. Confirmations already sit on
+   glass cards: use a paint-only inset material rather than stacking filters. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.toast,.queue-menu) {
+      background: color-mix(in srgb,var(--panel-bg) 55%,transparent);
+      border: 1px solid transparent;
+      border-radius: 17px;
+      box-shadow: 0 7px 20px -9px #20375e80;
+      backdrop-filter: blur(5px) saturate(1.3);
+      backdrop-filter: url(#luma-rail-refraction) blur(4px) saturate(1.4);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .toast {
+      color: #235d46;
+      padding: 10px 12px;
+      align-items: flex-start;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .toast-error { color: #a02929; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .toast > div { min-width: 0; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .toast > svg { flex: 0 0 20px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.toast,.queue-menu)::after { content: none; }
+    .app-shell[data-layout='glass'][data-liquid-glass] .queue-menu { border-radius: 999px; padding: 3px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.toast,.queue-menu) .icon-button {
+      flex: none;
+      border-radius: 999px;
+      background: #83bff230;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-confirm,.journal-confirm,.playlist-shelf .topic-detail .topic-actions:has(> p),.library-actions:has(.library-confirm)) {
+      background: #83bff233;
+      border: 1px solid transparent;
+      border-radius: 15px;
+      padding: 9px 10px;
+      min-width: 0;
+      max-width: 100%;
+      color: var(--text);
+      box-shadow: none;
+      backdrop-filter: none;
+      overflow-wrap: anywhere;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .journal-confirm { margin: 5px 9px; }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-confirm,.journal-confirm,.playlist-shelf .topic-detail .topic-actions:has(> p),.library-actions:has(.library-confirm)) :is(.button,.text-button) {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: #83bff247;
+      color: var(--text);
+      box-shadow: none;
+      min-width: 0;
+      white-space: normal;
+      padding-inline: 10px;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.settings-confirm,.journal-confirm) > button:first-of-type,
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.playlist-shelf .topic-detail .topic-actions:has(> p) > button,.library-actions:has(.library-confirm) > .delete-button) {
+      color: #902f34;
+      background: #dc879129;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.toast,.queue-menu,.settings-confirm,.journal-confirm,.playlist-shelf .topic-detail .topic-actions:has(> p),.library-actions:has(.library-confirm)) button:hover:not(:disabled) {
+      background: #538de24a;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] :is(.toast,.queue-menu,.settings-confirm,.journal-confirm,.playlist-shelf .topic-detail .topic-actions:has(> p),.library-actions:has(.library-confirm)) button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell[data-layout='glass'][data-liquid-glass] .library-caption:has(.library-confirm) { flex-wrap: wrap; }
+  .app-shell[data-layout='glass'][data-liquid-glass] .library-caption > .library-actions:has(.library-confirm) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    flex: 1 1 100%;
+    gap: 5px 8px;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .library-actions:has(.library-confirm) .library-selected-count {
+    grid-column: 1/-1;
+    white-space: nowrap;
+  }
+  .app-shell[data-layout='glass'][data-liquid-glass] .library-actions:has(.library-confirm) .library-confirm { max-width: none; }
+  .app-shell[data-layout='glass'][data-liquid-glass] .library-actions:has(.library-confirm) > button { white-space: nowrap; }
+}
+
+/* The Now Playing play/pause glyph floats directly on the existing scene.
+   Do not restyle the empty Add Music action, Mix, karaoke or bottom player. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero:not(.hero-empty)
+      :is(.hero-action,.transport-controls .play-button):is(:enabled,:disabled),
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)
+      .immersive-content .transport-controls .play-button:is(:enabled,:disabled) {
+      background: transparent;
+      border-color: transparent;
+      border-radius: 999px;
+      box-shadow: none;
+      backdrop-filter: none;
+      color: #fff;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero:not(.hero-empty)
+      :is(.hero-action,.transport-controls .play-button) > svg {
+      width: 23px;
+      height: 23px;
+      flex: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)
+      .immersive-content .transport-controls .play-button > svg {
+      width: clamp(25px,2.8vw,36px);
+      height: clamp(25px,2.8vw,36px);
+      flex: none;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero:not(.hero-empty)
+      :is(.hero-action,.transport-controls .play-button):hover:not(:disabled),
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)
+      .immersive-content .transport-controls .play-button:hover:not(:disabled) {
+      color: #b6f1ff;
+      background: transparent;
+      box-shadow: none;
+      border-color: transparent;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .home-now .hero:not(.hero-empty)
+      :is(.hero-action,.transport-controls .play-button):focus-visible,
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)
+      .immersive-content .transport-controls .play-button:focus-visible {
+      outline: 2px solid #ecf8ff;
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* The upper source pill and tools share the fullscreen deck material. Their
+   backdrop is in the dim upper corners of the scene, so give the material
+   a restrained cool tint rather than the previous dark base. The collapse
+   arrow is deliberately excluded. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > :is(div:nth-child(2),.immersive-header-actions) {
+      background: radial-gradient(ellipse at 9% -22%, #bdefff43, transparent 56%), linear-gradient(160deg,#bedffa1d,#18253e12 45%,#163b5969), #294b6836;
+      border-color: transparent;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: var(--header-optic, url(#luma-deck-refraction)) blur(2px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > div:nth-child(2) {
+      --header-optic: url(#luma-header-source-refraction);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > .immersive-header-actions {
+      --header-optic: url(#luma-header-tools-refraction);
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > .immersive-header-actions .icon-button:focus-visible {
+      outline: 2px solid #ecf8ff;
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Optional fullscreen glass for the four dark themes. Sample the existing
+   scene with the same deck and capsule optics as macOS, but derive the
+   tint from the chosen theme/accent. No scene/scrim or collapse changes. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off']) {
+      --fullscreen-glass-base: color-mix(in srgb,var(--panel-bg) 36%,transparent);
+      --fullscreen-glass-light: color-mix(in srgb,var(--accent) 23%,transparent);
+      --fullscreen-glass-tint: color-mix(in srgb,var(--accent) 12%,transparent);
+      --fullscreen-glass-depth: color-mix(in srgb,var(--stage-bg) 45%,transparent);
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-main > .immersive-content,.immersive-main > .immersive-upcoming) {
+      background: radial-gradient(ellipse at 9% -12%,var(--fullscreen-glass-light),transparent 53%),
+        linear-gradient(160deg,var(--fullscreen-glass-tint),transparent 45%,var(--fullscreen-glass-depth)), var(--fullscreen-glass-base);
+      border: 1px solid transparent;
+      border-radius: 24px;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-main > .immersive-content { padding: clamp(10px,1.3vw,24px); }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > :is(div:nth-child(2),.immersive-header-actions) {
+      background: radial-gradient(ellipse at 9% -22%,var(--fullscreen-glass-light),transparent 56%),
+        linear-gradient(160deg,var(--fullscreen-glass-tint),transparent 45%,var(--fullscreen-glass-depth)), var(--fullscreen-glass-base);
+      border-radius: 999px;
+      border: 1px solid transparent;
+      backdrop-filter: blur(3px) saturate(1.34);
+      backdrop-filter: var(--fullscreen-header-optic) blur(2px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > div:nth-child(2) { --fullscreen-header-optic: url(#luma-header-source-refraction); padding: 2px 10px; }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-header > .immersive-header-actions { --fullscreen-header-optic: url(#luma-header-tools-refraction); gap: clamp(2px,1vw,12px); padding-inline: 5px; }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-content .transport-controls,.immersive-header-actions) :is(.icon-button,.play-button,.immersive-brand) {
+      color: #fff;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      .immersive-content .transport-controls .play-button > svg { width: clamp(25px,2.8vw,36px); height: clamp(25px,2.8vw,36px); }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-content .transport-controls,.immersive-header-actions) :is(.icon-button,.play-button):is(:hover:not(:disabled),[aria-pressed='true'],[aria-expanded='true']) {
+      color: var(--accent-light);
+      background: color-mix(in srgb,var(--accent) 14%,transparent);
+      border-color: transparent;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .immersive-stage:not(.karaoke-stage)[data-effect]:not([data-effect='off'])
+      :is(.immersive-content .transport-controls,.immersive-header-actions) button:focus-visible { outline: 2px solid var(--accent-light); outline-offset: -2px; }
+  }
+}
+
+/* The dark-theme karaoke groups use the same scene-sampled glass as their
+   Now Playing transport. Keep typography and active-line paint cheap. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off']) {
+      --karaoke-glass: radial-gradient(ellipse at 9% -12%,color-mix(in srgb,var(--accent) 23%,transparent),transparent 53%),
+        linear-gradient(160deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent 45%,color-mix(in srgb,var(--stage-bg) 45%,transparent)),
+        color-mix(in srgb,var(--panel-bg) 36%,transparent);
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      :is(.karaoke-controls,.karaoke-lyrics,.immersive-upcoming) {
+      border-color: transparent;
+      border-radius: 24px;
+      background: var(--karaoke-glass);
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-deck-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+      text-shadow: 0 1px 3px #071322;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-lyrics .lyrics-timed > p[aria-current] {
+      background: color-mix(in srgb,var(--accent) 16%,transparent);
+      box-shadow: none;
+      border-color: transparent;
+      backdrop-filter: none;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header > :is(div:nth-child(2),.immersive-header-actions) {
+      background: var(--karaoke-glass);
+      border: 0 solid transparent;
+      border-radius: 999px;
+      backdrop-filter: blur(3px) saturate(1.34);
+      backdrop-filter: var(--karaoke-header-optic) blur(2px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header > div:nth-child(2) { --karaoke-header-optic: url(#luma-header-source-refraction); padding: 2px 10px; }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      .immersive-header > .immersive-header-actions { --karaoke-header-optic: url(#luma-header-tools-refraction); gap: clamp(2px,1vw,12px); padding-inline: 5px; }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      :is(.karaoke-controls,.immersive-header-actions) :is(.icon-button,.play-button) {
+      color: #fff;
+      background: transparent;
+      border-color: transparent;
+      border-radius: 999px;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      :is(.karaoke-controls,.immersive-header-actions) :is(.icon-button,.play-button):is(:hover:not(:disabled),[aria-pressed='true'],[aria-expanded='true']) {
+      color: var(--accent-light);
+      background: transparent;
+      border-color: transparent;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      .karaoke-settings:popover-open {
+      background: var(--karaoke-glass);
+      border-color: transparent;
+      border-radius: 24px;
+      backdrop-filter: blur(5px) saturate(1.34);
+      backdrop-filter: url(#luma-karaoke-settings-refraction) blur(4px) saturate(1.4);
+      box-shadow: 0 17px 38px -21px #030817d9;
+    }
+    .app-shell[data-theme][data-liquid-glass]:not([data-layout='glass']) .karaoke-stage[data-effect]:not([data-effect='off'])
+      :is(.karaoke-controls,.immersive-header-actions,.karaoke-settings) :is(button,input,select):focus-visible {
+      outline: 2px solid var(--accent-light);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* The floating transport previously used blur alone in all five themes.
+   Add a single shallow-capsule lens behind the existing native content.
+   Keep the approved light material and allow more scene through dark glass. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass]:not(.widget-mode) > .player-bar {
+      --transport-optic: url(#luma-transport-wide);
+      border-color: transparent;
+    }
+    .app-shell[data-liquid-glass][data-layout='glass']:not(.widget-mode) > .player-bar {
+      backdrop-filter: var(--transport-optic) blur(4px) contrast(.56) saturate(1.4) brightness(1.12);
+    }
+    .app-shell[data-liquid-glass]:not([data-layout='glass'],.widget-mode) > .player-bar {
+      background: var(--prism-surface, linear-gradient(148deg,color-mix(in srgb,var(--accent) 15%,transparent),transparent 58%,color-mix(in srgb,var(--accent) 9%,transparent))), color-mix(in srgb,var(--panel-bg) 47%,transparent);
+      backdrop-filter: var(--transport-optic) blur(4px) contrast(.85) saturate(1.4) brightness(.76);
+    }
+    @media (max-width: 900px) {
+      .app-shell[data-liquid-glass]:not(.widget-mode) > .player-bar { --transport-optic: url(#luma-transport-compact); }
+    }
+  }
+}
+
+/* Home source selector: remove the accidental second full nav background.
+   The inset rail is the only rail; a slightly taller movable transparent
+   capsule samples it while the text and focus remain crisp above it. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs {
+      --hub-lens-overhang-y: 5px;
+      --hub-lens-overhang-x: 3px;
+      padding: 9px 7px;
+      margin-block: -5px;
+      max-width: 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overflow-y: hidden;
+      background: none;
+      backdrop-filter: none;
+      border: 1px solid transparent;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs::after {
+      inset: 6px 2px;
+      background: linear-gradient(160deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 58%), color-mix(in srgb,var(--panel-bg) 34%,transparent);
+      backdrop-filter: blur(2px) saturate(1.3);
+      border: 1px solid transparent;
+      box-shadow: 0 3px 8px -6px #10274680;
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .home-page .hub-tabs::after {
+      background: linear-gradient(160deg,#ffffff15,transparent 58%,#b5cbe013), color-mix(in srgb,var(--panel-bg) 26%,transparent);
+    }
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs::before {
+      background: linear-gradient(168deg,#ffffff26,#ffffff08 48%,#ffffff13);
+      backdrop-filter: saturate(1.2);
+      backdrop-filter: url(#luma-hub-refraction) saturate(1.2);
+      box-shadow: 0 3px 8px -4px #20375e70;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      z-index: 0;
+    }
+    .app-shell[data-liquid-glass][data-layout='glass'] .home-page .hub-tabs::before {
+      background: linear-gradient(168deg,#ffffff36,#ffffff12 48%,#ffffff1a);
+    }
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs[data-nav-pointer]::before { z-index: 0; }
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs > button[data-home-tab] {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      border-radius: 999px;
+      z-index: 1;
+    }
+    .app-shell[data-liquid-glass][data-theme] .home-page .hub-tabs > button[data-home-tab]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Match the approved Home lens: neutral, single capsule under crisp glyphs.
+   Keep the existing rail paint and utility buttons, but avoid the excessive
+   white hotspot and label distortion during hover. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-theme][data-liquid-glass] .sidebar :is(.glass-nav-lens,.sidebar-glass-lens) {
+      background: linear-gradient(168deg,#ffffff26,#ffffff08 48%,#ffffff13);
+      background-size: 100% 100%;
+      background-position: 0 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      box-shadow: 0 3px 8px -4px #20375e70;
+      z-index: 0;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .sidebar :is(.glass-nav-lens,.sidebar-glass-lens) {
+      background: linear-gradient(168deg,#ffffff36,#ffffff12 48%,#ffffff1a);
+    }
+    .app-shell[data-theme][data-liquid-glass] .sidebar :is(.glass-nav-lens,.sidebar-glass-lens)::after { content: none; }
+    .app-shell[data-theme][data-liquid-glass] .sidebar :is(.nav-group,.sidebar-sections)[data-nav-pointer] > :is(.glass-nav-lens,.sidebar-glass-lens) { z-index: 0; }
+    .app-shell[data-theme][data-liquid-glass] .sidebar-sections :is(.nav-group,.sidebar-shortcuts) > .nav-item:not(:disabled) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .app-shell[data-theme][data-liquid-glass] .sidebar-sections :is(.nav-group,.sidebar-shortcuts) > .nav-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    @media (max-width: 700px) {
+      .app-shell[data-theme][data-liquid-glass]:not(.classic-dock) .sidebar .glass-nav-lens {
+        --lens-extra: 8px;
+        inset: -7px auto -7px -4px;
+        width: calc(25% + var(--lens-extra));
+      }
+      .app-shell[data-theme][data-liquid-glass]:not(.classic-dock) .sidebar .nav-group > .nav-item .nav-glyph {
+        padding-inline: 0;
+        box-sizing: border-box;
+        background: transparent;
+        box-shadow: none;
+      }
+    }
+    @media (min-width: 701px) {
+      .app-shell[data-theme][data-liquid-glass] .sidebar .sidebar-glass-lens {
+        backdrop-filter: saturate(1.16);
+        backdrop-filter: url(#luma-sidebar-refraction) saturate(1.16);
+      }
+      .app-shell[data-sidebar='compact'][data-liquid-glass] .sidebar .sidebar-glass-lens {
+        backdrop-filter: url(#luma-sidebar-compact-refraction) saturate(1.16);
+      }
+    }
+    @media (min-width: 701px) and (max-width: 980px) {
+      .app-shell[data-layout='glass'][data-liquid-glass] .sidebar .sidebar-glass-lens {
+        backdrop-filter: url(#luma-sidebar-compact-refraction) saturate(1.16);
+      }
+    }
+  }
+}
+
+/* Home's Now Playing frame samples the wallpaper; its track scene and neighbouring mix are independent. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .hub-lead > .home-now {
+      background: color-mix(in srgb, var(--panel-bg) 26%, transparent);
+      border-color: transparent;
+      box-shadow: 0 7px 17px -13px #111f3d75;
+      backdrop-filter: blur(4px) saturate(1.25);
+      backdrop-filter: url(#luma-home-shelf-refraction) blur(4px) saturate(1.25);
+    }
+
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now {
+      background: rgb(75 113 155 / 8%);
+    }
+
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .home-now-header .page-actions > .button:enabled {
+      color: var(--text);
+    }
+
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .home-now-header .page-actions > .button:enabled > svg {
+      color: inherit;
+    }
+    .app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .home-now-header .page-actions > .button[aria-pressed='true']:enabled {
+      color: var(--accent);
+    }
+    .app-shell[data-liquid-glass] .home-now .hero .hero-actions-row >
+      .icon-button:is(.favorite-toggle, .dislike-toggle, .hero-karaoke, .hero-fullscreen):is(:enabled, :disabled) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      color: inherit;
+    }
+
+    .app-shell[data-liquid-glass] .home-now .hero .hero-actions-row >
+      .icon-button:is(.favorite-toggle, .dislike-toggle, .hero-karaoke, .hero-fullscreen):is(:hover, :focus-visible):enabled > svg {
+      filter: drop-shadow(0 1px 2px rgb(0 0 0 / 46%));
+    }
+
+    .app-shell[data-liquid-glass] .home-now .hero .hero-actions-row >
+      .icon-button:is(.favorite-toggle, .dislike-toggle)[aria-pressed='true']:enabled > svg {
+      fill: currentColor;
+    }
+
+    .app-shell[data-liquid-glass] .home-now .hero .hero-actions-row >
+      .icon-button:is(.favorite-toggle, .dislike-toggle, .hero-karaoke, .hero-fullscreen):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Home badges share one tinted glass material. Their text stays above the
+   backdrop; the tonal filter keeps small numerals legible on bright artwork. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell[data-liquid-glass] .hub-lead > .home-now .hero :is(.hero-label, .hero-index) {
+      background: color-mix(in srgb, color-mix(in srgb, #101c2c 88%, var(--hero-tone)) 39%, transparent);
+      border-color: transparent;
+      border-radius: 999px;
+      box-shadow: none;
+      backdrop-filter: blur(4px) saturate(1.24) brightness(.64);
+      color: #f9fbff;
+    }
+
+    .app-shell[data-liquid-glass] .hub-lead > .home-now .hero .hero-label .signal,
+    .app-shell[data-liquid-glass] .hub-lead > .home-now .hero .hero-index > :is(span, b) {
+      color: inherit;
+    }
+  }
+}
+
+/* Cover-only macOS Home: let the artwork, not the window colour, paint the card.
+   A feathered neutral shadow protects the text; the far edge stays unfiltered. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) {
+      --text: #fff;
+      --muted: #f3f5f8;
+      --quiet: #d7dce4;
+      color: var(--text);
+      color-scheme: dark;
+      border-color: transparent;
+      background: color-mix(in srgb, var(--hero-tone) 30%, #101318);
+    }
+
+    /* A square cover keeps its original 72% footprint: feather just its seam
+       into the track tone, without stretching or changing its crop. */
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']).hero-style-cover:not(.hero-wide, .hero-empty) > .hero-image {
+      mask-image: linear-gradient(90deg, transparent, #000 clamp(16px, 3cqw, 26px));
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) > .hero-scrim {
+      background: radial-gradient(ellipse 85% 180% at 0% 64%,
+        rgb(0 0 0 / 64%) 0%, rgb(0 0 0 / 62%) 42%, rgb(0 0 0 / 34%) 70%, transparent 100%);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']).hero-style-center:not(.hero-empty) > .hero-scrim {
+      background: radial-gradient(ellipse 75% 125% at 50% 95%,
+        rgb(0 0 0 / 65%) 0%, rgb(0 0 0 / 62%) 42%, rgb(0 0 0 / 31%) 72%, transparent 100%);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) .hero-track {
+      position: relative;
+      isolation: isolate;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+    }
+
+    /* Only extended titles/credits reach this feather; short lines leave their
+       artwork untouched. The feather never stretches across an empty card. */
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) .hero-track::before {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      z-index: -1;
+      inset: -10px -20px;
+      border-radius: 22px;
+      background: linear-gradient(90deg, transparent min(24cqw, 165px), rgb(0 0 0 / 70%) min(52cqw, 360px));
+      filter: blur(7px);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']).hero-style-center:not(.hero-empty) .hero-track {
+      margin-inline: auto;
+    }
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']).hero-style-center:not(.hero-empty) .hero-track::before {
+      background: radial-gradient(ellipse 32cqw 400% at 50% 50%, transparent 40%, rgb(0 0 0 / 72%) 100%);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) .hero-index {
+      background: color-mix(in srgb, color-mix(in srgb, #101c2c 88%, var(--hero-tone)) 61%, transparent);
+      backdrop-filter: blur(4px) saturate(1.24) brightness(.42);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) :is(.hero-action, .transport-controls .play-button):is(:enabled, :disabled) {
+      color: var(--text);
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) :is(.hero-action, .transport-controls .play-button):hover:enabled {
+      color: #d4f4ff;
+    }
+
+    :is(.app-shell[data-layout='glass'][data-liquid-glass] .hub-lead > .home-now .hero[data-effect='off'],
+        .app-shell .hub-lead > .home-now .hero[data-effect='track-art']):not(.hero-empty) :is(.hero-action, .transport-controls .play-button):focus-visible {
+      outline-color: currentColor;
     }
   }
 }

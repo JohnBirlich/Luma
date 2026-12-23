@@ -209,6 +209,14 @@ export function savePreferences(preferences: Preferences, queue: QueueState) {
   catch { return false; }
 }
 
+/** An explicit save is successful only after the same atomic storage write used by the app. */
+export function commitPlaylistChanges(profile: Preferences, queue: QueueState, patch: Pick<Preferences, 'playlists' | 'onlineRefs'>,
+  apply: (patch: Pick<Preferences, 'playlists' | 'onlineRefs'>) => void): 'saved' | 'storage-error' {
+  if (!savePreferences({ ...profile, ...patch }, queue)) return 'storage-error';
+  apply(patch);
+  return 'saved';
+}
+
 /** Keep all recording references needed by the replacement queue and existing profile. */
 export function catalogQueueRefs(preferences: Preferences, queue: QueueState, tracks: readonly OnlineTrack[]) {
   const refs = activeOnlineRefs({ ...preferences, queue });

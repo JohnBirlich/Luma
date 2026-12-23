@@ -49,3 +49,21 @@ test('restored queues ignore deleted tracks and repair the shuffle snapshot', ()
     order: ['a', 'b'], currentId: 'a', repeat: 'one', beforeShuffle: ['b', 'a'],
   });
 });
+
+
+test('bulk append preserves ID order and does not replace an unchanged queue', () => {
+  const base = toggleShuffle(startQueue(['a', 'b', 'c'], 'b'), () => 0);
+  assert.equal(appendToQueue(base, []), base);
+  assert.equal(appendToQueue(base, ['b']), base);
+  assert.equal(appendToQueue(base, ['b', 'a', 'b']), base);
+  const changed = appendToQueue(base, ['z', 'a', 'x', 'z']);
+  assert.deepEqual(changed.order, [...base.order, 'z', 'x']);
+  assert.deepEqual(changed.beforeShuffle, [...base.beforeShuffle!, 'z', 'x']);
+  assert.equal(changed.currentId, 'b');
+});
+
+test('reconciliation backfills a damaged shuffle snapshot exactly once in queue order', () => {
+ const queued = { order: ['d','x','a','d','b'], currentId: 'x', repeat: 'all' as const, beforeShuffle: ['b','x','b'] };
+ assert.deepEqual(reconcileQueue(queued, new Set(['a','b','d'])), { order: ['d','a','b'], currentId: 'd', repeat: 'all', beforeShuffle: ['b','d','a'] });
+ assert.deepEqual(reconcileQueue(queued, new Set()), { order: [], currentId: null, repeat: 'all', beforeShuffle: null });
+});

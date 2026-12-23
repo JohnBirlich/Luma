@@ -6,6 +6,22 @@ const CACHE_BUDGET = 24_000_000;
 const ENTRY_LIMIT = 128;
 
 export interface WebCover { mime: string; bytes: Uint8Array<ArrayBuffer> }
+export interface WebCoverTrack { link?: string; title: string; artist: string; duration?: number }
+
+export function webCoverTrackIdentity(previous: WebCoverTrack, current: WebCoverTrack): 'same' | 'different' | 'unknown' {
+  if (previous.link && current.link && previous.link !== current.link) return 'different';
+  if (!previous.title || !current.title) return 'unknown';
+  if (previous.title !== current.title || (previous.artist && current.artist && previous.artist !== current.artist)) return 'different';
+  if (previous.artist !== current.artist) return 'unknown';
+  if (previous.link && current.link) return 'same';
+  if (!previous.artist || !(previous.duration && previous.duration > 0) || !(current.duration && current.duration > 0)) return 'unknown';
+  return Math.abs(previous.duration - current.duration) <= 1 ? 'same' : 'different';
+}
+
+/** A missing image is not a new cover, but only retain it for the same recording. */
+export function sameWebCoverTrack(previous: WebCoverTrack, current: WebCoverTrack): boolean {
+  return webCoverTrackIdentity(previous, current) === 'same';
+}
 
 export class WebCoverCache {
   private entries = new Map<string, { site: WebSiteId; cover: WebCover }>();
@@ -60,6 +76,21 @@ export function allowedWebCoverUrl(value: string, site: WebSiteId): boolean {
     return !url.search && /^\/get-music-(?:content|misc)\/[\w.-]+\/[\w.-]+\/[\w.-]+$/u.test(url.pathname);
   }
   return WEB_SITE_CONFIG[site].artwork.includes(url.hostname);
+}
+
+/** Prefer a display-sized image for the same album, leaving all original URLs as fallbacks. */
+export function webCoverCandidates(values: readonly string[], site: WebSiteId): string[] {
+  const allowed = [...new Set(values.filter((value) => allowedWebCoverUrl(value, site)))];
+  if (site !== 'yandex' || !allowed.length) return allowed;
+  const primary = new URL(allowed[0]);
+  if (primary.search || primary.hash
+    || !['music-avatars.music.yandex.net', 'avatars.mds.yandex.net', 'avatars.yandex.net'].includes(primary.hostname)
+    || !/^\/get-music-(?:content|misc)\/[\w.-]+\/[\w.-]+\/\d{2,4}x\d{2,4}$/u.test(primary.pathname)) return allowed;
+  const match = /\/(\d{2,4})x\1$/u.exec(primary.pathname);
+  if (!match || Number(match[1]) >= 600) return allowed;
+  primary.pathname = primary.pathname.slice(0, -match[0].length) + '/600x600';
+  const preferred = primary.href;
+  return allowedWebCoverUrl(preferred, site) ? [preferred, ...allowed.filter((value) => value !== preferred)] : allowed;
 }
 
 export async function readWebCover(response: Response, maxBytes = MAX_WEB_COVER_BYTES): Promise<WebCover | undefined> {

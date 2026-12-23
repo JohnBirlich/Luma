@@ -87,15 +87,30 @@ export function vkArtworkUrl(value: unknown) {
 export function vkArtworkPixels(value: unknown) {
   const url = typeof value === 'string' ? URL.parse(value) : undefined;
   if (!url) return 0;
-  let pixels = 0;
-  for (const [name, raw] of url.searchParams) {
-    if (name !== 'size' && name !== 'cs' && name !== 'as' && name !== 'crop') continue;
-    for (const pair of raw.slice(0, 200).split(',')) {
-      const match = /^(\d{1,5})x(\d{1,5})$/.exec(pair.trim());
-      if (match) pixels = Math.max(pixels, Math.min(Number(match[1]), Number(match[2])));
-    }
+  // "as" lists available variants and "crop" describes a source crop. Neither
+  // says how many pixels this particular URL actually delivers.
+  for (const name of ['cs', 'size']) {
+    const raw = url.searchParams.get(name);
+    const match = raw && /^(\d{1,5})x(\d{1,5})$/u.exec(raw);
+    const pixels = match ? Math.min(Number(match[1]), Number(match[2])) : 0;
+    if (pixels > 0) return pixels;
   }
-  return pixels;
+  return 0;
+}
+
+export function rankVkArtwork(values: unknown, sizes: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const ranked = new Map<string, number>();
+  for (const [index, raw] of values.slice(0, 12).entries()) {
+    const url = vkArtworkUrl(raw);
+    if (!url) continue;
+    const hint = Array.isArray(sizes) ? sizes[index] : undefined;
+    const declared = Number.isSafeInteger(hint) && hint > 0 && hint <= 8192 ? Number(hint) : 0;
+    const requested = vkArtworkPixels(url);
+    const pixels = requested && declared ? Math.min(requested, declared) : requested || declared;
+    ranked.set(url, Math.max(ranked.get(url) ?? 0, pixels));
+  }
+  return [...ranked].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([url]) => url);
 }
 
 export function vkSiteUrl(value: unknown) {

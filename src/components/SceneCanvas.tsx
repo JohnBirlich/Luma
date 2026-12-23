@@ -201,6 +201,8 @@ export function SceneCanvas({ effect, playing, enabled, tempo, sample }: {
     let period = 1000 / sceneFps(false, reactive);
     let raf = 0, last = 0, previous = 0, t = 0, velocity = 0, elapsed = 0;
     let pulseHalo: CanvasGradient | undefined;
+    let inView = false;
+    const isVisible = () => inView && !document.hidden;
     function paint(dt: number) {
       const { width: w, height: h } = surface;
       if (!w || !h) return;
@@ -235,6 +237,11 @@ export function SceneCanvas({ effect, playing, enabled, tempo, sample }: {
     }
     function schedule() {
       const { playing: active, enabled: canMove } = runtime.current;
+      if (!isVisible()) {
+        if (raf) cancelAnimationFrame(raf);
+        raf = last = previous = 0;
+        return;
+      }
       if (!canMove || (!(ambient || active) && (!coast || !velocity))) {
         if (raf) cancelAnimationFrame(raf);
         if (velocity) { velocity = 0; paint(0); }
@@ -246,6 +253,7 @@ export function SceneCanvas({ effect, playing, enabled, tempo, sample }: {
     }
     function draw(now: number) {
       raf = 0;
+      if (!isVisible()) return;
       const delta = now - last;
       if (delta >= period - 1) {
         const dt = previous ? Math.min((now - previous) / 1000, .105) : 0;
@@ -276,9 +284,20 @@ export function SceneCanvas({ effect, playing, enabled, tempo, sample }: {
     surface.width = surface.height = 0;
     // Observe physical pixels as well, so moving the window between displays updates the raster.
     resize.observe(surface, { box: 'device-pixel-content-box' });
+    const visibility = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+      schedule();
+    });
+    visibility.observe(surface);
+    document.addEventListener('visibilitychange', schedule);
     wake.current = schedule;
-    schedule();
-    return () => { resize.disconnect(); cancelAnimationFrame(raf); wake.current = undefined; };
+    return () => {
+      visibility.disconnect();
+      resize.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
+      cancelAnimationFrame(raf);
+      wake.current = undefined;
+    };
   }, [effect]);
   return <canvas className="scene-canvas" ref={canvas} aria-hidden="true" />;
 }

@@ -80,6 +80,7 @@ export interface ImportResult {
 }
 
 export interface DesktopBridge {
+  edgeMedia?: import('./edge-media.js').EdgeMediaBridge;
   setUiLanguage(value: UiLanguage): Promise<void>;
   getAppInfo(): Promise<AppInfo>;
   openReleases(): Promise<void>;
@@ -218,7 +219,6 @@ export interface DesktopBridge {
     close(): void;
     isMaximized(): Promise<boolean>;
     setFullscreen(fullscreen: boolean): Promise<void>;
-    setMacRounded(enabled: boolean): Promise<void>;
     setWidget(enabled: boolean): Promise<boolean>;
     onGlassMotion(callback: (dx: number, dy: number) => void): () => void;
     onWidgetShortcut(callback: () => void): () => void;

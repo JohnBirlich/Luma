@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
@@ -37,6 +38,7 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
   return <section className="menu-group" aria-label={label}><h2 className="overline">{label}</h2><div className="menu-items">{children}</div></section>;
 }
 
+
 interface MenuPageProps {
   localCount: number;
   demoCount: number;
@@ -75,6 +77,7 @@ export function MenuPage(props: MenuPageProps) {
   }, [section]);
   return (
     <div className="page menu-page">
+      {section && <GlassDeckOptics id="luma-menu-info-refraction" />}
       <header className="page-header">
         {section && <button type="button" className="icon-button hub-back" onClick={() => setSection(undefined)}
           aria-label={t("В меню")} title={t("В меню")}><ArrowLeft size={18} /></button>}
@@ -100,6 +103,7 @@ export function MenuPage(props: MenuPageProps) {
             <MenuItem icon={History} title={t("Недавно слушали")} detail={t("История воспроизведения на этом устройстве")} select={props.openRecent} />
           </MenuGroup>
           <MenuGroup label={t("Плеер")}>
+
             <MenuItem icon={Radio} title={t("Радио")} detail={t("Радиостанции")} select={props.openRadio} />
             <MenuItem icon={Settings2} title={t("Настройки")} detail={t("Внешний вид, медиатека и воспроизведение")} select={props.openSettings} />
             <MenuItem icon={Bug} title={t("Диагностика")} detail={t("Журнал событий, подключение и сведения о системе")} select={props.openDiagnostics} />

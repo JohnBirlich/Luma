@@ -18,7 +18,7 @@
 .playlist-import-progress span { width: 20px; height: 3px; border-radius: 3px; background: var(--line); }
 .playlist-import-progress [data-complete] { background: var(--accent); }
 .playlist-import-card { width: 100%; min-width: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-bg); overflow: hidden; }
-.playlist-import-body { display: grid; justify-items: start; gap: 10px; min-height: 0; overflow: auto; padding: 2px 4px; scrollbar-width: thin; }
+.playlist-import-body { display: grid; grid-auto-rows: max-content; justify-items: start; gap: 10px; min-height: 0; overflow: auto; padding: 2px 4px; scrollbar-width: thin; }
 .playlist-import-body > h3 { font: 780 16px/1.2 var(--display); }
 .playlist-import-body > p { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .playlist-import-sources, .playlist-import-preview { width: 100%; min-width: 0; display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }

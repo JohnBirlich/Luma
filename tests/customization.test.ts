@@ -150,3 +150,15 @@ test('listening statistics stay local, monotonic and bounded', () => {
   assert.deepEqual(restored.stats, { localListens: 4, vkListens: 2, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 91, since: '2026-01-02' });
   assert.deepEqual(decodePreferences(null).stats, { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' });
 });
+
+test('track artwork is opt-in and its widget selection stays independent', () => {
+  for (const [effect, widgetEffect] of [['track-art','aurora'], ['off','track-art'], ['track-art','track-art']] as const) {
+    const initial = decodePreferences(JSON.stringify({ appearance: { effect, widgetEffect, hero:'vinyl', effectStrength:.65, motion:false } }));
+    const saved = decodePreferences(encodePreferences(initial, {order:[], currentId:null, beforeShuffle:null, repeat:'off'})).appearance;
+    assert.equal(saved.effect,effect); assert.equal(saved.widgetEffect,widgetEffect);
+    assert.equal(saved.hero,'vinyl'); assert.equal(saved.effectStrength,.65); assert.equal(saved.motion,false);
+  }
+  assert.equal(decodePreferences(JSON.stringify({appearance:{effect:'track-art'}})).appearance.widgetEffect,defaultAppearance.widgetEffect);
+  assert.equal(decodePreferences(JSON.stringify({appearance:{effect:'cover'}})).appearance.effect,'off');
+  assert.equal(defaultAppearance.effect,'aurora');
+});

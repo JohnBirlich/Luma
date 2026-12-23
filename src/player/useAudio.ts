@@ -5,6 +5,8 @@ import type { EqualizerSettings } from '../shared/equalizer';
 import { isMetered, streamUrl } from '../shared/audio-quality';
 import { fadeProgress, trackOverlap } from '../shared/crossfade';
 import type { AudioQuality } from '../shared/audio-quality';
+import { claimLocalFailure } from '../shared/local-queue-failure';
+import { createPlaybackClock } from './playbackClock';
 import { FloatSink } from './float-sink';
 import type { FloatStatus } from '../shared/float-output';
 import { ListeningClock } from '../shared/lastfm';
@@ -35,6 +37,7 @@ interface Deck {
   statistics?: LocalPlaybackStatistics;
   samplingStats?: boolean;
   requested?: boolean;
+  failedIds?: Set<string>;
   stream?: Snapshot['stream'];
 }
 interface Warmup extends Deck { starting: boolean; source: string }
@@ -119,7 +122,7 @@ function unload(audio: HTMLAudioElement) {
   if (audio.getAttribute('src')) { audio.removeAttribute('src'); audio.load(); }
 }
 
-export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQuality, nativeFloat: boolean, ended: RefObject<() => void>, trackStarted: (id: string) => void, trackTime: (seconds: number) => void, transition: RefObject<Transition>, recover: RefObject<(track: Track) => boolean>, beforePlay: () => Promise<void> | undefined) {
+export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQuality, nativeFloat: boolean, ended: RefObject<() => void>, trackStarted: (id: string) => void, trackTime: (seconds: number) => void, transition: RefObject<Transition>, recover: RefObject<(track: Track) => boolean>, beforePlay: () => Promise<void> | undefined, localFailure?: RefObject<(track: Track, failedIds: Set<string>) => boolean>) {
   const ref = useRef<HTMLAudioElement>(null);
   const blendRef = useRef<HTMLAudioElement>(null);
   const streamRef = useRef<HTMLAudioElement>(null);
@@ -137,6 +140,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
   const native = useRef<FloatSink | undefined>(undefined);
   const [floatStatus, setFloatStatus] = useState<FloatStatus>('system');
   const [snapshot, setSnapshot] = useState<Snapshot>(stopped);
+  const [progress] = useState(createPlaybackClock);
   const settings = useRef({ volume, eq, quality, nativeFloat });
   const readStatistics = useCallback(({ audio, samplingStats, statistics }: Deck) =>
     samplingStats && statistics ? statistics.sample(audio.currentTime, performance.now(), audio.playbackRate) : 0, []);
@@ -174,6 +178,12 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
     deck.requested = false;
     return recover.current(deck.track);
   }, [recover]);
+
+  const skipBrokenLocal = useCallback((deck: Deck, code?: number, name?: string) => {
+    if (!localFailure) return false;
+    const chain = claimLocalFailure(deck, active.current, code, name);
+    return !!chain && localFailure.current(deck.track, chain);
+  }, [localFailure]);
 
   const gain = useCallback((audio: HTMLAudioElement, level: number) => {
     if (graph.current?.has(audio)) graph.current.gain(audio, level);
@@ -362,6 +372,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
       warm.requested = true;
       const fade = fading.current = { outgoing: deck, incoming: warm, seconds: duration, timeout: 0 };
       beginFade(fade);
+      progress.publish(warm.audio.currentTime);
       setSnapshot({ ...stopped, playing: true, elapsed: warm.audio.currentTime, duration: length(warm.audio, warm.track), stream: warm.stream });
       latest.advance(warm.track.id);
       recordDiagnostic('audio.play');
@@ -393,6 +404,11 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
           if (audio.seeking) cancelTransitions();
         },
         seeked: (deck) => {
+          if (deck.track.online?.source !== 'broadcast') {
+            const elapsed = audio.currentTime;
+            progress.publish(elapsed);
+            if (audio.paused) setSnapshot((previous) => previous.elapsed === elapsed ? previous : { ...previous, elapsed });
+          }
           if (!audio.paused && !audio.ended && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) resumeStatistics(deck);
         },
         waiting: (deck) => {
@@ -411,13 +427,15 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
           finishStatistics(deck);
           cancelTransitions();
           recordDiagnostic('audio.pause');
-          setSnapshot((previous) => ({ ...previous, playing: false, loading: false }));
+          const elapsed = deck.track.online?.source === 'broadcast' ? 0 : audio.currentTime;
+          progress.publish(elapsed);
+          setSnapshot((previous) => ({ ...previous, elapsed, playing: false, loading: false }));
         },
         loadedmetadata: () => recordDiagnostic('audio.ready', { ms: performance.now() - loadStarted.current }),
         timeupdate: (deck) => {
           if (!audio.paused && !audio.seeking) sampleStatistics(deck);
           if (deck.track.online?.source === 'broadcast') return;
-          setSnapshot((previous) => ({ ...previous, elapsed: audio.currentTime }));
+          progress.publish(audio.currentTime);
           if (!audio.paused && !audio.seeking && audio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
             const event = deck.listening?.sample(audio.currentTime, performance.now() / 1000, length(audio, deck.track), audio.playbackRate);
             if (event) {
@@ -431,9 +449,12 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
         ended: (deck) => {
           finishStatistics(deck, true);
           deck.requested = false;
+          deck.failedIds = undefined;
           deck.listening = undefined;
           cancelTransitions();
-          setSnapshot((previous) => ({ ...previous, playing: false, loading: false }));
+          const elapsed = deck.track.online?.source === 'broadcast' ? 0 : audio.currentTime;
+          progress.publish(elapsed);
+          setSnapshot((previous) => ({ ...previous, elapsed, playing: false, loading: false }));
           if (deck.track.online?.source !== 'broadcast') ended.current();
           else unload(audio);
         },
@@ -442,7 +463,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
           finishStatistics(deck);
           cancelTransitions();
           recordDiagnostic('audio.error', { code: audio.error.code });
-          if (recoverSource(deck)) return;
+          if (recoverSource(deck) || skipBrokenLocal(deck, audio.error.code)) return;
           setSnapshot((previous) => ({ ...previous, playing: false, loading: false, error: errorText() }));
         },
       };
@@ -462,7 +483,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
       if (native.current) void native.current.close().then(() => mixer?.context.close()).catch(() => {});
       else if (mixer) void mixer.context.close().catch(() => {});
     };
-  }, [advanceSmoothly, cancelTransitions, endFade, ended, errorText, finishStatistics, recoverSource, resumeStatistics, sampleStatistics, startStatistics]);
+  }, [advanceSmoothly, cancelTransitions, endFade, ended, errorText, finishStatistics, recoverSource, resumeStatistics, sampleStatistics, skipBrokenLocal, startStatistics]);
 
   const play = useCallback(async () => {
     const intent = ++playIntent.current;
@@ -540,14 +561,14 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
       const autoplayBlocked = error instanceof DOMException && error.name === 'NotAllowedError';
       recordDiagnostic(autoplayBlocked ? 'audio.blocked' : 'audio.error', { code: audio.error?.code ?? 0 });
       if (autoplayBlocked) deck.requested = false;
-      else if (recoverSource(deck)) return;
+      else if (recoverSource(deck) || skipBrokenLocal(deck, audio.error?.code, error instanceof DOMException ? error.name : undefined)) return;
       setSnapshot((previous) => ({
         ...previous, playing: false, loading: false, error: autoplayBlocked ? 'Нажмите «Воспроизвести», чтобы начать.' : errorText(),
       }));
     }).finally(() => window.clearTimeout(deadline));
-  }, [beforePlay, beginFade, endFade, errorText, gain, prepareMixer, recoverSource, resolveStream]);
+  }, [beforePlay, beginFade, endFade, errorText, gain, prepareMixer, recoverSource, resolveStream, skipBrokenLocal]);
 
-  const load = useCallback((track: Track | null, autoplay = false) => {
+  const load = useCallback((track: Track | null, autoplay = false, failedIds?: Set<string>) => {
     const previous = active.current;
     if (track?.id !== previous?.track.id || track?.audioUrl !== previous?.track.audioUrl) {
       token.current++;
@@ -577,9 +598,13 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
           fading.current = { outgoing: previous, incoming: deck, seconds: duration, timeout: window.setTimeout(endFade, 1700) };
         }
       } else if (previous) unload(previous.audio);
+      progress.publish(0);
       setSnapshot({ ...stopped, loading: duration > 0, duration: track?.duration ?? 0 });
     }
-    if (track && autoplay) void play();
+    if (track && autoplay && active.current) {
+      active.current.failedIds = failedIds;
+      void play();
+    }
   }, [canOverlap, cancelTransitions, connectFile, endFade, finishStatistics, gain, idleDeck, play, prepareFile, transition]);
 
   const pause = useCallback(() => {
@@ -590,6 +615,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
     if (deck) {
       finishStatistics(deck);
       deck.requested = false;
+      deck.failedIds = undefined;
     }
     if (deck?.track.online?.source === 'broadcast') {
       unload(deck.audio);
@@ -619,6 +645,7 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
       if (!deck.audio.paused) resumeStatistics(deck);
       return;
     }
+    progress.publish(time);
     setSnapshot((previous) => ({ ...previous, elapsed: time }));
   }, [cancelTransitions, finishStatistics, resumeStatistics]);
   const position = useCallback(() => active.current?.track.online?.source === 'broadcast' ? 0 : active.current?.audio.currentTime ?? 0, []);
@@ -628,5 +655,5 @@ export function useAudio(volume: number, eq: EqualizerSettings, quality: AudioQu
     engine.analyser.getByteFrequencyData(buffer);
     return true;
   }, []);
-  return { ...snapshot, floatStatus, sampleRate: graph.current?.context.sampleRate ?? EQ_REFERENCE_RATE, ref, blendRef, streamRef, streamBlendRef, load, play, pause, toggle, seek, isPlaying, position, readSpectrum, cancelTransitions, takeClosingSeconds };
+  return { ...snapshot, progress, floatStatus, sampleRate: graph.current?.context.sampleRate ?? EQ_REFERENCE_RATE, ref, blendRef, streamRef, streamBlendRef, load, play, pause, toggle, seek, isPlaying, position, readSpectrum, cancelTransitions, takeClosingSeconds };
 }

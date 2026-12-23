@@ -1,5 +1,6 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { FileUp, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { useText } from '../i18n/context';
 import type { TrackLyrics } from '../player/useTrackLyrics';
@@ -26,12 +27,13 @@ export function KaraokeTextSettings({ style, change, state, versions, follow, se
     <button type="button" ref={anchor} className="icon-button karaoke-settings-toggle" popoverTarget={id}
       aria-label={t('Настройки текста')} title={t('Настройки текста')}><SlidersHorizontal size={18} /></button>
     <div popover="auto" ref={panel} id={id} className="karaoke-settings" role="region" aria-label={t('Настройки текста')}>
+      <GlassDeckOptics id="luma-karaoke-settings-refraction" />
       <p className="overline">{t('Настройки текста')}</p>
       {Object.entries(KARAOKE_RANGES).map(([name, [min, max, step]]) => {
         const key = name as keyof typeof KARAOKE_RANGES;
         return <label className="karaoke-range" key={key}>
           <span>{t(rangeLabels[key])}<output>{style[key]}{key !== 'weight' && ' px'}</output></span>
-          <input type="range" aria-label={t(rangeLabels[key])} min={min} max={max} step={step} value={style[key]}
+          <input type="range" aria-label={t(rangeLabels[key])} min={min} max={max} step={step} value={style[key]} style={{ "--karaoke-fill": `${(style[key] - min) / (max - min) * 100}%` } as CSSProperties}
             onChange={(event) => change({ ...style, [key]: event.currentTarget.valueAsNumber })} />
         </label>;
       })}

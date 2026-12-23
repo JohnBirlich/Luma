@@ -1,5 +1,6 @@
 // Run with Electron after `npm run build`. Uses a temporary profile, not the user's library.
 import assert from 'node:assert/strict';
+import { assertSpotifySourcePicker } from './spotify-source-picker-smoke.mjs';
 import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rmdir, writeFile } from 'node:fs/promises';
 import { release, tmpdir } from 'node:os';
@@ -62,6 +63,9 @@ const fixtureNotice = (title, message) => console.log(liveCatalog || liveService
   ? `${title}: ${message}` : `::notice title=${title}::${message}`);
 // Maximum raster size expected in compact scene previews. The renderer module is not emitted by the Electron compiler.
 const COMPACT_SCENE_PIXELS = 460_800;
+// Public scene contract: duplicates or missing legacy choices must not pass simply because the count is right.
+const expectedEffects = ['off', 'track-art', 'tunnel', 'aurora', 'waves', 'stars', 'spectrum', 'columns', 'orbits', 'prism',
+  'pulse', 'nebula', 'horizon', 'kaleidoscope', 'rain', 'fireworks', 'solar', 'meteors', 'notes', 'liquid', 'mix-flow'];
 const timer = setTimeout(() => fail(new Error('Desktop smoke test did not finish')), liveRadio ? 410_000 : liveCatalog ? 400_000 : liveServices ? 260_000 : 170_000);
 // The main process must register its custom protocol before the ready event.
 const sample = await readFile(join(root, 'public/demo/afterimage.mp3'));
@@ -349,6 +353,7 @@ async function smoke() {
   await click('.karaoke-custom button[type="submit"]');
   await waitFor('pasted LRC follows the same clock and returns focus', () => run(`document.querySelector('.karaoke-lyrics [aria-current="true"]')?.textContent === 'Своя строка'
     && document.activeElement?.matches('.karaoke-settings-toggle') && !document.querySelector('.karaoke-settings:popover-open')`));
+  console.log('Paused seek and karaoke synchronization passed.');
   await click('.karaoke-settings-toggle');
   await run(`[...document.querySelectorAll('.karaoke-sources button')].find((item) => item.textContent === 'Убрать свой текст').click()`);
   await click('.karaoke-settings-toggle');
@@ -437,6 +442,11 @@ async function smoke() {
   fixtureNotice('Native fullscreen', `Electron fullscreen reached ${display.bounds.width}×${display.bounds.height} monitor bounds; button, Esc, and host exit passed.`);
   await click('.scene-open');
   await waitFor('scene dialog reopens', () => run(`!!document.querySelector('.scene-dialog[open]')`));
+  assert.deepEqual((await run(`[...document.querySelectorAll('.scene-dialog [data-scene-choice]')].map(button => button.dataset.sceneChoice)`)).sort(),
+    [...expectedEffects].sort(), 'the player exposes Track Art and every previous scene exactly once');
+  await click('.scene-choice[data-scene-choice="track-art"][aria-label="Обложка трека"]');
+  await waitFor('Track Art is saved and rendered by the player preview', async () =>
+    (await preferences()).appearance.effect === 'track-art' && await run(`!!document.querySelector('.scene-dialog-preview[data-effect="track-art"] > .scene-track-art')`));
   for (const [label, effect] of [['Спектр', 'spectrum'], ['Кристаллы', 'columns'], ['Ноты', 'notes']]) {
     await click(`.scene-choice[aria-label="${label}"]`);
     await waitFor(`${label} previews on a bounded canvas`, () => run(`(() => {
@@ -465,9 +475,14 @@ async function smoke() {
     await waitFor('Stars move while the native track is paused', () => run(`!!document.querySelector('.hero .scene-stars.scene-moving canvas') && document.querySelector('audio').paused`));
     assert.ok(await run(`(async () => {
       const canvas = document.querySelector('.hero .scene-stars canvas'), first = canvas.toDataURL();
-      await new Promise(resolve => setTimeout(resolve, 180));
-      return first !== canvas.toDataURL();
-    })()`));
+      const deadline = performance.now() + 4000;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 120));
+        if (!canvas.isConnected || canvas !== document.querySelector('.hero .scene-stars canvas')) return false;
+        if (first !== canvas.toDataURL()) return true;
+      } while (performance.now() < deadline);
+      return false;
+    })()`), 'the visible star canvas must repaint different pixels even while the track is paused');
     await click('.scene-open');
     await waitFor('effect picker reopened', () => run(`!!document.querySelector('.scene-dialog[open]')`));
   }
@@ -504,11 +519,13 @@ async function smoke() {
     const player = document.querySelector('.hero .scene-mix-flow[data-cover-tone]');
     const banner = document.querySelector('.hub-hero .scene-mix-flow:not([data-cover-tone])');
     const light = (scene) => getComputedStyle(scene.querySelector('.mix-flow-light'));
-    return !!player && !!banner && light(player).backgroundImage.includes('radial-gradient')
-      && !light(player).backgroundImage.includes('conic-gradient') && light(player).backgroundImage !== light(banner).backgroundImage
-      && light(player).animationName === light(banner).animationName
-      && getComputedStyle(player).getPropertyValue('--scene-tone').trim() === getComputedStyle(document.querySelector('.hero')).getPropertyValue('--hero-tone').trim();
-  })()`), 'the softened mix effect shares motion with the banner and uses the current cover tone');
+    const field = (name) => getComputedStyle(player.querySelector('.flow-cloud-' + name)).backgroundImage;
+    return !!player && !!banner && getComputedStyle(player).backgroundColor === 'rgb(0, 0, 0)'
+      && !!player.querySelector('.flow-cloud-rose') && !!player.querySelector('.flow-cloud-gold')
+      && field('rose').includes('url(') && field('gold').includes('url(') && field('rose') !== field('gold')
+      && !banner.querySelector('.flow-cloud') && !!banner.querySelector('.mix-banner-light')
+      && light(banner).backgroundImage !== 'none';
+  })()`), 'the player uses independent rose and gold fields on black, while the original Luma Mix promotion keeps its material');
 
   assert.equal(await run(`document.querySelector('.home-now [aria-label="Эквалайзер"]')`), null);
   await click('.sidebar [aria-label="Эквалайзер из боковой панели"]');
@@ -735,10 +752,20 @@ async function smoke() {
   await click('.settings-page [aria-label="Интеграции"]');
   await waitFor('widget setting', () => run(`!!document.querySelector('[aria-label="Виджеты рабочего стола"] select')`));
   // «Фон» offers the same scenes as «Эффекты», not a separate material list.
-  await select('[aria-label="Виджеты рабочего стола"] select', 'liquid');
+  const widgetPicker = '[aria-label="Виджеты рабочего стола"] select';
+  assert.deepEqual(await run(`[...document.querySelector('${widgetPicker}').options].map(option => option.value)`),
+    expectedEffects, 'the independent widget exposes all 21 scenes in order');
+  assert.equal(await run(`document.querySelector('${widgetPicker} option[value="track-art"]').textContent`), 'Обложка трека');
+  const playerEffect = (await preferences()).appearance.effect;
+  await select(widgetPicker, 'track-art');
+  await waitFor('widget Track Art is saved independently and rendered in its preview', async () => {
+    const { effect, widgetEffect } = (await preferences()).appearance;
+    return effect === playerEffect && widgetEffect === 'track-art'
+      && await run(`!!document.querySelector('.widget-sample[data-effect="track-art"] > .scene-track-art')`);
+  });
+  await select(widgetPicker, 'liquid');
   await waitFor('widget scene updates in place', () => run(`document.querySelector('.widget-sample')?.dataset.effect === 'liquid'
     && !!document.querySelector('.widget-sample > .scene-liquid')`));
-  assert.equal(await run(`document.querySelectorAll('[aria-label="Виджеты рабочего стола"] select option').length`), 20);
   const widgetBounds = window.getBounds();
   const widgetTime = await run('document.querySelector("audio").currentTime');
   const nativeWidgetResizeOpacity = [];
@@ -970,7 +997,14 @@ async function smoke() {
     });
   };
   const yandexSession = session.fromPartition(WEB_SITE_CONFIG.yandex.partition);
-  yandexSession.protocol.handle('https', (request) => fixtureCover('yandex', request.url) ?? (new URL(request.url).origin === 'https://music.yandex.ru'
+  yandexSession.protocol.handle('https', (request) => {
+    // Serve the first album only at display resolution; the second has no large variant.
+    const primary = webCoverFixture.yandex[0];
+    const requestUrl = request.url;
+    const cover = requestUrl === primary.replace('/100x100', '/600x600')
+      ? fixtureCover('yandex', primary)
+      : requestUrl === primary ? new Response(null, { status: 404 }) : fixtureCover('yandex', requestUrl);
+    return cover ?? (new URL(request.url).origin === 'https://music.yandex.ru'
     ? new Response(`<!doctype html><meta charset="utf-8"><main><a data-test-id="TRACK_TITLE" href="/album/1/track/1">Unrelated catalogue track</a>
       <button id="outside-resume" aria-label="Продолжить воспроизведение" onclick="this.dataset.clicked = 'true'">Unrelated catalogue resume</button></main>
       <section aria-labelledby="player-region" data-test-id="PLAYERBAR_DESKTOP">
@@ -1011,7 +1045,8 @@ async function smoke() {
         }
       }
     </script>`, { headers: playerHeaders })
-    : new Response(null, { status: 404 })));
+    : new Response(null, { status: 404 }));
+  });
   const spotifySession = session.fromPartition(WEB_SITE_CONFIG.spotify.partition);
   spotifySession.protocol.handle('https', (request) => fixtureCover('spotify', request.url) ?? (new URL(request.url).origin === 'https://open.spotify.com'
     ? new Response(`<!doctype html><meta charset="utf-8">
@@ -1589,6 +1624,22 @@ async function smoke() {
       const homeArt = `${webNow} .hero img.artwork-in`;
       await setYandexArt(0, false);
       const yandexFirst = await checkWebCover('Yandex renders CSS art on dock and Home while parked', 0, [homeArt]);
+      await yandexGuest(`document.querySelector('[data-test-id="PLAYERBAR_DESKTOP_COVER_CONTAINER"]')?.remove()`);
+      await fill(yandexSeek, '123');
+      await waitFor('Yandex keeps both covers after a parked read without an artwork node', async () =>
+        await run(`document.querySelector('${yandexSeek}')?.getAttribute('aria-valuetext')?.startsWith('2:03')`)
+        && await coverAtWeb(`${webDock} .playing-mini img.artwork-in`, yandexFirst)
+        && await coverAtWeb(homeArt, yandexFirst));
+      await click(webDock + ' .play-button');
+      await waitFor('parked Yandex is paused', () => yandexGuest("navigator.mediaSession.playbackState === 'paused'"));
+      await yandexGuest('(() => { const art = document.createElement("div"); art.dataset.testId = "PLAYERBAR_DESKTOP_COVER_CONTAINER"; art.style.backgroundImage = "url(https://avatars.mds.yandex.net/get-music-content/1/luma-fixture-unavailable/100x100)"; document.querySelector("section[aria-labelledby=player-region]").prepend(art); })()');
+      await fill(yandexSeek, '124');
+      await waitFor('paused Yandex keeps the decoded cover when its replacement is unavailable', async () =>
+        await run("document.querySelector(" + JSON.stringify(yandexSeek) + ")?.getAttribute('aria-valuetext')?.startsWith('2:04')")
+        && await coverAtWeb(webDock + ' .playing-mini img.artwork-in', yandexFirst)
+        && await coverAtWeb(homeArt, yandexFirst));
+      await click(webDock + ' .play-button');
+      await waitFor('parked Yandex resumes again', () => yandexGuest("navigator.mediaSession.playbackState === 'playing'"));
       await setYandexArt(1, true);
       const yandexSecond = await checkWebCover('Yandex reads the new mobile srcset instead of stale currentSrc and Media Session artwork', 1, [homeArt]);
       await waitFor('Yandex mirrors the rendered alternate version and both current credits', () => run(`
@@ -1610,6 +1661,15 @@ async function smoke() {
       await click(`${webNow} [aria-label="Повтор: все треки сервиса"]`);
       await waitFor('Yandex repeat-one is read back in Now Playing', () => run(`
         !!document.querySelector('${webNow} [aria-label="Повтор: один трек"]')`));
+      const hasWindowsBridge = await run('!!window.luma?.edgeMedia');
+      assert.equal(hasWindowsBridge, process.platform === 'win32' && process.arch === 'x64',
+        'the production preload exposes the Windows media bridge only on the supported platform');
+      if (hasWindowsBridge) {
+        await assertSpotifySourcePicker({ click, run, waitFor, opened, yandexGuest, spotifyGuest: () =>
+          window.contentView.children.some(child => child.webContents?.session === spotifySession) });
+        await click('.web-site [aria-label="Закрыть веб-плеер"]');
+        await waitFor('closing the parked Yandex fixture destroys the guest', () => yandexContents.isDestroyed());
+      } else {
       await click('[data-home-tab="spotify"]');
       const spotifyView = await waitFor('the Spotify fixture opens in a separate guest', async () => {
         const view = window.contentView.children.find((child) => child.webContents?.session === spotifySession);
@@ -1730,6 +1790,7 @@ async function smoke() {
       await click('.web-site [aria-label="Закрыть веб-плеер"]');
       await waitFor('closing Spotify removes its guest and controls', async () => spotifyContents.isDestroyed()
         && await run(`!document.querySelector('${webDock}')`));
+      }
       if (await run(`document.querySelector('${onlineAudio}').paused`)) {
         await click('.player-bar .play-button');
         await waitFor('Luma resumes its own deck after the Yandex fixture', () => run(`!document.querySelector('${onlineAudio}').paused`));
@@ -2908,7 +2969,9 @@ async function smoke() {
             const player = document.querySelector('.player-bar').getBoundingClientRect();
             const shortcut = document.querySelector('.title-bar .radio-title');
             const nearly = (a, b) => Math.abs(a - b) < 2;
-            const capsule = getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px';
+            const shortDock = matchMedia('(min-width:520px) and (max-width:700px) and (max-height:650px)').matches;
+            const playerRadius = getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius;
+            const capsule = playerRadius === '999px';
             const dockFits = innerWidth <= 700
               ? nearly(player.left, sidebar.left) && nearly(player.right, sidebar.right)
               : nearly(player.left - shell.left, capsule ? 10 : 0) && nearly(shell.right - player.right, capsule ? 10 : 0);
@@ -2921,11 +2984,11 @@ async function smoke() {
             const contentFits = nearly(main.right, right) && nearly(main.top, header.bottom + parseFloat(mainStyle.marginTop))
               && nearly(main.bottom, (underCapsules ? shell.bottom : player.top - playerMargin) - parseFloat(mainStyle.marginBottom));
             return innerWidth <= 700
-              ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, 8)
+              ? dockFits && contentFits && nearly(main.left, shell.left) && nearly(sidebar.top - player.bottom, shortDock ? 6 : 8)
                 && sidebar.left - shell.left >= 12 && nearly(sidebar.left - shell.left, shell.right - sidebar.right)
-                && nearly(shell.bottom - sidebar.bottom, 10) && shortcut.getBoundingClientRect().width > 0
+                && nearly(shell.bottom - sidebar.bottom, shortDock ? 6 : 10) && shortcut.getBoundingClientRect().width > 0
                 && getComputedStyle(document.querySelector('.sidebar')).borderTopLeftRadius === '999px'
-                && getComputedStyle(document.querySelector('.player-bar')).borderTopLeftRadius === '999px'
+                && playerRadius === (shortDock ? '40px' : '999px')
                 && document.querySelectorAll('.sidebar .nav-group .nav-item').length === 4
                 && document.querySelectorAll('.sidebar .nav-group .nav-item')[1].getAttribute('aria-label') === 'Поиск'
                 && [...document.querySelectorAll('.sidebar .nav-group .nav-item')].every(item => {
@@ -2949,15 +3012,44 @@ async function smoke() {
               const timeline = rect('.player-bar .timeline');
               const seek = rect('.player-bar .timeline .range');
               const buttons = [...document.querySelectorAll('.player-bar :is(.transport-controls, .player-side-controls) > button')];
-              return track.top >= player.top + 6 && track.bottom + 5 <= controls.top
-                && controls.bottom <= timeline.top && timeline.bottom <= player.bottom - 5
-                && timeline.width >= player.width - 110 && seek.height >= 24
+              const shortDock = matchMedia('(min-width:520px) and (max-width:700px) and (max-height:650px)').matches;
+              const dedicatedSpace = shortDock
+                ? track.bottom + 2 <= controls.top && controls.right + 4 <= timeline.left &&
+                  timeline.top >= controls.top && timeline.bottom <= controls.bottom && seek.width >= 240
+                : track.bottom + 5 <= controls.top && controls.bottom <= timeline.top && timeline.width >= player.width - 110;
+              return track.top >= player.top + 5 && dedicatedSpace && timeline.bottom <= player.bottom - 5 && seek.height >= 24
                 && buttons.length >= 5 && buttons.every(button => {
                   const target = button.getBoundingClientRect();
-                  return target.width >= 44 && target.height >= 44 && target.left >= player.left
+                  const minimum = shortDock ? 34 : 44;
+                  return target.width >= minimum && target.height >= minimum && target.left >= player.left
                     && target.right <= player.right && target.top >= player.top && target.bottom <= player.bottom;
                 });
             })()`), true, `compact playback controls have dedicated space at ${width}px`);
+          }
+          if (!opened || width >= 1080) {
+            assert.equal(await run(`(() => {
+              const root = document.querySelector('.player-bar'), seek = root.querySelector('.timeline .range');
+              const transport = [...root.querySelectorAll('.transport-controls > button')];
+              const buttons = [...root.querySelectorAll(':is(.transport-controls,.player-side-controls) > button')]
+                .filter(el => el.getBoundingClientRect().width > 0);
+              const active = document.activeElement;
+              const hit = (el, x, y) => el.contains(document.elementFromPoint(x, y));
+              const clear = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+              try {
+                const s = seek.getBoundingClientRect(), y = (s.top + s.bottom) / 2;
+                if (seek.disabled || ![s.left+3, (s.left+s.right)/2, s.right-3].every(x => hit(seek, x, y))) return false;
+                seek.focus({ preventScroll: true });
+                if (document.activeElement !== seek || transport.length !== 5 || buttons.length < 6) return false;
+                return buttons.every((el, i) => {
+                  const r = el.getBoundingClientRect(), x = (r.left+r.right)/2, y = (r.top+r.bottom)/2;
+                  if (![...buttons.slice(i+1), seek].every(other => clear(r, other.getBoundingClientRect()))) return false;
+                  if (el.disabled) return true;
+                  el.focus({ preventScroll: true });
+                  return document.activeElement === el && [[x,y],[r.left+3,y],[r.right-3,y],[x,r.top+3],[x,r.bottom-3]]
+                    .every(([px,py]) => hit(el, px, py));
+                });
+              } finally { active?.focus({ preventScroll: true }); }
+            })()`), true, `transport and seek have distinct, focusable pointer targets at ${width}px`);
           }
           if (opened) {
             assert.equal(await run(`(() => {
@@ -3034,7 +3126,10 @@ async function smoke() {
       const art = widget.querySelector('.widget-track .artwork').getBoundingClientRect();
       const transport = widget.querySelector('.transport-controls').getBoundingClientRect();
       const seek = widget.querySelector('.timeline, .live-timeline').getBoundingClientRect();
-      return art.right < transport.left && transport.bottom <= seek.top && seek.bottom <= widget.getBoundingClientRect().bottom;
+      const play = widget.querySelector('.play-button').getBoundingClientRect();
+      const bounds = widget.getBoundingClientRect();
+      return art.bottom <= seek.top && seek.bottom <= transport.top && transport.bottom <= bounds.bottom
+        && Math.abs((play.left + play.right - bounds.left - bounds.right) / 2) <= 1;
     })()`), 'cover, transport and progress fit in the compact window');
     assert.ok(await run(`!!document.querySelector('${macWidget} [data-widget-window="restore"]:enabled')`),
       'the first visible widget layout is ready to restore');
@@ -3079,7 +3174,14 @@ async function smoke() {
           && CSS.supports('backdrop-filter', 'blur(1px)')
           && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
         const clearance = player.getBoundingClientRect().top - main.getBoundingClientRect().bottom;
-        return (glass ? clearance < -130 && parseFloat(getComputedStyle(main).scrollPaddingBottom) >= 210 : Math.abs(clearance) < 2)
+        if (glass) {
+          const previousScroll = main.scrollTop;
+          main.scrollTop = main.scrollHeight;
+          const tailClear = cards.at(-1).getBoundingClientRect().bottom <= player.getBoundingClientRect().top + 1;
+          main.scrollTop = previousScroll;
+          if (!tailClear) return false;
+        }
+        return (glass ? clearance < -130 && parseFloat(getComputedStyle(main).scrollPaddingBottom) >= -clearance + 1 : Math.abs(clearance) < 2)
           && cards.every(card => {
           const style = getComputedStyle(card);
           return (style.borderTopLeftRadius === '22px') === glass
@@ -3100,14 +3202,17 @@ async function smoke() {
           const play = player.querySelector('.play-button');
           const caps = document.querySelector('.sidebar');
           return heading?.textContent === ${JSON.stringify(section)} && main.hasAttribute('data-dock-underlay')
-            && (glass ? clearance < -130 && parseFloat(style.scrollPaddingBottom) >= 210 : Math.abs(clearance) < 2)
+            && (glass ? clearance < -130 && parseFloat(style.scrollPaddingBottom) >= -clearance + 1 : Math.abs(clearance) < 2)
             && (!glass || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'
               && getComputedStyle(player).backdropFilter.includes('contrast')
-              && getComputedStyle(caps).backdropFilter === getComputedStyle(player).backdropFilter
+              && getComputedStyle(caps).backdropFilter.includes('contrast')
+              && getComputedStyle(caps).backdropFilter.includes('blur')
+              && getComputedStyle(player).backdropFilter.includes('luma-transport-compact')
+              && !!document.getElementById('luma-transport-compact')
               && getComputedStyle(play).backgroundColor === 'rgba(0, 0, 0, 0)'
               && getComputedStyle(play).backgroundImage === 'none'
               && getComputedStyle(play).boxShadow === 'none'
-              && play.getBoundingClientRect().width >= 44 && play.getBoundingClientRect().height >= 44));
+              && play.getBoundingClientRect().width >= 34 && play.getBoundingClientRect().height >= 34));
         })()`));
       }
       const layoutGrid = '.layout-toggle button:nth-child(2)';
@@ -3133,8 +3238,17 @@ async function smoke() {
         return tiles.every(tile => {
           const rect = tile.getBoundingClientRect();
           const style = getComputedStyle(tile);
-          return (style.borderTopLeftRadius === '22px') === glass
-            && (!glass || (style.borderTopColor === 'rgba(0, 0, 0, 0)' && style.boxShadow !== 'none'))
+          const material = style.getPropertyValue(tile.matches('.track-card-active,.track-card-selected,:hover,:focus-within')
+              ? '--library-card-active' : '--library-item').trim();
+          const color = document.createElement('canvas').getContext('2d');
+          if (glass && (!color || !CSS.supports('color', material))) return false;
+          if (glass) color.fillStyle = material;
+          const expected = glass ? color.fillStyle : '';
+          if (glass) color.fillStyle = style.backgroundColor;
+          return (glass ? style.borderTopLeftRadius === '16px' && style.borderTopColor === 'rgba(0, 0, 0, 0)'
+              && style.boxShadow === 'none' && expected === color.fillStyle
+              && style.backgroundColor.startsWith('rgba(') && style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+            : style.borderTopLeftRadius !== '22px')
             && [...tile.querySelectorAll('.card-details > button')].every(button => {
               const bounds = button.getBoundingClientRect();
               return bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
@@ -3176,8 +3290,11 @@ async function smoke() {
         || !CSS.supports('backdrop-filter', 'blur(1px)')
         || matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
       const position = new DOMMatrixReadOnly(style.transform);
+      const left = parseFloat(style.left), top = parseFloat(style.top);
       return Math.abs(position.m41 - active.offsetLeft) <= 1 && Math.abs(position.m42 - active.offsetTop) <= 1
-        && Math.abs(parseFloat(style.width) - active.offsetWidth) <= 1 && style.pointerEvents === 'none';
+        && left < 0 && top < 0 && Math.abs(parseFloat(style.width) + 2 * left - active.offsetWidth) <= 1
+        && Math.abs(parseFloat(style.height) + 2 * top - active.offsetHeight) <= 1
+        && style.opacity === '1' && style.pointerEvents === 'none';
     })()`));
     assert.deepEqual(await oldVkData(), { bookmarks: legacyBookmarks, tracks: legacyTracks });
     await click('.title-settings');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readVkNowPlaying, vkArtworkPixels, vkArtworkUrl } from '../src/shared/vk-site.js';
+import { rankVkArtwork, readVkNowPlaying, vkArtworkPixels, vkArtworkUrl } from '../src/shared/vk-site.js';
 import { MAX_VK_ARTWORK_BYTES, fetchVkArtwork, readVkPageCover } from '../electron/vk-artwork.js';
 
 const src = 'https://sun9-72.userapi.com/impg/music-fixture?size=720x720&quality=95&sign=test';
@@ -104,4 +104,15 @@ test('a saved listen resolves its cover from the track page link preview only', 
     assert.equal(readVkPageCover(head(meta)), undefined, meta);
   }
   assert.equal(readVkPageCover('x'.repeat(512 * 1024 + 1)), undefined, 'an oversized document is not parsed');
+});
+
+test('VK ranks the actual rendition, not the largest size advertised in its URL', () => {
+  const small = 'https://sun1-7.vkuserphoto.ru/s/v1/ig2/current.jpg?as=80x80,160x160,900x900&cs=80x80';
+  const medium = 'https://sun9-72.userapi.com/impg/music.jpg?size=400x400&crop=1200x1200';
+  const sharp = 'https://sun9-72.userapi.com/impg/enlarged.jpg';
+  assert.equal(vkArtworkPixels(small), 80);
+  assert.equal(vkArtworkPixels(medium), 400);
+  assert.deepEqual(rankVkArtwork([small, 'https://untrusted.invalid/image.jpg', medium, sharp], [900, 2400, 0, 720]),
+    [sharp, medium, small]);
+  assert.deepEqual(rankVkArtwork([small, sharp], [900, 99999]), [small, sharp]);
 });

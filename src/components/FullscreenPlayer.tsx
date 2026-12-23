@@ -5,6 +5,7 @@ import type { CSSProperties, RefObject } from 'react';
 import { AudioLines, ChevronDown, Globe2, ListMusic, MicVocal, Palette, SlidersHorizontal } from 'lucide-react';
 import type { TrackLyrics } from '../player/useTrackLyrics';
 import type { ReadSpectrum } from '../player/useAudio';
+import { liquidGlassEnabled } from '../shared/customization';
 import type { Appearance } from '../shared/customization';
 import type { KaraokeStyle } from '../shared/karaoke-style';
 import type { Track, TrackDisplay } from '../shared/media';
@@ -19,6 +20,7 @@ import type { PlaybackProps } from './PlaybackControls';
 import { SceneBackground } from './SceneBackground';
 import { VinylRecord } from './VinylRecord';
 import { UpcomingTracks } from './UpcomingTracks';
+import { GlassDeckOptics, GlassHeaderOptics } from './GlassNavOptics';
 
 interface FullscreenPlayerProps extends PlaybackProps {
   track: TrackDisplay;
@@ -56,6 +58,7 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
   const returnLabel = props.source === 'vk' ? t('Вернуться к сайту VK') : t('Вернуться к сайту {0}', props.sourceName ?? t('Сервис'));
   const { hero, effect: scene, effectStrength, motion } = appearance;
   const ambient = karaoke || appearance.theme === 'macos';
+  const sharedGlassScene = liquidGlassEnabled(appearance) && scene !== 'off';
   const artworkBackdrop = track.backdropUrl ?? track.artworkUrl;
   const ref = useRef<HTMLDialogElement>(null);
   const [karaokeQueue, setKaraokeQueue] = useState(false);
@@ -94,9 +97,11 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
       onPointerCancel={() => { swipe.current = undefined; }}>
       {!ambient && scene === 'off' && artworkBackdrop && (hero === 'cover' || appearance.coverColors) &&
         <Artwork track={track} className="immersive-backdrop" imageUrl={artworkBackdrop} />}
-      <SceneBackground effect={scene} tone={tint} strength={effectStrength * (karaoke ? .62 : 1)} tempo={appearance.effectTempo}
+      <SceneBackground effect={scene} track={scene === 'track-art' ? track : undefined} tone={tint} strength={effectStrength} tempo={appearance.effectTempo}
         animate={playing} visible={motion && props.sceneVisible} sample={!site && playing && appearance.audioReactive && !track.online ? props.readSpectrum : undefined} />
       {(!ambient || scene !== 'off') && <div aria-hidden="true" className="immersive-scrim" />}
+      {sharedGlassScene && <GlassDeckOptics />}
+      {sharedGlassScene && (!karaoke || appearance.theme !== 'macos') && <GlassHeaderOptics />}
       <header className="immersive-header">
         <button type="button" className="icon-button immersive-collapse" onClick={close} title={t("Свернуть (Esc)")} aria-label={t("Свернуть полноэкранный плеер")}><ChevronDown size={24} /></button>
         <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong>{site ? t(props.sourceName ?? 'VK Музыка') : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>

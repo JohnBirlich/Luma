@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -42,7 +42,7 @@ export async function verifyWindowsSigner(helper: string, path: string, expected
 }
 
 async function downloadWindowsAsset(release: WindowsRelease, path: string, signal: AbortSignal, fetcher: typeof fetch,
-  onBytes?: (bytes: number) => void, onVerifying?: () => void) {
+  onBytes?: (bytes: number) => void, onVerifying?: () => void, onCreated?: () => void) {
   if (!release.digest) throw new Error('Release digest is missing');
   const response = await fetcher(release.asset, { ...fetchOptions, redirect: 'manual', signal,
     headers: githubApiHeaders('application/octet-stream') });
@@ -60,22 +60,48 @@ async function downloadWindowsAsset(release: WindowsRelease, path: string, signa
   const hash = createHash('sha256');
   let bytes = 0;
   const reader = asset.body.getReader();
-  await pipeline(async function* () {
-    try {
-      while (true) {
-        signal.throwIfAborted();
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        bytes += chunk.value.length;
-        if (bytes > release.bytes) throw new Error('Release asset exceeds declared length');
-        hash.update(chunk.value);
-        yield chunk.value;
-        onBytes?.(bytes);
-      }
-    } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
-  }, createWriteStream(path, { flags: 'wx', mode: 0o600 }), { signal });
+  const output = createWriteStream(path, { flags: 'wx', mode: 0o600 });
+  output.once('open', () => onCreated?.());
+  const closed = new Promise<void>((resolve) => output.once('close', resolve));
+  try {
+    await pipeline(async function* () {
+      try {
+        while (true) {
+          signal.throwIfAborted();
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += chunk.value.length;
+          if (bytes > release.bytes) throw new Error('Release asset exceeds declared length');
+          hash.update(chunk.value);
+          yield chunk.value;
+          onBytes?.(bytes);
+        }
+      } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+    }, output, { signal });
+  } finally {
+    // A source can fail on its first chunk before the file has even finished opening.
+    output.destroy();
+    await closed;
+  }
   onVerifying?.();
   if (bytes !== release.bytes || hash.digest('hex') !== release.digest) throw new Error('Release asset digest differs');
+}
+
+async function retryCleanup(operation: () => Promise<void>): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    try { await operation(); return true; } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') return true;
+      if (attempt === 9 || !code || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY', 'EMFILE', 'ENFILE'].includes(code)) return false;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+}
+
+export async function cleanFailedDownload(directory: string, ownedPartial?: string, unlinkFile = unlink) {
+  if (ownedPartial && (dirname(ownedPartial) !== directory || !await retryCleanup(() => unlinkFile(ownedPartial)))) return;
+  // Never recursively remove Downloads contents or unlink a replacement after a successful unlink.
+  await retryCleanup(() => rmdir(directory));
 }
 
 export function launchInstaller(path: string) {
@@ -162,7 +188,7 @@ export class WindowsUpdates {
 
   private async saveDownload(version: string, downloads: string, cancel: AbortSignal, canSave: () => boolean): Promise<DownloadResult> {
     const signal = AbortSignal.any([this.stopped.signal, cancel, AbortSignal.timeout(10 * 60_000)]);
-    let directory: string | undefined, partial: string | undefined;
+    let directory: string | undefined, ownedPartial: string | undefined;
     let result: DownloadResult = 'failed';
     this.savedDownload = undefined;
     this.publishDownload({ state: 'preparing', version });
@@ -176,7 +202,7 @@ export class WindowsUpdates {
       await mkdir(downloads, { recursive: true });
       directory = await mkdtemp(join(downloads, `Luma-${version}-`));
       const path = join(directory, windowsArtifactName(version, this.artifact));
-      partial = `${path}.part`;
+      const partial = `${path}.part`;
       signal.throwIfAborted();
       const progress = (received: number) => this.publishDownload({ state: 'downloading', version, received, bytes: release.bytes });
       progress(0);
@@ -184,7 +210,7 @@ export class WindowsUpdates {
       await downloadWindowsAsset(release, partial, signal, this.fetcher, (received) => {
         const now = performance.now();
         if (received === release.bytes || now - last >= 150) { last = now; progress(received); }
-      }, () => this.publishDownload({ state: 'verifying', version }));
+      }, () => this.publishDownload({ state: 'verifying', version }), () => { ownedPartial = partial; });
       signal.throwIfAborted();
       // Node fetch does not add Mark of the Web. Preserve Windows' normal reputation
       // checks for unsigned downloads; if the destination can't store it, fail closed.
@@ -197,16 +223,7 @@ export class WindowsUpdates {
     } catch {
       return result = (cancel.aborted || this.stopped.signal.aborted) ? 'cancelled' : 'failed';
     } finally {
-      if (result !== 'saved' && directory) {
-        // Windows can keep the handle of an aborted stream open for a moment, and a retry
-        // that gives up leaves the folder behind. Keep trying briefly instead of leaking it.
-        if (partial) await rm(partial, { force: true, maxRetries: 10, retryDelay: 50 }).catch(() => {});
-        // Only our own folder is removed: anything else placed there stays untouched.
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          if (await rmdir(directory).then(() => true, () => false)) break;
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        }
-      }
+      if (result !== 'saved' && directory) await cleanFailedDownload(directory, ownedPartial);
       this.publishDownload({ state: result, version });
     }
   }

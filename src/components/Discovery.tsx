@@ -30,7 +30,7 @@ function TopicShelf({ name, detail, topics, selected, counts, open, start, child
   const [all, setAll] = useState(false);
   const shown = all ? topics : topics.slice(0, limit);
   const onShelf = selected && topics.some(({ id }) => id === selected.id);
-  return <Shelf title={t(name)} detail={detail && t(detail)} action={topics.length > limit && <button type="button" className="text-button" aria-expanded={all}
+  return <Shelf className="home-discovery-shelf" title={t(name)} detail={detail && t(detail)} action={topics.length > limit && <button type="button" className="text-button" aria-expanded={all}
     onClick={() => {
       if (all && onShelf && !topics.slice(0, limit).includes(selected)) open();
       setAll(!all);
@@ -130,7 +130,7 @@ export function Discovery(props: DiscoveryProps) {
     <TopicShelf name="Жанры" topics={genres} {...selection} start={vkStart('genre')}>{detail}</TopicShelf>
     <TopicShelf name="Настроения и занятия" topics={MOODS} {...selection} start={vkStart('mood')}>{detail}</TopicShelf>
     <TopicShelf name="Подборки Luma" detail="Подборки по тегам из медиатеки." topics={EDITORIAL} {...selection}>{detail}</TopicShelf>
-    {picks.length > 0 && <Shelf title={related.length && seed ? t('Похоже на «{0}»', seed.title) : t('Из вашей коллекции')}
+    {picks.length > 0 && <Shelf className="home-discovery-shelf home-discovery-picks" title={related.length && seed ? t('Похоже на «{0}»', seed.title) : t('Из вашей коллекции')}
       detail={t('По вашим прослушиваниям и отметкам в Luma.')}>
       <TrackRows tracks={picks} currentId={currentId} playing={playing} play={play} playAll={playAll} strip />
     </Shelf>}

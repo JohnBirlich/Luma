@@ -60,6 +60,12 @@ export class PlaybackCoordinator {
     return results.every(Boolean);
   }
 
+  select(source: PlaybackSource) {
+    if (!this.readings.has(source) || this.audible.some(other => other !== source)) return false;
+    this.selected = source;
+    return true;
+  }
+
   async stopAll(): Promise<boolean> {
     // Also cancel any local play intent that is still loading and therefore not audible.
     const sources = new Set<PlaybackSource>(['local', ...this.audible]);

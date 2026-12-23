@@ -1,5 +1,7 @@
 import { useText } from '../i18n/context';
 import { Check, Heart, Plus, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, Volume2, VolumeX, Volume1 } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { PlaybackClock } from '../player/playbackClock';
 import type { CSSProperties } from 'react';
 import { formatTime } from '../shared/media';
 import type { Repeat as RepeatMode } from '../shared/queue';
@@ -7,6 +9,7 @@ import { popFeedback } from './FavoriteButton';
 
 export interface TransportProps {
   hasTrack: boolean;
+  hotkeys?: boolean;
   canToggle?: boolean;
   canShuffle?: boolean;
   canRepeat?: boolean;
@@ -26,7 +29,7 @@ export interface TransportProps {
   next(): void;
 }
 
-export interface TimelineProps { live?: boolean; elapsed: number; duration: number; seekable?: boolean; seek(seconds: number): void }
+export interface TimelineProps { live?: boolean; elapsed: number; progress?: PlaybackClock; duration: number; seekable?: boolean; deferredSeek?: boolean; seek(seconds: number): void }
 export interface VolumeProps { source?: 'vk' | 'web'; volume: number; muted?: boolean; canVolume?: boolean; canMute?: boolean; toggleMute(): void; setVolume(volume: number): void }
 export interface SiteFavoriteProps { selected: boolean; providerName?: string; toggle(): void }
 /** A service's own feedback pair, mirrored so Luma offers the same controls as its library player. */
@@ -36,7 +39,7 @@ export type PlaybackProps = TransportProps & TimelineProps & VolumeProps & {
   siteFavorite?: SiteFavoriteProps; siteLike?: SiteLikeProps; siteDislike?: SiteDislikeProps;
 };
 
-export function TransportControls({ hasTrack, canToggle, canShuffle, canRepeat, repeatKnown, shuffleKnown, source, live, playing, shuffle, repeat, hasPrevious, hasNext, togglePlay, toggleShuffle, toggleRepeat, previous, next }: TransportProps) {
+export function TransportControls({ hasTrack, hotkeys = true, canToggle, canShuffle, canRepeat, repeatKnown, shuffleKnown, source, live, playing, shuffle, repeat, hasPrevious, hasNext, togglePlay, toggleShuffle, toggleRepeat, previous, next }: TransportProps) {
   const t = useText();
   const playLabel = live ? t(playing ? "Остановить эфир" : "Слушать эфир") : t(playing ? "Пауза" : "Воспроизвести");
   const repeatLabel = repeatKnown === false ? t('Повтор не подтверждён') : repeat === 'one' ? t("Повтор: один трек") : repeat === 'all' ? t(source === 'vk' ? 'Повтор: все треки VK' : source === 'web' ? 'Повтор: все треки сервиса' : 'Повтор: вся очередь') : t("Повтор выключен");
@@ -47,7 +50,7 @@ export function TransportControls({ hasTrack, canToggle, canShuffle, canRepeat, 
     {(!source || canShuffle || (source === 'vk' && shuffleKnown === false)) && <button type="button" className="icon-button mode-button" onClick={toggleShuffle} aria-pressed={shuffleKnown === false ? undefined : !live && shuffle}
       title={shuffleLabel} aria-label={shuffleLabel} disabled={!hasTrack || live || (!!source && !canShuffle)}><Shuffle size={17} /></button>}
     <button type="button" className="icon-button step-button" onClick={previous} title={previousLabel} aria-label={previousLabel} disabled={!hasPrevious}><SkipBack size={19} fill="currentColor" /></button>
-    <button type="button" className="play-button" onClick={togglePlay} title={live ? playLabel : t(playing ? "Пауза (Пробел)" : "Воспроизвести (Пробел)")} aria-label={playLabel} disabled={!hasTrack || canToggle === false}>
+    <button type="button" className="play-button" onClick={togglePlay} title={live || !hotkeys ? playLabel : t(playing ? "Пауза (Пробел)" : "Воспроизвести (Пробел)")} aria-label={playLabel} disabled={!hasTrack || canToggle === false}>
       {playing ? <Pause size={18} fill="currentColor" /> : <Play className="play-icon" size={18} fill="currentColor" />}
     </button>
     <button type="button" className="icon-button step-button" onClick={next} title={nextLabel} aria-label={nextLabel} disabled={!hasNext}><SkipForward size={19} fill="currentColor" /></button>
@@ -56,17 +59,40 @@ export function TransportControls({ hasTrack, canToggle, canShuffle, canRepeat, 
   </div>;
 }
 
-export function SeekTimeline({ elapsed, duration, seek, live, seekable }: TimelineProps) {
+const subscribeToNothing = () => () => {};
+
+export function SeekTimeline({ elapsed, progress, duration, seek, live, seekable, deferredSeek, showRemaining }: TimelineProps & { showRemaining?: boolean }) {
+  const clockPosition = useSyncExternalStore(progress?.subscribe ?? subscribeToNothing, progress?.read ?? (() => elapsed));
   const t = useText();
+  const [preview, setPreview] = useState<number>();
+  const pending = useRef<number | undefined>(undefined);
+  const clear = () => { pending.current = undefined; setPreview(undefined); };
+  useEffect(() => { clear(); }, [deferredSeek, seekable, duration]);
+  const position = Math.min(deferredSeek ? preview ?? clockPosition : clockPosition, duration);
+  const commit = () => {
+    const value = pending.current;
+    clear();
+    if (deferredSeek && seekable !== false && duration > 0 && value !== undefined) seek(value);
+  };
   if (live) return <div className="live-timeline" title={t('Прямой эфир без перемотки')}><Radio size={14} aria-hidden="true" />{t('Прямой эфир')}</div>;
   return <div className="timeline">
-    <span>{formatTime(elapsed)}</span>
+    <span>{formatTime(position)}</span>
     <input type="range" className="range" aria-label={t("Позиция воспроизведения")}
-      aria-valuetext={t("{0} из {1}", formatTime(elapsed), formatTime(duration))}
-      min={0} max={duration || 1} step={0.1} value={Math.min(elapsed, duration)} disabled={!duration || seekable === false}
-      onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-      style={{ '--filled': `${duration ? Math.min(elapsed / duration, 1) * 100 : 0}%` } as CSSProperties} />
-    <span>{formatTime(duration)}</span>
+      aria-valuetext={t("{0} из {1}", formatTime(position), formatTime(duration))}
+      min={0} max={duration || 1} step={0.1} value={position} disabled={!duration || seekable === false}
+            onChange={(event) => {
+        const value = event.currentTarget.valueAsNumber;
+        if (!deferredSeek) seek(value);
+        else { pending.current = value; setPreview(value); }
+      }}
+      onPointerUp={deferredSeek ? commit : undefined}
+      onPointerCancel={deferredSeek ? clear : undefined}
+      onBlur={deferredSeek ? clear : undefined}
+      onKeyUp={deferredSeek ? (event) => {
+        if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Enter'].includes(event.key)) commit();
+      } : undefined}
+      style={{ '--filled': `${duration ? Math.min(position / duration, 1) * 100 : 0}%` } as CSSProperties} />
+    <span>{showRemaining && duration > position ? `−${formatTime(duration - position)}` : formatTime(showRemaining ? 0 : duration)}</span>
   </div>;
 }
 

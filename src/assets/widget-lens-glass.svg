@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="252" height="176" viewBox="0 0 252 176" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#abbecb"/><stop offset=".54" stop-color="#dedac2"/><stop offset="1" stop-color="#87bdde"/></linearGradient>
+ <linearGradient id="ribbon" x1="0" y1="0" x2=".95" y2="1"><stop stop-color="#aedbce"/><stop offset=".23" stop-color="#6ac4ea"/><stop offset=".43" stop-color="#104ec2"/><stop offset=".61" stop-color="#081e9b"/><stop offset=".82" stop-color="#50a8e7"/><stop offset="1" stop-color="#0d3ca3"/></linearGradient>
+ <linearGradient id="gleam" x2="1" y2=".9"><stop stop-color="#e4f8e6"/><stop offset=".45" stop-color="#66d4e5"/><stop offset="1" stop-color="#4f77f4" stop-opacity="0"/></linearGradient>
+ <filter id="soft" x="-.18" y="-.18" width="1.36" height="1.36"><feGaussianBlur stdDeviation="3.1"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0h252v176H0z"/>
+<g filter="url(#soft)">
+ <path fill="#6ba2c3" d="M113 1C155 -7 219 -13 263 6V67C216 65 173 69 102 55C91 41 93 13 113 1Z"/>
+ <path fill="url(#ribbon)" d="M-15 93C15 100 44 100 82 78C124 53 161 7 211 5C238 4 251 10 272 18V193H-15Z"/>
+ <path fill="#73cced" opacity=".66" d="M-8 119C43 122 73 108 125 80C164 58 207 49 260 40L271 55C217 57 170 72 112 102C67 125 31 130-8 130Z"/>
+ <path fill="#0735c0" opacity=".84" d="M-14 145C36 146 86 122 132 94C183 63 206 63 261 42L274 57C220 68 189 80 159 99C104 133 72 151 22 161L-14 164Z"/>
+ <path fill="#70c6ee" opacity=".83" d="M75 186C110 164 160 142 184 130C218 113 248 112 268 93L270 125C238 134 214 158 172 175L134 187Z"/>
+ <path fill="none" stroke="url(#gleam)" stroke-width="8" opacity=".72" d="M103 8C142 0 195-6 244 9"/>
+ <path fill="none" stroke="#2867e8" stroke-width="7" opacity=".82" d="M7 162C13 175 32 179 78 179"/>
+</g>
+</svg>

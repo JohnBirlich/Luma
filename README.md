@@ -2,11 +2,19 @@
 
 # Luma
 
-Luma is a music player for **Windows 10 and 11 (x64)**. Play files from your computer, tune in to live radio, or control VK Music and Yandex Music from **Now Playing**. Spotify playback is **in development**. You can listen to your local library offline without an account.
+Luma is a music player for **Windows 10 and 11 (x64)**. Play files from your computer, tune in to live radio, or control VK Music and Yandex Music from **Now Playing**. You can also control a Spotify session in Microsoft Edge. Embedded Spotify playback is **in development**. You can listen to your local library offline without an account.
 
 **[Download for Windows](https://github.com/JohnBirlich/Luma/releases/latest)** · [Release notes](https://github.com/JohnBirlich/Luma/releases) · [Themes and Liquid Glass](#themes-and-liquid-glass) · [Now Playing](#now-playing) · [Music services](#music-services)
 
 ![Luma Home showing the current track, a personalized mix and the playback queue](docs/screens/home.jpg)
+
+## What's new in 4.0.0
+
+- Use the same playback controls for local tracks and supported [music services](#music-services). Opening another tab leaves the selected player in control.
+- Liquid Glass now extends to the desktop widget, library, equalizer, playlist controls and dialogs.
+- Long lists render a window of rows. With automatic advance enabled, Luma can skip unreadable local tracks without getting stuck in a loop.
+
+[Read the 4.0.0 release notes](docs/releases/4.0.0.md)
 
 ## Get started
 
@@ -44,11 +52,11 @@ Choose **Cover**, **Blur**, **Vinyl** or **Center** for the layout. Pick a backg
 
 ## Music services
 
-Open a service tab on **Home** to sign in on its official website. Each service keeps its own session and playback queue. Resetting a session clears only that service’s profile inside Luma.
+Open **Home** to choose a service. VK and Yandex Music use separate sign-in sessions inside Luma. Each service keeps its own queue. [Learn how playback controls work](docs/music-control.md)
 
 ### VK Music
 
-Sign in with the VK QR code or choose another sign-in method on the VK page. Start a track, then return to **For you** to control it from **Now Playing**. You can also replay tracks from **Recently on VK Music** without leaving Home. Playback stays in VK’s session, so these tracks do not enter your local queue or mixes.
+You can start **VK Mix** from Home even before opening the VK tab. Sign in with the VK QR code or choose another sign-in method on the VK page. Start a track, then return to **For you** to control it from **Now Playing**. You can also replay tracks from **Recently on VK Music** without leaving Home. Playback stays in VK’s session, so these tracks do not enter your local queue or mixes.
 
 ### Yandex Music
 
@@ -56,7 +64,9 @@ Open **Yandex Music** and sign in with Yandex ID. Start a track on the site to s
 
 ### Spotify — in development
 
-You can open Spotify’s website in Luma. **Embedded playback of protected tracks is still in development.** If the embedded browser lacks Widevine support, select **Open in browser** to listen on Spotify’s website. Use the browser to control playback in that session.
+On Windows x64, open **Spotify** in Luma, launch the official web player in Microsoft Edge and start a track. Select the corresponding media session in Luma. Audio stays in Edge. **Now Playing** and the bottom player show the controls that session supports.
+
+If Luma can no longer identify the session, select it again. Your Spotify account determines which features are available. **Embedded playback of protected tracks is still in development.**
 
 [Service setup guide (Russian)](docs/services-setup.md) · [How playback controls work (Russian)](docs/music-control.md)
 

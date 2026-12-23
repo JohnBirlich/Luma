@@ -225,18 +225,6 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     }
     return false;
   };
-  const state: any = window;
-  // Luma's volume is applied to the page's own <audio> elements, so the dock drives the
-  // service without touching its media stream; the site's slider stays in sync visually.
-  const applyLevel = () => {
-    const value = state.__lumaVolume, muted = state.__lumaMuted;
-    for (const el of media) {
-      if (typeof value === 'number' && Number.isFinite(value) && Math.abs(el.volume - value) > 0.01) {
-        try { el.volume = Math.max(0, Math.min(1, value)); } catch { /* element closed */ }
-      }
-      if (typeof muted === 'boolean' && el.muted !== muted) { try { el.muted = muted; } catch { /* element closed */ } }
-    }
-  };
   const progressCandidates = logic.site === 'yandex' ? matchesInPlayer(logic.progress, false, true) : [];
   const nativeTimecode = progressCandidates.find((el) => el.matches('input[type="range"]:is([data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"])'));
   const progress = logic.site === 'yandex'
@@ -279,17 +267,18 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   // two overlapping selectors describes a control that changes the user's library.
   if (bars.like && bars.dislike && (bars.like.contains(bars.dislike) || bars.dislike.contains(bars.like))) delete bars.like;
 
-  if (action === 'volume') {
-    if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return false;
-    state.__lumaVolume = Math.max(0, Math.min(1, ratio));
-    state.__lumaMuted = false;
-    applyLevel();
-    return true;
-  }
-  if (action === 'mute') {
-    if (!playingMedia) return false;
-    state.__lumaMuted = !playingMedia.muted;
-    applyLevel();
+  if (action === 'volume' || action === 'mute') {
+    // Change only an unambiguous player. A later probe must measure the element,
+    // never replay our last request or overwrite a change made on the site.
+    if (!scopedMedia) return false;
+    try {
+      if (action === 'mute') scopedMedia.muted = !scopedMedia.muted;
+      else {
+        if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return false;
+        scopedMedia.volume = Math.max(0, Math.min(1, ratio));
+        scopedMedia.muted = false;
+      }
+    } catch { return false; }
     return true;
   }
   if (action === 'seek') {
@@ -343,7 +332,6 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return click(el);
   }
 
-  if (typeof state.__lumaVolume === 'number' || typeof state.__lumaMuted === 'boolean') applyLevel();
   const textFrom = (el: any) => `${el?.textContent ?? ''}`.replace(/\s+/gu, ' ').trim().slice(0, 200);
   const titleNodes = matchesInPlayer(logic.title, false).filter((node) => textFrom(node));
   const playerTitleNode = titleNodes[0];
@@ -478,6 +466,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     artwork,
     playing: sounding,
     mediaSeekable: !blockedTimecode && !!time?.duration && (mediaHandlers?.seekto === true || seekableMedia() || !!progress?.matches('input[type="range"]')),
+    timingSource: fromMedia ? 'media' : fromText ? 'text' : fromAria ? 'aria' : fromRange ? 'range' : undefined,
     positionFromInputOnly: !!fromRange && !observedTime,
     mediaTransport: activeMedia,
     mediaResume: canResumeWithHandler(),
@@ -485,9 +474,8 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     position: time ? time.position : undefined,
     duration: time ? time.duration : undefined,
     // The page's own loudness, so Luma's slider starts where the service already is.
-    volume: playingMedia && Number.isFinite(playingMedia.volume) ? playingMedia.volume
-      : typeof state.__lumaVolume === 'number' ? state.__lumaVolume : undefined,
-    muted: playingMedia ? playingMedia.muted === true : undefined,
+    volume: scopedMedia && Number.isFinite(scopedMedia.volume) ? scopedMedia.volume : undefined,
+    muted: scopedMedia ? scopedMedia.muted === true : undefined,
     controls: {
       toggle: spot(toggle),
       previous: spot(find(logic.previous)),
@@ -546,6 +534,7 @@ export interface WebProbeResult {
   playing: boolean;
   playbackKnown?: boolean;
   mediaSeekable?: boolean;
+  timingSource?: 'media' | 'text' | 'aria' | 'range';
   positionFromInputOnly?: boolean;
   mediaTransport?: boolean;
   mediaResume?: boolean;
@@ -605,6 +594,8 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
     playing: data.playing === true,
     ...(data.playbackKnown === true ? { playbackKnown: true } : {}),
     ...(data.mediaSeekable === true ? { mediaSeekable: true } : {}),
+    ...(data.timingSource === 'media' || data.timingSource === 'text' || data.timingSource === 'aria' || data.timingSource === 'range'
+      ? { timingSource: data.timingSource } : {}),
     ...(data.positionFromInputOnly === true ? { positionFromInputOnly: true } : {}),
     ...(data.mediaTransport === true ? { mediaTransport: true } : {}),
     ...(data.mediaResume === true ? { mediaResume: true } : {}),

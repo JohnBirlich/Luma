@@ -1,3 +1,4 @@
+import { GlassDeckOptics } from './GlassNavOptics';
 import { useText } from '../i18n/context';
 import { useEffect, useRef, useState } from 'react';
 import { Pencil, RotateCcw, X } from 'lucide-react';
@@ -41,6 +42,7 @@ export function TrackDetailsEditor({ track, edited, locale, save, close }: Props
   return (
     <dialog ref={dialog} className="cover-dialog track-details-dialog" aria-labelledby="track-details-title" aria-describedby="track-details-hint"
       onCancel={(event) => { event.preventDefault(); dismiss(); }} onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
+      <GlassDeckOptics id="luma-details-refraction" />
       <form className="cover-editor" onSubmit={(event) => { event.preventDefault(); if (cleanTrackText(draft.title)) apply({ ...draft, genres: genres.split(',') }); }}>
         <header className="dialog-header">
           <div className="dialog-mark"><Pencil size={20} /></div>

@@ -649,3 +649,22 @@ test('Yandex explicit resume uses only a site-registered Media Session action wh
     assert.equal(window.eval(webActionScript('yandex', 'play')), false);
   } finally { window.close(); }
 });
+
+test('level readback is measured, not a cached write, and a probe never reapplies it', () => {
+  const window = open('<!doctype html><body><audio></audio></body>', 'https://music.yandex.ru/');
+  const evaluate = (code: string) => (window as unknown as { eval(code: string): unknown }).eval(code);
+  const read = () => readWebProbe(evaluate(webInspectScript('yandex')))!;
+  const audio = window.document.querySelector('audio')!;
+  assert.equal(evaluate(webLevelScript('yandex', 'volume', .28)), true);
+  assert.equal(read().volume, .28);
+  audio.volume = .72;
+  assert.equal(read().volume, .72);
+  assert.equal(audio.volume, .72);
+  window.document.body.appendChild(window.document.createElement('audio'));
+  assert.equal(evaluate(webLevelScript('yandex', 'volume', .45)), false);
+  assert.equal(read().volume, undefined);
+  window.document.querySelectorAll('audio').forEach(el => el.remove());
+  assert.equal(evaluate(webLevelScript('yandex', 'volume', .45)), false);
+  assert.equal(read().volume, undefined);
+  window.close();
+});

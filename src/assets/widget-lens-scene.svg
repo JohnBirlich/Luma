@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="446" height="186" viewBox="0 0 446 186">
+<defs>
+ <linearGradient id="air" x2="0" y2="1"><stop stop-color="#448fc4"/><stop offset=".6" stop-color="#d7d6c6"/><stop offset="1" stop-color="#b6d2d7"/></linearGradient>
+ <linearGradient id="blue" x1=".2" y1=".1" x2=".65" y2="1"><stop stop-color="#9ed3c9"/><stop offset=".28" stop-color="#6ca6cb"/><stop offset=".56" stop-color="#143fb7"/><stop offset="1" stop-color="#0b2796"/></linearGradient>
+ <linearGradient id="blue2" x2=".3" y2="1"><stop stop-color="#87d7e9"/><stop offset=".64" stop-color="#0c44c5"/><stop offset="1" stop-color="#091d84"/></linearGradient>
+ <filter id="soft" x="-.18" y="-.2" width="1.36" height="1.4"><feGaussianBlur stdDeviation="2.1"/></filter>
+</defs>
+<path fill="url(#air)" d="M0 0h446v186H0z"/>
+<g filter="url(#soft)">
+ <path fill="url(#blue)" d="M-19 92C44 92 87 134 173 105C259 76 308 1 437 -6L466 -10V203H-18Z"/>
+ <path fill="none" stroke="#d3ede4" opacity=".83" stroke-width="2.6" d="M146 111C258 83 309 6 451-1"/>
+ <path fill="url(#blue2)" d="M-10 146C103 135 150 140 237 103C302 76 373 62 455 95V194H-10Z"/>
+ <path fill="#607fd3" opacity=".84" d="M244 186C310 157 356 155 449 97V187Z"/>
+ <path fill="#aed4dd" opacity=".9" d="M362 191C384 165 422 137 452 119V191Z"/>
+ <path fill="none" stroke="#d8eaf7" opacity=".86" stroke-width="1.4" d="M-3 171C78 151 96 128 161 127"/>
+</g>
+</svg>

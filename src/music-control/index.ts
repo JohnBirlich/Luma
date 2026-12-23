@@ -130,6 +130,11 @@ export class MusicControl {
 
   prepareLocal() { return this.prepare('local'); }
 
+  select(source: PlaybackSource) {
+    this.sync(Date.now(), false);
+    return this.coordinator.select(source);
+  }
+
   stopAll() {
     this.sync(Date.now(), false);
     return this.coordinator.stopAll();

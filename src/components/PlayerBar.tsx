@@ -3,6 +3,7 @@ import { ListMusic, Maximize2, MicVocal } from 'lucide-react';
 import type { TrackDisplay } from '../shared/media';
 import { sessionCatalogId } from '../shared/online';
 import { Artwork } from './Artwork';
+import { GlassTransportOptics } from './GlassNavOptics';
 import { SeekTimeline, TransportControls, VolumeControl } from './PlaybackControls';
 import type { PlaybackProps } from './PlaybackControls';
 
@@ -10,6 +11,7 @@ interface PlayerBarProps extends PlaybackProps {
   track: TrackDisplay | null;
   queueOpen: boolean;
   classic: boolean;
+  glassOptics?: boolean;
   goToPlayer(): void;
   openPresentation(): void;
   openKaraoke(): void;
@@ -39,6 +41,7 @@ export function PlayerBar(props: PlayerBarProps) {
         <button type="button" className="icon-button queue-toggle" onClick={props.toggleQueue} aria-pressed={props.queueOpen} aria-controls="play-queue"
           title={props.queueOpen ? t("Скрыть очередь") : t("Открыть очередь")} aria-label={props.queueOpen ? t("Скрыть очередь") : t("Открыть очередь")}><ListMusic size={20} /></button>
       </div>
+      {props.glassOptics && <GlassTransportOptics />}
     </footer>
   );
 }

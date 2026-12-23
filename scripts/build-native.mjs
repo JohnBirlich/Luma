@@ -16,6 +16,7 @@ if (process.platform !== 'win32') {
   const env = join(install, 'Common7', 'Tools', 'VsDevCmd.bat');
   const compiler = 'cl.exe /nologo /std:c++17 /EHsc /W4 /O2 /MT';
   const build = `"${env}" -arch=x64 -host_arch=x64 && ${compiler} /Fe:LumaFloat.exe "${join(root, 'native/windows/float-output.cpp')}" ole32.lib`
-    + ` && ${compiler} /Fe:LumaVerify.exe "${join(root, 'native/windows/verify-signer.cpp')}" wintrust.lib crypt32.lib`;
+    + ` && ${compiler} /Fe:LumaVerify.exe "${join(root, 'native/windows/verify-signer.cpp')}" wintrust.lib crypt32.lib`
+    + ` && cl.exe /nologo /std:c++20 /EHsc /utf-8 /O2 /MT /Fe:LumaEdgeMedia.exe "${join(root, 'native/windows/edge-media.cpp')}" windowsapp.lib ole32.lib shlwapi.lib windowscodecs.lib crypt32.lib`;
   execFileSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${build}"`], { cwd: output, stdio: 'inherit', windowsVerbatimArguments: true });
 }
