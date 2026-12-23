@@ -1,5 +1,6 @@
 // English UI copy. Keep message placeholders unchanged; music metadata is not translated.
 export const english: Record<string, string> = {
+  "MacOS рисует собственный докбар в стиле Музыки.": "MacOS uses its own Music-style playback bar.",
   "Прокси": "Proxy",
   "Соединение с VK через прокси-сервер": "Connect to VK through a proxy",
   "Ранний доступ, домен VK и хранение данных входа": "Early access, VK domain and sign-in data storage",
