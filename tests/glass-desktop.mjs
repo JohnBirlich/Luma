@@ -45,12 +45,15 @@ try {
     await waitFor(selector, () => has(selector));
     await run(selector => document.querySelector(selector).click(), selector);
   };
+  win.webContents.setBackgroundThrottling(false);
   const nav = (n) => click('.nav-group .nav-item:nth-child(' + n + ')');
   const material = () => run(() => {
     const shell = document.querySelector('.app-shell');
     const main = document.querySelector('.main-pane');
     const player = document.querySelector('.player-bar');
     const nav = document.querySelector('.sidebar');
+    const short = innerWidth <= 700 && innerHeight <= 650;
+    const minButton = short ? 34 : 44;
     const box = player.getBoundingClientRect();
     const frame = shell.getBoundingClientRect();
     const navBox = nav.getBoundingClientRect();
@@ -65,7 +68,7 @@ try {
       navLeftGap: navBox.left - frame.left,
       navRightGap: frame.right - navBox.right,
       compactInset: parseFloat(getComputedStyle(player).marginLeft),
-      rounded: parseFloat(getComputedStyle(player).borderTopLeftRadius) >= 70,
+      rounded: parseFloat(getComputedStyle(player).borderTopLeftRadius) >= (short ? 40 : 70),
       filter: getComputedStyle(player).backdropFilter,
       navFilter: getComputedStyle(nav).backdropFilter,
       under: flow.bottom - box.top,
@@ -79,7 +82,7 @@ try {
         const style = getComputedStyle(button);
         return style.backgroundImage === 'none' && style.boxShadow === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)'
           && rect.x >= box.x && rect.right <= box.right && rect.y >= box.y && rect.bottom <= box.bottom
-          && (innerWidth > 700 || (rect.width >= 44 && rect.height >= 44));
+          && (innerWidth > 700 || (rect.width >= minButton && rect.height >= minButton));
       }),
     };
   });
@@ -227,12 +230,14 @@ try {
   }));
   // Pixel-level proof that the production Electron compositor moves the scene
   // under the rim, not merely that the CSS filter string was accepted.
+  // Allow the compositor to finish the resize and the navigation transition.
+  await delay(450);
   const opticalSample = await run(() => {
     const lens = document.querySelector('.glass-nav-lens');
     const box = lens.getBoundingClientRect();
     const stripes = document.createElement('span');
     stripes.id = 'qa-optics-pattern';
-    stripes.style.cssText = 'position:absolute;inset:-10px 0;z-index:1;pointer-events:none;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)';
+    stripes.style.cssText = 'position:absolute;inset:-10px 0;z-index:0;pointer-events:none;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)';
     lens.before(stripes);
     lens.style.backdropFilter = 'url(#luma-nav-refraction)';
     lens.style.background = 'none';
@@ -255,7 +260,8 @@ try {
     await run(() => {
       document.querySelector('#qa-optics-pattern').remove();
       document.querySelector('.nav-group').removeAttribute('data-nav-pointer');
-      document.querySelector('.glass-nav-lens').removeAttribute('style');
+      const lens = document.querySelector('.glass-nav-lens');
+      for (const property of ['backdrop-filter', 'background', 'box-shadow']) lens.style.removeProperty(property);
     });
   }
   assert.ok(displaced > 85, 'real backdrop pixels displaced at the curved rim: ' + displaced);
@@ -383,17 +389,26 @@ try {
   await click('.sidebar-shortcuts .nav-item:first-of-type');
   await click('.layout-toggle button:nth-child(2)');
   await waitFor('one favorite tile', () => has('.library-grid .track-card'));
-  for (const width of [620, 699, 700, 701, 1079, 1080, 1440]) {
-    win.setSize(width, 520);
-    await waitFor('window ' + width, async () => (await material()).width === width);
+  // The short two-row transport and the taller layout have separate size budgets.
+  const checkUnderlay = m => {
+    const min = m.width > 700 ? 64 : m.height <= 650 ? 148 : 195;
+    assert.ok(m.under >= min && m.reserve >= m.under, JSON.stringify(m));
+  };
+  const checkOptics = m => {
+    const lens = m.width <= 900 ? 'luma-transport-compact' : 'luma-transport-wide';
+    assert.ok(m.filter.includes(lens) && m.navFilter.includes('blur') && m.navFilter.includes('contrast'), JSON.stringify(m));
+  };
+  for (const height of [720, 520]) for (const width of [620, 699, 700, 701, 1079, 1080, 1440]) {
+    win.setSize(width, height);
+    await waitFor('window ' + width, async () => (await material()).width === width && (await material()).height === height);
     const m = await material();
-    assert.equal(m.height, 520);
+    assert.equal(m.height, height);
     assert.ok(m.rounded && m.flatLabels && m.buttonsFit && m.filter.includes('contrast'), JSON.stringify(m));
-    assert.ok(m.under >= (width <= 700 ? 195 : 64), JSON.stringify(m));
+    checkUnderlay(m);
     const inset = width <= 700 ? m.compactInset : 10;
     assert.ok(inset >= 10 && Math.abs(m.leftGap - inset) < 1 && Math.abs(m.rightGap - inset) < 1, JSON.stringify(m));
     if (width <= 700) {
-      assert.equal(m.navFilter, m.filter);
+      checkOptics(m);
       assert.ok(Math.abs(m.navLeftGap - inset) < 1 && Math.abs(m.navRightGap - inset) < 1, JSON.stringify(m));
     }
   }
@@ -428,13 +443,13 @@ try {
   });
   assert.ok(tail.gap >= 0 && tail.actionsAboveDock, JSON.stringify(tail));
   await nav(2);
-  assert.ok((await material()).under >= 195);
+  checkUnderlay(await material());
   await nav(4);
   await waitFor('menu present', () => has('.menu-page'));
-  assert.ok((await material()).under >= 195);
+  checkUnderlay(await material());
   await click('.title-bar .radio-title');
   await waitFor('radio present', () => has('.radio-shelves .station-tile'));
-  assert.ok((await material()).under >= 195);
+  checkUnderlay(await material());
   await click('.player-bar .play-button');
   await waitFor('demo plays', () => run(() => [...document.querySelectorAll('audio')].some(audio => !audio.paused && audio.currentTime > .1)));
   await click('.player-bar .play-button');
@@ -462,15 +477,16 @@ try {
     accents.add(await run(() => getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--accent').trim()));
     await nav(3);
     await waitFor(theme + ' library', () => has('.library-grid .track-card'));
-    for (const width of [620, 700, 701, 1080, 1440]) {
-      win.setSize(width, 520);
-      await waitFor(theme + ' window ' + width, async () => (await material()).width === width);
+    for (const height of [720, 520]) for (const width of [620, 700, 701, 1080, 1440]) {
+      win.setSize(width, height);
+      await waitFor(theme + ' window ' + width, async () => (await material()).width === width && (await material()).height === height);
       await waitFor(theme + ' flat controls at ' + width, async () => (await material()).buttonsFit);
       const m = await material();
       const inset = width <= 700 ? m.compactInset : 10;
-      assert.ok(m.rounded && m.filter.includes('contrast') && m.navFilter === m.filter
+      assert.ok(m.rounded && m.filter.includes('contrast')
         && m.flatLabels && m.buttonsFit && Math.abs(m.leftGap - inset) < 1 && Math.abs(m.rightGap - inset) < 1, JSON.stringify({ theme, ...m }));
-      assert.ok(m.under >= (width <= 700 ? 195 : 64), JSON.stringify({ theme, ...m }));
+      checkUnderlay(m);
+      checkOptics(m);
       if (width <= 700) {
         assert.ok(Math.abs(m.navLeftGap - inset) < 1 && Math.abs(m.navRightGap - inset) < 1, JSON.stringify({ theme, ...m }));
         const scroll = await run(() => {
@@ -534,7 +550,7 @@ try {
     assert.ok(!plain.rounded && plain.filter === 'none' && plain.under <= 1, JSON.stringify({ theme, ...plain }));
   }
   assert.equal(accents.size, 4, 'each tinted theme retains a distinct accent');
-  console.log('All four tinted themes: 20 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 44 px compact controls, color, persistent lens with pointer preview and return in each navigation area, quiet footer buttons, and individual toggles passed.');
+  console.log('All four tinted themes: 40 window/theme combinations, scroll underlay, balanced insets, last tile clearance, 34 and 44 px compact controls, color, persistent lens with pointer preview and return in each navigation area, quiet footer buttons, and individual toggles passed.');
   console.log('Windows glass: seven widths; two glass capsules, glass buttons, Favorites and Library scroll, Search, Menu, Radio, local play/pause, queue and glass toggle passed.');
   app.exit(0);
 } catch (error) {

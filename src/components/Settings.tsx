@@ -11,7 +11,8 @@ import { describeAudioFormat, describeStream, NETWORK_MODES, STREAM_QUALITIES } 
 import type { AudioQuality, NetworkMode, StreamQuality } from '../shared/audio-quality';
 import { UI_LANGUAGES } from '../shared/ui-language';
 import type { UiLanguage } from '../shared/ui-language';
-import type { Track } from '../shared/media';
+import type { PlaybackProps } from './PlaybackControls';
+import type { TrackDisplay, Track } from '../shared/media';
 import type { FloatStatus } from '../shared/float-output';
 import type { LastFmIssue, LastFmStatus } from '../shared/lastfm';
 import type { StreamCacheInfo } from '../shared/stream-cache';
@@ -136,6 +137,8 @@ interface SettingsProps {
   openLocalLibrary(): void;
   openWidget(): void;
   widgetTint: string;
+  widgetTrack: TrackDisplay | null;
+  widgetControls: PlaybackProps;
   openTrackInfo?: () => void;
   changeQuality(quality: AudioQuality): void;
   toggleLyrics(option: 'autoLyrics' | 'exportLyrics'): void;
@@ -467,11 +470,17 @@ export function SettingsPage(props: SettingsProps) {
                   picked, which made the material impossible to choose. */}
               {/* Same scenes as «Эффекты», so the widget always offers the full list. */}
               <div className="setting-row select-row"><span><strong>{t("Фон")}</strong><small>{t("Эффект, который рисуется за виджетом.")}</small></span>
-                <select aria-label={t("Фон виджета")} value={appearance.widgetEffect} onChange={(event) => changeAppearance({ ...appearance, widgetEffect: event.currentTarget.value as BackgroundEffect })}>
+                <select aria-label={t("Фон виджета")} value={props.effectiveAppearance.widgetEffect} onChange={(event) => {
+                  const value = event.currentTarget.value as BackgroundEffect;
+                  // The floating player overlaps the bottom of short settings panes.
+                  root.current?.querySelector('.widget-sample')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                  changeAppearance(props.effectiveAppearance.theme === 'macos'
+                    ? { ...appearance, macosWidgetEffect: value } : { ...appearance, widgetEffect: value });
+                }}>
                   {BACKGROUND_EFFECTS.map((id) => <option key={id} value={id}>{t(EFFECT_LABELS[id])}</option>)}
                 </select></div>
-              <WidgetPreview macos={props.effectiveAppearance.theme === 'macos'} track={props.previewTrack}
-                tint={props.widgetTint} appearance={appearance} />
+              <WidgetPreview macos={props.effectiveAppearance.theme === 'macos'} track={props.widgetTrack}
+                controls={props.widgetControls} tint={props.widgetTint} appearance={props.effectiveAppearance} />
               <div className="settings-actions">
                 {window.luma ? <button className="button outline-button" type="button" onClick={props.openWidget} title={WIDGET_SHORTCUT.label} aria-keyshortcuts={WIDGET_SHORTCUT.aria}><Monitor size={16} />{" "}{t("Открыть виджет Luma")}</button> : <span className="setting-status">{t("В приложении Windows")}</span>}
               </div>

@@ -17,6 +17,22 @@ export interface ImportRow extends SharedRecording { fileName?: string }
 export interface PlaylistDraft { title: string; rows: ImportRow[]; skipped: number }
 export type PlaylistFormat = 'csv' | 'txt' | 'm3u' | 'spotify-json' | 'luma-json' | 'unison-json';
 
+// One lazy index per open import. Stop normalizing as soon as the menu is full.
+export function createPlaylistSearch(choices: readonly Track[]) {
+  const keys: string[] = [];
+  return (search: string): Track[] => {
+    const term = musicSearchKey(search);
+    const found: Track[] = [];
+    if (!term) return found;
+    for (let i = 0; i < choices.length && found.length < 24; i++) {
+      const track = choices[i];
+      const key = keys[i] ??= musicSearchKey(`${track.title} ${track.artist} ${track.album} ${track.fileName ?? ''}`);
+      if (key.includes(term)) found.push(track);
+    }
+    return found;
+  };
+}
+
 export function playlistImportFormat(fileName: string): PlaylistFormat | undefined {
   if (/\.luma\.json$/i.test(fileName)) return 'luma-json';
   if (/\.unison\.json$/i.test(fileName)) return 'unison-json';

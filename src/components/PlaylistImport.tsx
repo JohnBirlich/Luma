@@ -7,8 +7,7 @@ import { MAX_PLAYLIST_TRACKS, playlistTitle } from '../shared/luma-playlists';
 import type { Track } from '../shared/media';
 import { formatTime } from '../shared/media';
 import { ONLINE_SOURCES } from '../shared/online';
-import { musicSearchKey } from '../shared/russian';
-import { canChooseForPlaylist, checkPlaylistImportSize, IMPORT_STATUS, playlistImportFormat, previewPlaylist, readPlaylistImport } from '../shared/playlist-import';
+import { createPlaylistSearch, canChooseForPlaylist, checkPlaylistImportSize, IMPORT_STATUS, playlistImportFormat, previewPlaylist, readPlaylistImport } from '../shared/playlist-import';
 import type { PlaylistDraft } from '../shared/playlist-import';
 import { openwhydPlaylistUrl } from '../shared/openwhyd';
 import type { OpenwhydDraft } from '../shared/openwhyd';
@@ -39,18 +38,13 @@ const sources = [
 type ImportSource = typeof sources[number];
 const PAGE_SIZE = 10;
 
-function MatchOptions({ title, choices, candidates, match, choice, change }: {
-  title: string; choices: readonly Track[]; candidates: readonly Track[]; match?: Track; choice?: string | null;
+function MatchOptions({ title, findTracks, candidates, match, choice, change }: {
+  title: string; findTracks: ReturnType<typeof createPlaylistSearch>; candidates: readonly Track[]; match?: Track; choice?: string | null;
   change(value: string | null | undefined): void;
 }) {
   const t = useText();
   const [search, setSearch] = useState('');
-  const term = musicSearchKey(search);
-  const found: Track[] = [];
-  if (term) for (const track of choices) {
-    if (musicSearchKey(`${track.title} ${track.artist} ${track.album} ${track.fileName ?? ''}`).includes(term)) found.push(track);
-    if (found.length >= 24) break;
-  }
+  const found = useMemo(() => findTracks(search), [findTracks, search]);
   const options = [...new Map([...(match ? [match] : []), ...candidates, ...found].map((track) => [track.id, track])).values()];
   return <details className="playlist-match-options">
     <summary>{t('Выбрать или пропустить')}</summary>
@@ -64,7 +58,7 @@ function MatchOptions({ title, choices, candidates, match, choice, change }: {
         {[track.title, track.artist, track.album, track.duration > 0 && formatTime(track.duration), track.fileName || (track.online && track.online.source !== 'broadcast' ? ONLINE_SOURCES[track.online.source] : t('Файл'))].filter(Boolean).join(' · ')}
       </option>)}
     </select></label>
-    {term && !found.length && <small>{t('Нет подходящих треков.')}</small>}
+    {search.trim() && !found.length && <small>{t('Нет подходящих треков.')}</small>}
   </details>;
 }
 
@@ -89,7 +83,7 @@ export function PlaylistImport({ collection, save, close }: {
   const [choices, setChoices] = useState<Map<number, string | null>>(() => new Map());
   const draft = drafts[list];
   const linked = draft && 'sourceLinks' in draft ? draft : undefined;
-  const available = useMemo(() => collection.filter(canChooseForPlaylist), [collection]);
+  const findTracks = useMemo(() => createPlaylistSearch(collection.filter(canChooseForPlaylist)), [collection]);
   const preview = useMemo(() => draft ? previewPlaylist(draft, collection, choices) : undefined, [draft, collection, choices]);
   function resolve(index: number, value: string | null | undefined) {
     setChoices((prior) => {
@@ -227,7 +221,7 @@ export function PlaylistImport({ collection, save, close }: {
                 {match && (status === 'match' || status === 'chosen') && <small>{t('В плейлист: {0}', `${match.artist} — ${match.title}`)}</small>}</span>
               <span className="playlist-match" data-status={status}>{t(IMPORT_STATUS[status])}</span>
               {link && <SourceLink url={link} className="playlist-origin-link">{t('Оригинальная страница')} <ArrowUpRight size={12} /></SourceLink>}
-              <MatchOptions title={ref.title} choices={available} candidates={candidates} match={match} choice={choices.get(row)} change={(value) => resolve(row, value)} />
+              <MatchOptions title={ref.title} findTracks={findTracks} candidates={candidates} match={match} choice={choices.get(row)} change={(value) => resolve(row, value)} />
             </li>;
           })}
         </ol>

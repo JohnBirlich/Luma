@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_PLAYLIST_TRACKS } from '../src/shared/luma-playlists.js';
 import type { Track } from '../src/shared/media.js';
-import { checkPlaylistImportSize, MAX_PLAYLIST_IMPORT_BYTES, MAX_UNISON_IMPORT_BYTES, playlistImportFormat, previewPlaylist, readPlaylistImport } from '../src/shared/playlist-import.js';
+import { createPlaylistSearch, checkPlaylistImportSize, MAX_PLAYLIST_IMPORT_BYTES, MAX_UNISON_IMPORT_BYTES, playlistImportFormat, previewPlaylist, readPlaylistImport } from '../src/shared/playlist-import.js';
 
 const parse = (name: string, text: string) => readPlaylistImport(new TextEncoder().encode(text), playlistImportFormat(name)!, name);
 const local = (id = 'file-a', overrides: Partial<Track> = {}): Track => ({
@@ -118,4 +118,20 @@ test('Unison import rejects unsupported schema and enforces its file and playlis
   assert.throws(() => parseBackup(backup), /нет записей/);
   assert.throws(() => parseBackup({ ...backup, playlists: [{ name: 'a', tracks: Array(6000).fill(null) }],
     favorites: Array(4001).fill(null) }), /10 000/);
+});
+
+test('import search reuses normalized rows, preserves the first 24 matches and refreshes with the collection', () => {
+  let reads = 0;
+  const rows = Array.from({ length: 30 }, (_, i) => ({
+    ...local(String(i)), get title() { reads++; return 'Первый снег'; }, fileName: 'file' + i + '.flac',
+  }));
+  const search = createPlaylistSearch(rows);
+  assert.deepEqual(search('  '), []);
+  assert.equal(reads, 0);
+  assert.deepEqual(search('артем').map(t => t.id), rows.slice(0, 24).map(t => t.id));
+  assert.equal(reads, 24);
+  assert.equal(search('file29')[0]?.id, '29');
+  assert.deepEqual(search('missing'), []);
+  assert.equal(reads, 30);
+  assert.equal(createPlaylistSearch([local('29', { title: 'Весна' })])('весна')[0]?.id, '29');
 });

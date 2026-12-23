@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { liquidGlassEnabled, readAppearance, scheduledTheme, THEMES } from '../src/shared/customization.js';
+import { liquidGlassEnabled, readAppearance, scheduledTheme, widgetScene, THEMES } from '../src/shared/customization.js';
 import { glassLightMotion } from '../src/player/useLiquidGlassMotion.js';
 
 test('existing profiles retain MacOS glass only unless they opt in elsewhere', () => {
@@ -24,4 +24,16 @@ test('movement controls a bounded highlight rather than window geometry', () => 
   assert.deepEqual(glassLightMotion(500, -300), { x: 88, y: 14, energy: 0.7 });
   assert.equal(glassLightMotion(Number.NaN, 2), null);
   assert.equal(glassLightMotion(2, Number.POSITIVE_INFINITY), null);
+});
+
+test('widget scenes survive layout changes, scheduled switches and legacy profiles', () => {
+  const standard = readAppearance({ widgetEffect: 'off' });
+  assert.equal(widgetScene(standard, 'macos'), 'liquid');
+  assert.equal(widgetScene(standard, 'amber'), 'off');
+  const edited = readAppearance({ ...standard, theme: 'macos', macosWidgetEffect: 'waves' });
+  assert.equal(widgetScene(edited, 'macos'), 'waves');
+  assert.equal(widgetScene(edited, 'amber'), 'off');
+  assert.equal(widgetScene(readAppearance({ theme: 'macos', widgetEffect: 'off' }), 'macos'), 'off');
+  assert.equal(widgetScene(readAppearance({ widgetEffect: 'track-art' }), 'macos'), 'track-art');
+  assert.equal(widgetScene(readAppearance({ macosWidgetEffect: 'invalid' }), 'macos'), 'liquid');
 });

@@ -49,3 +49,11 @@ test('source format labels remain usable when a host exposes a POSIX or invalid 
   assert.equal(dataLocale(''), 'ru-RU');
   assert.equal(describeAudioFormat({ codec: 'PCM', sampleRate: 44100, bitsPerSample: 24 }, 'bad locale', 'en'), 'PCM · 44,1 kHz · 24 bit');
 });
+
+test('English settings cover the widget, Now Playing, proxy, experiments and updates', () => {
+  const t = textFor('en');
+  for (const key of ['Фон виджета', 'Тип фона', 'Пункт управления', 'Жесты', 'Прокси',
+    'Сохранить прокси', 'Включено', 'Выключено', 'Ранний доступ', 'История обновлений']) {
+    assert.doesNotMatch(t(key), /[а-яё]/i);
+  }
+});
