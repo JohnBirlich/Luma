@@ -56,7 +56,6 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
         </div>
         <button type="button" className="icon-button queue-close" onClick={close} aria-label={t("Закрыть очередь")} title={t("Закрыть очередь")}><X size={18} /></button>
       </header>
-      {serviceQueue ? <div className="queue-body">{serviceQueue}</div> : <>
       <div className="queue-body">
         {active ? <>
           <p className="overline queue-section active-label"><span />{playing ? t('Сейчас играет') : t(foreignPlayback ? 'Выбранный трек' : 'Текущий трек')}</p>
@@ -68,7 +67,8 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
             </button>
             <button type="button" className="icon-button current-remove" onClick={() => remove(active.id)} title={t("Убрать текущий трек из очереди")} aria-label={t("Убрать {0} из очереди", active.title)}><X size={15} /></button>
           </div>
-        </> : <div className="empty-queue"><ListMusic size={25} /><p>{t("Очередь пока пуста")}</p><button className="text-button" type="button" onClick={goToLibrary}>{t("К медиатеке")}</button></div>}
+        </> : serviceQueue ? null : <div className="empty-queue"><ListMusic size={25} /><p>{t("Очередь пока пуста")}</p><button className="text-button" type="button" onClick={goToLibrary}>{t("К медиатеке")}</button></div>}
+        {serviceQueue ?? <>
         {active && <div className="queue-next-heading"><p className="overline queue-section">{t("Далее")}</p><span>{formatCount(upcoming.length, fullNumbers, t.language).padStart(2, '0')}</span></div>}
         {active && !upcoming.length && <p className="no-next">{t("Следующих треков нет. Добавьте музыку из медиатеки.")}</p>}
         {upcoming.length > 0 && <ol className="queue-list" {...(windowRows.virtual ? windowRows.containerProps : {})}>
@@ -117,9 +117,9 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
             </li>
           ); })}
         </ol>}
+        </>}
       </div>
-      <div className="queue-tip"><GripVertical size={15} /><span>{t("Перетащите трек, чтобы изменить порядок")}</span></div>
-      </>}
+      {!serviceQueue && <div className="queue-tip"><GripVertical size={15} /><span>{t("Перетащите трек, чтобы изменить порядок")}</span></div>}
     </aside>
   );
 }
