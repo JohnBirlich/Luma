@@ -1,3 +1,4 @@
+import { Repeat2 } from 'lucide-react';
 import { useWindowRows } from './useWindowRows';
 import { useText } from '../i18n/context';
 import { GlassDeckOptics } from './GlassNavOptics';
@@ -19,6 +20,7 @@ import type { OnlineAction } from './OnlineMusic';
 import type { PlayingTrack, Track } from '../shared/media';
 import type { Appearance, LibraryLayout } from '../shared/customization';
 import { musicSearchKey, searchWords } from '../shared/russian';
+import { ServiceLogo } from './ServiceUI';
 import { Artwork } from './Artwork';
 import { VkHistoryRows } from './VkHistory';
 import type { VkHistoryActions } from './VkHistory';
@@ -97,6 +99,7 @@ function TrackCard({ windowMeta, track, active, playing, row, play, add, editCov
 interface NowPlayingProps {
   track: PlayingTrack | null;
   /** The playing service's own controls, when a guest owns the sound. */
+  serviceId?: string;
   siteControls?: PlaybackProps;
   disliked: ReadonlySet<string>;
   toggleDislike(id: string): void;
@@ -115,6 +118,7 @@ interface NowPlayingProps {
   closeVk(): void;
   closeSourceLabel?: string;
   /** ВК/Яндекс/Spotify: «поделиться» copies the service's own page of the track. */
+  repost?: () => void;
   shareSite?(): void;
   sceneVisible: boolean;
   playing: boolean;
@@ -160,7 +164,8 @@ export function NowPlayingCard(props: NowPlayingProps) {
             aria-label={t('Таймер сна')} title={t('Таймер сна')}><Clock3 size={17} /></button>
           {site && <button type="button" className="button outline-button" onClick={props.closeVk}
             aria-label={closeLabel} title={closeLabel}><X size={17} /></button>}
-          {track && !radio && (site ? !!props.shareSite : (native && !native.demo && !sessionCatalogId(native.id))) && <button type="button" className="button outline-button"
+          {props.repost && <button type="button" className="icon-button" title={t.language === 'ru' ? 'Репост в SoundCloud' : 'Repost on SoundCloud'} onClick={props.repost}><Repeat2 size={17}/></button>}
+        {track && !radio && (site ? !!props.shareSite : (native && !native.demo && !sessionCatalogId(native.id))) && <button type="button" className="button outline-button"
             onClick={() => { if (site) props.shareSite?.(); else if (native) props.shareTrack(native); }}
             aria-label={t('Поделиться треком')} title={site ? t('Скопировать ссылку на трек') : t('Поделиться треком')}><Share2 size={16} /></button>}
           {native && !native.demo && !native.online && <button type="button" className="button outline-button track-details-button" onClick={() => props.editDetails(native.id)}
@@ -177,7 +182,7 @@ export function NowPlayingCard(props: NowPlayingProps) {
         <div className="hero-scrim" aria-hidden="true" />
         {centered && <Artwork track={track} className="hero-center-art" reveal={reveal} />}
         <div className="hero-content">
-          <div className="hero-label"><Signal playing={playing} /> {site ? t(siteName ?? 'VK Музыка') : radio ? t("Прямой эфир") : track?.demo ? t("Демо-трек") : track?.online ? t("Онлайн-трек") : track ? t("Воспроизведение") : t("Ваша коллекция")}</div>
+          <div className="hero-label"><Signal playing={playing} /> <ServiceLogo id={props.serviceId}/> {site ? <span data-brand={props.serviceId}>{t(siteName ?? 'VK Музыка')}</span> : radio ? t("Прямой эфир") : track?.demo ? t("Демо-трек") : track?.online ? t("Онлайн-трек") : track ? t("Воспроизведение") : t("Ваша коллекция")}</div>
           <div className="hero-track track-swap" key={trackKey}>
             <h2 title={track?.title}>{track?.title ?? t("Время для музыки")}</h2>
             <div className="hero-meta">
@@ -422,7 +427,7 @@ export function LibraryPage(props: LibraryPageProps) {
         <VkHistoryRows entries={vkResults} open={props.openVkRecent} actions={props.vkActions} />
       </section>}
       {webResults.length > 0 && <section className="vk-history-section web-history-section" aria-labelledby="web-history-title">
-        <h2 id="web-history-title">{t('История Яндекс Музыки и Spotify')}</h2>
+        <h2 id="web-history-title">{t('История веб-сервисов')}</h2>
         <ul className="vk-history-rows" aria-labelledby="web-history-title">
           {webResults.map(({ site, title, artist, cover, link }, index) => {
             const provider = t(WEB_SITE_CONFIG[site].label);

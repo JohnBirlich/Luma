@@ -79,7 +79,8 @@ export function useEdgeMedia(api: EdgeMediaBridge | undefined, language: string)
 }
 
 
-export function SpotifySourcePicker({ model, choosing, open, select, disconnect }: {
+export function SpotifySourcePicker({ model, choosing, open, select, disconnect, embedded }: {
+  embedded?(): void;
   model: ReturnType<typeof useEdgeMedia>;
   choosing: boolean;
   open(): void;
@@ -91,9 +92,25 @@ export function SpotifySourcePicker({ model, choosing, open, select, disconnect 
     <h2>Spotify</h2>
     <p>{text('Выбери трек на сайте Spotify. После подключения им можно управлять из «Сейчас играет» и нижнего плеера.', 'Choose a track on Spotify. Once connected, control it from Now Playing and the bottom player.')}</p>
     <button type="button" className="edge-media-button" onClick={open}>{text('Открыть Spotify', 'Open Spotify')}</button>
+    {embedded && !state?.bound && <button className="edge-media-button" disabled={choosing || locked} onClick={embedded}>
+      {text('Открыть сайт внутри Luma · экспериментально','Open inside Luma · experimental')}
+    </button>}
     {state?.available && <div className="edge-media-track">
       {artUrl && <img src={artUrl} alt="" draggable={false} />}
       <div><strong>{state.title}</strong><small>{state.artist}</small></div>
+    </div>}
+    {state?.bound && state.available && <div>
+      {state.duration > 0 && <input type="range" min={0} max={state.duration} step={1} aria-label={text('Позиция трека','Track position')}
+        disabled={!state.seek || locked} value={model.target ?? state.position} style={{width:'100%'}}
+        onChange={event=>model.setTarget(event.currentTarget.valueAsNumber)}
+        onPointerUp={event=>void model.run('seek',event.currentTarget.valueAsNumber)}
+        onKeyUp={event=>{if(event.key.startsWith('Arrow') || ['Home','End'].includes(event.key)) void model.run('seek',event.currentTarget.valueAsNumber);}}/>}
+      <div className="edge-media-seek">
+        <button className="edge-media-button" disabled={locked || !state.previous} onClick={()=>void model.run('previous')}>{text('Назад','Previous')}</button>
+        <button className="edge-media-button" disabled={locked || !(state.status==='playing'?state.pause:state.play)}
+          onClick={()=>void model.run(state.status==='playing'?'pause':'play')}>{state.status==='playing'?text('Пауза','Pause'):text('Играть','Play')}</button>
+        <button className="edge-media-button" disabled={locked || !state.next} onClick={()=>void model.run('next')}>{text('Далее','Next')}</button>
+      </div>
     </div>}
     <div className="edge-media-actions">
       <button type="button" className="edge-media-button" disabled={!state?.available || locked || choosing}

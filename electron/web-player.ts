@@ -6,6 +6,7 @@
  * used for the one gesture a page refuses to accept from script — a seek on its bar.
  */
 import type { WebSiteId } from '../src/shared/web-site.js';
+import { cleanQueue, queueRows } from './guest-queue.js';
 import { LOGIC } from './site-selectors.js';
 import type { WebBar, WebControls, WebPoint } from './site-selectors.js';
 
@@ -47,7 +48,8 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return !strictBar && allowUniqueUnscoped && matches.length === 1 ? matches : [];
   };
   const find = (selectors: string[]) => {
-    const hits = matchesInPlayer(selectors).filter(usable);
+    const allHits = matchesInPlayer(selectors).filter(usable);
+    const hits = strictBar ? allHits.filter(el => !allHits.some(other => other !== el && el.contains(other))) : allHits;
     return strictBar && hits.length !== 1 ? null : hits[0] || null;
   };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
@@ -115,13 +117,25 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const aria = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
     if (aria === 'true') return true;
     if (aria === 'false') return false;
+    if (logic.site === 'yandex') {
+      const id = el.getAttribute('data-test-id') || '';
+      if (/^(TRACK_)?(DIS)?LIKE_BUTTON_ACTIVE$/.test(id) || /^(снять|убрать|отменить) /.test(labelOf(el))) return true;
+      if (/^(поставить |мне нравится|не нравится|не рекомендовать|dislike$)/.test(labelOf(el))) return false;
+    }
+    if (logic.site === 'soundcloud' && el.classList.contains('playbackSoundBadge__like')) return el.matches('.sc-button-selected,.m-liked,.m-active') || /^(unlike|убрать|снять)/i.test(labelOf(el));
     if (logic.site === 'soundcloud' && el.classList.contains('sc-button-like')) return el.classList.contains('sc-button-selected');
     if (logic.site === 'youtube') {
-      const status = el.closest('ytmusic-like-button-renderer')?.getAttribute('like-status');
+      const renderer = el.closest('ytmusic-like-button-renderer');
+      const status = renderer?.getAttribute('like-status') || renderer?.likeStatus;
+      if (el.hasAttribute('aria-pressed')) return el.getAttribute('aria-pressed') === 'true';
       if (status === 'LIKE') return true;
       if (status === 'INDIFFERENT' || status === 'DISLIKE') return false;
     }
     if (logic.site === 'apple') {
+      if (/^(undo favorite|remove from favorites|убрать из избранного|удалить из избранного|отменить добавление в избранное)/i.test(labelOf(el))) return true;
+      if (/^(add to favorites|добавить в избранное)/i.test(labelOf(el))) return false;
+      if (/^(remove from favorites|удалить из избранного|убрать из избранного)$/.test(labelOf(el))) return true;
+      if (/^(add to favorites|добавить в избранное)$/.test(labelOf(el))) return false;
       if (labelOf(el) === 'undo favorite') return true;
       if (labelOf(el) === 'favorite') return false;
     }
@@ -150,19 +164,31 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     if (id === 'REPEAT_BUTTON_NO_REPEAT') return 'off';
     if (id === 'REPEAT_BUTTON_REPEAT_CONTEXT') return 'all';
     if (id === 'REPEAT_BUTTON_REPEAT_ONE') return 'one';
+    if (logic.site === 'apple') {
+      if (/^(repeat one|повторять один трек)$/.test(labelOf(el))) return 'one';
+      if (/^(repeat all|повторять все)$/.test(labelOf(el))) return 'all';
+      if (/^(repeat off|повтор отключен)$/.test(labelOf(el))) return 'off';
+    }
     if (logic.site === 'soundcloud') {
-      if (el.classList.contains('m-one')) return 'one';
-      if (el.classList.contains('m-all')) return 'all';
+      if (el.classList.contains('m-one') || el.classList.contains('m-repeat-one')) return 'one';
+      if (el.classList.contains('m-all') || el.classList.contains('m-repeat-all')) return 'all';
+      if (el.matches('.repeatControl:not(.m-active)') && !el.hasAttribute('data-repeat') && !el.hasAttribute('aria-pressed')) return 'off';
       if (el.classList.contains('m-none') || labelOf(el) === 'repeat') return 'off';
     }
     if (logic.site === 'youtube') {
-      const mode = el.getAttribute('repeat-mode') ?? el.closest('ytmusic-player-bar')?.getAttribute('repeat-mode');
+      const player = el.closest('ytmusic-player-bar');
+      const mode = el.getAttribute('repeat-mode') ?? player?.getAttribute('repeat-mode') ?? player?.repeatMode;
+      if (mode === 'REPEAT_MODE_ONE' || mode === 'REPEAT_MODE_ONE_TRACK') return 'one';
+      if (mode === 'REPEAT_MODE_ALL') return 'all';
+      if (mode === 'REPEAT_MODE_OFF' || mode === 'REPEAT_MODE_NONE') return 'off';
+      if (el.matches('.repeat-one, [repeat-one]')) return 'one';
+      if (el.hasAttribute('aria-pressed') && mode == null) return controlPressed(el) ? 'all' : 'off';
       if (mode === 'ONE') return 'one';
       if (mode === 'ALL') return 'all';
       if (mode === 'NONE') return 'off';
       for (const label of modeLabels(el)) {
-        if (['repeat one', 'repeat song', 'повторять трек'].includes(label)) return 'one';
-        if (['repeat all', 'повторять все'].includes(label)) return 'all';
+        if (['repeat one', 'repeat song', 'повторять трек', 'повтор одного трека', 'повторять один трек', 'повтор трека', 'repeat one song'].includes(label)) return 'one';
+        if (['repeat all', 'повторять все', 'повтор всех треков', 'повторять все треки', 'repeat all songs'].includes(label)) return 'all';
         if (['repeat off', 'repeat is off', 'повтор выключен', 'повтор отключен', 'повтор отключён'].includes(label)) return 'off';
       }
     }
@@ -193,9 +219,15 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   const shuffleOf = (el: any): boolean | undefined => {
     const id = el.getAttribute('data-test-id');
-    if (logic.site === 'soundcloud' && el.classList.contains('shuffleControl')) return el.classList.contains('m-shuffling');
+    if (logic.site === 'soundcloud' && el.classList.contains('shuffleControl')) return controlPressed(el) ?? el.classList.contains('m-shuffling');
     if (logic.site === 'youtube') {
-      if (el.hasAttribute('shuffle-on')) return true;
+      const player = el.closest('ytmusic-player-bar');
+      if (typeof player?.shuffleOn === 'boolean') return player.shuffleOn;
+      if (player?.hasAttribute('shuffle-on')) return player.getAttribute('shuffle-on') !== 'false';
+      if (el.hasAttribute('shuffle-on')) return el.getAttribute('shuffle-on') !== 'false';
+      const inner = el.querySelector('button[aria-pressed]');
+      if (inner) return controlPressed(inner);
+      if (el.classList.contains('iron-selected') || el.hasAttribute('active')) return true;
       if (['shuffle', 'перемешать'].includes(labelOf(el)) && controlPressed(el) === undefined) return false;
     }
     if (id === 'SHUFFLE_BUTTON_ON') return true;
@@ -282,7 +314,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const blockedTimecode = nativeTimecode && !usable(nativeTimecode);
   // A role=slider can be a small thumb. The timecode track, not the thumb's box,
   // maps the complete position range to a pointer gesture.
-  const wrapper = logic.site === 'yandex' && progress?.closest('[data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]');
+  const wrapper = logic.site === 'soundcloud' ? progress?.closest('.playbackTimeline__progressWrapper') : logic.site === 'yandex' && progress?.closest('[data-test-id="TIMECODE_SLIDER"], [data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]');
   const bar = wrapper && laidOut(wrapper) && usable(wrapper) && wrapper.getBoundingClientRect().width > progress.getBoundingClientRect().width
     ? wrapper : progress;
   const validBar = bar && bar.getBoundingClientRect().width >= 24 ? bar : null;
@@ -305,9 +337,18 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     && Number.isFinite(nativeTimecode.valueAsNumber) && Number(nativeTimecode.min) === 0
     ? { position: nativeTimecode.valueAsNumber, duration: Number(nativeTimecode.max) } : undefined;
   const observedTime = fromMedia || fromText || fromAria;
-  const time = observedTime || fromRange;
+  const range = strictBar && progress?.matches('input[type="range"]') && Number(progress.max) > 0 && Number(progress.min) === 0
+    ? { duration: Number(progress.max), position: progress.valueAsNumber } : undefined;
+  const time = observedTime || fromRange || range;
   const bars = ['like', 'dislike', 'favorite', 'shuffle', 'repeat'].reduce((map: any, name: string) => {
     const el = logic[name] && logic[name].length ? find(logic[name]) : null;
+    if (logic.site === 'yandex' && (name === 'like' || name === 'dislike')) {
+      const hits = matchesInPlayer(logic[name], false).filter(usable).filter(node => node.matches('button,[role="button"]'));
+      const exact = hits.find(node => name === 'dislike'
+        ? /dislike|не нравится|дизлайк|не рекомендовать/i.test(labelOf(node) + node.getAttribute('data-test-id'))
+        : !/dislike|не нравится|дизлайк|не рекомендовать/i.test(labelOf(node) + node.getAttribute('data-test-id')));
+      if (exact) { map[name] = exact; return map; }
+    }
     if (el) map[name] = el;
     return map;
   }, {});
@@ -317,6 +358,12 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   if (strictBar && bars.like && pressedOf(bars.like) === undefined) delete bars.like;
   if (bars.like && bars.dislike && (bars.like.contains(bars.dislike) || bars.dislike.contains(bars.like))) delete bars.like;
 
+  if (action === 'repost' && logic.site === 'soundcloud') {
+    const button = find(['.playbackSoundBadge button.sc-button-repost', 'button.playbackSoundBadge__repost']);
+    if (!button || button.matches('.sc-button-selected,.m-reposted,[aria-pressed="true"],[aria-checked="true"]')
+      || /^(undo|remove|отменить|удалить)/i.test(labelOf(button))) return false;
+    return click(button);
+  }
   if (action === 'volume' || action === 'mute') {
     // Change only an unambiguous player. A later probe must measure the element,
     // never replay our last request or overwrite a change made on the site.
@@ -335,6 +382,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return false;
     const fraction = Math.max(0, Math.min(1, ratio));
     if (blockedTimecode) return false;
+    if (strictBar && seekableMedia(fraction * (scopedMedia?.duration ?? 0))) {
+      try { scopedMedia.currentTime = fraction * scopedMedia.duration; return true; } catch { /* use native control */ }
+    }
     if (progress?.matches('input[type="range"]')) {
       const min = progress.min ? Number(progress.min) : 0;
       const max = progress.max ? Number(progress.max) : 100;
@@ -352,6 +402,9 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       return true;
     }
     if (time && time.duration > 0 && mediaHandlers?.seekto === true && transportHook('seekto', fraction * time.duration)) return true;
+    if (strictBar && seekableMedia(fraction * (scopedMedia?.duration ?? 0))) {
+      try { scopedMedia.currentTime = fraction * scopedMedia.duration; return true; } catch { /* use the site control */ }
+    }
     if (validBar) return emit(validBar, fraction);
     if (seekableMedia(fraction * (scopedMedia?.duration ?? 0))) {
       try { scopedMedia.currentTime = fraction * scopedMedia.duration; return true; } catch { /* no valid seek */ }
@@ -451,6 +504,26 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   const links = titleNodes.flatMap((node) => [node.closest('a[href]'), ...node.querySelectorAll('a[href]')])
     .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
     .map((anchor) => anchor.href as string);
+  if (strictBar && playerTitle && key(title) === key(playerTitle)) {
+    if (logic.site === 'youtube') {
+      const current = doc.querySelector('ytmusic-player-queue-item[play-button-state="playing"] a[href*="watch?v="], ytmusic-player-queue-item[selected] a[href*="watch?v="]');
+      if (current && key(textFrom(current)) === key(title)) links.push(current.href);
+      const selected = doc.querySelector('ytmusic-player-queue-item[selected], ytmusic-player-queue-item[play-button-state="playing"]');
+      const videoId = selected?.getAttribute('video-id');
+      if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId) && key(textFrom(selected.querySelector('.song-title,.title'))) === key(title))
+        links.push('https://music.youtube.com/watch?v=' + videoId);
+      if (!links.length && location.pathname === '/watch' && activeMedia && metaTitleMatches) links.push(location.href);
+    }
+    if (logic.site === 'apple') {
+      const song = playerTitleNode.closest('.web-chrome-playback-lcd,.player-lcd');
+      const anchors = song?.querySelectorAll('a[href*="/song/"],a[href*="/album/"][href*="i="]');
+      if (anchors?.length === 1 && !links.length) links.push(anchors[0].href);
+    }
+    if (logic.site === 'soundcloud') {
+      const badge = playerTitleNode.closest('.playbackSoundBadge__titleLink');
+      if (badge?.href) links.push(badge.href);
+    }
+  }
   const titleLink = rendered ? rendered.link : [...new Set(links)].length === 1 ? links[0] : undefined;
   // Do not associate a stale Media Session with a different song's heart.
   if (strictBar && (!playerTitle || key(title) !== key(playerTitle))) delete bars.like;
@@ -495,7 +568,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
           if (selected && (selected === artworkUrl(declared) || candidates.some((src: string) => artworkUrl(src) === selected))) addArtwork(selected);
           // A parked guest or a just-mutated IMG may not yet expose its new currentSrc.
           // Only the exact current card may contribute still-declared responsive sources.
-          if (rendered) for (const src of candidates) addArtwork(src);
+          if (rendered || strictBar) for (const src of candidates) addArtwork(src);
           addArtwork(declared);
         }
         const match = /url\((['"]?)([^'")]+)\1\)/u.exec(style.backgroundImage);
@@ -507,10 +580,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     // The previous Media Session can have the exact same title and credits.
     // An identified first-party card without its own art must remain a placeholder.
     if (!rendered && metaTitleMatches && artistsAgree && Array.isArray(meta?.artwork)) {
-      for (const item of meta.artwork.slice(0, 4)) addArtwork(item?.src || '');
+      for (const item of [...meta.artwork].sort((a,b) => (parseInt(b.sizes) || 0) - (parseInt(a.sizes) || 0)).slice(0, 4)) addArtwork(item?.src || '');
     }
   }
   const snapshot: any = {
+    video: logic.site === 'youtube' && media.some(el => el.matches('ytmusic-player video, #movie_player video') && el.videoWidth > 0 && el.videoHeight > 0 && !el.ended),
     host: location.host,
     title,
     titleLink,
@@ -557,7 +631,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
 const logicData = (site: WebSiteId) => JSON.stringify({ ...LOGIC[site], site });
 
 export function webInspectScript(site: WebSiteId) {
-  return `(${guestPage.toString()})(null, null, ${logicData(site)})`;
+  return `(() => { const result = (${guestPage.toString()})(null, null, ${logicData(site)}); if (result?.title) result.queue = (${queueRows.toString()})(${JSON.stringify(site)}, result.title); return result; })()`;
 }
 
 /** Presses the site's own control for an action, without needing the pane on screen. */
@@ -578,6 +652,8 @@ export function webSeekScript(site: WebSiteId, ratio: number) {
 }
 
 export interface WebProbeResult {
+  queue?: string[];
+  video?: boolean;
   host: string;
   titleLink?: string;
   title: string;
@@ -639,6 +715,8 @@ export function readWebProbe(value: unknown): WebProbeResult | undefined {
   const pointControl = (name: string) => point(controls[name]);
   return {
     host,
+    ...(Array.isArray(data.queue) ? { queue: cleanQueue(data.queue) } : {}),
+    ...(data.video === true ? { video: true } : {}),
     ...(typeof data.titleLink === 'string' && data.titleLink.length <= 512 ? { titleLink: data.titleLink } : {}),
     title: bounded(data.title, 200),
     artist: bounded(data.artist, 200),

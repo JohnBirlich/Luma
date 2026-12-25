@@ -509,7 +509,7 @@ export function SettingsPage(props: SettingsProps) {
             <StreamCacheSettings />
             <SettingCard title={t("Локальный профиль")} detail={t("Настройки, обложки и история остаются на устройстве; на Windows исходные аудиофайлы не копируются при добавлении.")}>
               <dl className="settings-storage"><div><dt>{t("Треков с устройства")}</dt><dd>{formatCount(props.localCount, appearance.fullNumbers, t.language)}</dd></div><div><dt>{t("Недавних треков")}</dt><dd>{formatCount(props.recentCount, appearance.fullNumbers, t.language)}</dd></div></dl>
-              <ToggleRow title={t("Запоминать прослушанные треки")} detail={t("Запоминать записи Luma, VK, Spotify и Яндекс Музыки на этом устройстве. При отключении новые записи не добавляются.")} enabled={playback.rememberRecent} change={() => changePlayback({ ...playback, rememberRecent: !playback.rememberRecent })} />
+              <ToggleRow title={t("Запоминать прослушанные треки")} detail={t("Запоминать записи Luma, VK и веб-сервисов на этом устройстве. При отключении новые записи не добавляются.")} enabled={playback.rememberRecent} change={() => changePlayback({ ...playback, rememberRecent: !playback.rememberRecent })} />
               <div className="settings-actions">
                 <button type="button" className="button outline-button" onClick={props.openRecent}>{t("Недавно слушали")}</button>
                 <button type="button" className="button outline-button" disabled={!props.recentCount} onClick={() => setConfirmClear((value) => !value)} aria-expanded={confirmClear}>{t("Очистить историю")}</button>

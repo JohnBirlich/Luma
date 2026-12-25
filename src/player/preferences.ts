@@ -67,15 +67,21 @@ export interface ListeningStats {
   /** Tracks started in the Яндекс Музыка and Spotify guests. */
   yandexListens: number;
   spotifyListens: number;
+  youtubeListens: number;
+  soundcloudListens: number;
+  appleListens: number;
   yandexSeconds: number;
   spotifySeconds: number;
+  youtubeSeconds: number;
+  soundcloudSeconds: number;
+  appleSeconds: number;
   /** Recorded playback time across local and guest players. */
   seconds: number;
   /** ISO date of the first counted listen. */
   since: string;
 }
 
-export const emptyStats: ListeningStats = { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' };
+export const emptyStats: ListeningStats = { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' };
 const readCount = (value: unknown, max: number) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), max) : 0;
 const readSeconds = (value: unknown) =>
@@ -90,8 +96,14 @@ export function readListeningStats(value: unknown): ListeningStats {
     vkListens: readCount(data.vkListens, 10_000_000),
     yandexListens: readCount(data.yandexListens, 10_000_000),
     spotifyListens: readCount(data.spotifyListens, 10_000_000),
+    youtubeListens: readCount(data.youtubeListens, 10_000_000),
+    soundcloudListens: readCount(data.soundcloudListens, 10_000_000),
+    appleListens: readCount(data.appleListens, 10_000_000),
     yandexSeconds: readSeconds(data.yandexSeconds),
     spotifySeconds: readSeconds(data.spotifySeconds),
+    youtubeSeconds: readSeconds(data.youtubeSeconds),
+    soundcloudSeconds: readSeconds(data.soundcloudSeconds),
+    appleSeconds: readSeconds(data.appleSeconds),
     seconds: readSeconds(data.seconds),
     since,
   };

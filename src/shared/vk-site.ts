@@ -44,6 +44,7 @@ export interface VkNowPlaying {
   liked?: boolean; disliked?: boolean;
 }
 export interface VkSiteState {
+  queue?: string[];
   host: string; phase: 'loading' | 'ready' | 'failed' | 'closed'; back: boolean; signIn: boolean; track?: VkNowPlaying;
   /** Timestamp of the latest successful player observation. */
   playbackReadAt?: number;

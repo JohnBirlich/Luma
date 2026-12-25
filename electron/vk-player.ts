@@ -195,7 +195,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
   const likeSelectors = '.top_audio_player_like, .audio_page_player_like, .audio_page_player2_like, .audio_player_btn_like,'
     + ' [data-testid="audio-player-like"], [data-testid="MusicPlayer_Like"], [data-testid="music-player-like"],'
     + ' [class*="Player__like"], [class*="AudioInfo__like"], [class*="player__like"], [class*="_like_button"]';
-  const dislikeSelectors = '.top_audio_player_dislike, .audio_page_player_dislike, .audio_page_player2_dislike,'
+  const dislikeSelectors = '[data-testid="music-player-dislike"], [class*="AudioInfo__dislike"], .top_audio_player_dislike, .audio_page_player_dislike, .audio_page_player2_dislike,'
     + ' [data-testid="audio-player-dislike"], [data-testid="MusicPlayer_Dislike"], [class*="Player__dislike"], [class*="player__dislike"]';
   const likeIcon = /vkuiIcon--(?:like|heart|thumbs_up)(?:_(?:outline|filled|active))?_/i;
   const likeWord = /(?:нравится|понрав|\blike\b|favorite|love)/i;
@@ -218,9 +218,9 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
       /(?:перемеш|вперемешк|в случайном порядке|случайный порядок|слушать по порядку|shuffle)/i, 'svg[class*="vkuiIcon--shuffle"]'),
     repeat: queueControl('.top_audio_player_repeat, .audio_page_player_repeat, .audio_page_player2_repeat, [data-testid="audio-player-repeat"], [class*="Player__repeat"], [class*="player__repeat"]',
       /(?:повтор|зацикл|repeat)/i, 'svg[class*="vkuiIcon--repeat"]'),
-    like: pick(roots, likeSelectors, likeWord, likeIconSelector)
+    like: queueControl(likeSelectors, likeWord, likeIconSelector)
       || findControl(likeWord, likeIcon, dislikedLabel),
-    dislike: pick(roots, dislikeSelectors, dislikedLabel, dislikeIconSelector)
+    dislike: queueControl(dislikeSelectors, dislikedLabel, dislikeIconSelector)
       || findControl(dislikedLabel, /vkuiIcon--(?:dislike|thumbs_down|thumb_down)(?:_(?:outline|filled|active))?_/i),
     favorite: pick(roots, '.audio_page_player2_add, .top_audio_player_add, .audio_page_player_add, [data-testid="audio-player-library"], [data-testid*="library" i], [class*="Player__add"], [class*="player__add"]',
       /^(?:(?:добавить|удалить) аудиозапись|добавить в (?:мою (?:музыку|коллекцию)|аудиозаписи)|удалить из (?:моей музыки|моей коллекции|аудиозаписей)|add to (?:my music|library)|remove from (?:my music|library))$/i),
@@ -261,6 +261,7 @@ function visibleMusicPlayer(action: VkPlaybackAction | 'seek' | null, ratio: num
     // the VK build; all of them are read the same way.
     const kind = icon === 'dislike' ? '(?:dislike|thumbs_down|thumb_down)' : icon === 'like' ? '(?:like|heart|thumbs_up)' : icon;
     if (new RegExp(`vkuiIcon--${kind}(?:_(?:outline|filled|active))?_`, 'i').test(drawn)) return !/outline/i.test(drawn);
+    if (node.getAttribute('data-state') === 'on' || node.getAttribute('data-active') === 'true') return true;
     if (active(node)) return true;
     return /(?:выключить|отключить|убрать|disable|remove)/i.test(label(node));
   };

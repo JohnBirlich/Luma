@@ -108,6 +108,8 @@ export interface WebPlaybackSample {
 }
 
 export interface WebSiteState {
+  queue?: string[];
+  video?: boolean;
   /** The address bar's host, so the panel can say where the guest is. */
   host: string;
   phase: 'loading' | 'ready' | 'failed' | 'closed';
@@ -184,7 +186,7 @@ export type WebSiteAction = WebTransport | WebSwitch | 'play' | 'pause' | 'seek'
 export const readWebAction = (value: unknown): WebSiteAction | undefined =>
   typeof value === 'string' && WEB_ACTIONS.includes(value) ? value as WebSiteAction : undefined;
 
-export interface WebBounds { x: number; y: number; width: number; height: number }
+export interface WebBounds { video?: boolean; x: number; y: number; width: number; height: number }
 
 /**
  * The renderer reports CSS pixels, while a native view is placed in window pixels: the
@@ -236,7 +238,7 @@ export function readWebNowPlaying(value: unknown): WebNowPlaying | undefined {
   const seconds = (input: unknown) => typeof input === 'number' && Number.isFinite(input) && input >= 0 && input < 24 * 3600
     ? Math.round(input * 10) / 10 : undefined;
   const position = seconds(data.position), duration = seconds(data.duration);
-  const link = webTrackLink('spotify', data.link) ?? webTrackLink('yandex', data.link);
+  const link = WEB_SITES.map(site => webTrackLink(site, data.link)).find(Boolean);
   const mark = (input: unknown) => typeof input === 'boolean' ? input : undefined;
   const repeat: 'off' | 'one' | 'all' | undefined = data.repeat === 'off' || data.repeat === 'one' || data.repeat === 'all' ? data.repeat : undefined;
   const volume = typeof data.volume === 'number' && Number.isFinite(data.volume) && data.volume >= 0 && data.volume <= 1
@@ -269,6 +271,19 @@ export function webTrackLink(site: WebSiteId, value: unknown): string | undefine
   let url: URL;
   try { url = new URL(value); } catch { return; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
+  if (site === 'youtube' && ['music.youtube.com','www.youtube.com'].includes(url.hostname) && url.pathname === '/watch') {
+    const id = url.searchParams.get('v');
+    if (id && /^[\w-]{11}$/.test(id)) return 'https://music.youtube.com/watch?v=' + id;
+  }
+  if (site === 'soundcloud' && url.hostname === 'soundcloud.com'
+    && /^\/[\w-]+\/[\w-]+\/?$/.test(url.pathname)
+    && !/^\/(?:you|discover|settings|search|stream|login|oauth|connect|upload|pages|stations|charts|auth|messages)\//i.test(url.pathname)
+    && !/\/(?:sets|likes|reposts|tracks|albums|followers|following)\/?$/i.test(url.pathname)) return url.origin + url.pathname.replace(/\/$/, '');
+  if (site === 'apple' && url.hostname === 'music.apple.com') {
+    if (/^\/[a-z]{2}\/song\/[^/]+\/\d+$/.test(url.pathname)) return url.origin + url.pathname;
+    const id = url.searchParams.get('i');
+    if (/^\/[a-z]{2}\/album\/[^/]+\/\d+$/.test(url.pathname) && id && /^\d+$/.test(id)) return url.origin + url.pathname + '?i=' + id;
+  }
   if (site === 'spotify') {
     if (url.hostname !== 'open.spotify.com') return;
     const id = /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?track\/([a-z\d]{22})\/?$/iu.exec(url.pathname)?.[1];

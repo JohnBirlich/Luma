@@ -93,11 +93,15 @@ const YANDEX: SiteLogic = {
   ],
   // «Нравится» and «Не нравится» are the listener's own marks; the plus is the library.
   like: [
+    'button[data-test-id="LIKE_BUTTON"]', 'button[data-test-id="LIKE_BUTTON_ACTIVE"]', 'button[data-test-id="TRACK_LIKE_BUTTON"]',
+    'button[aria-label="Снять лайк"]', 'button[aria-label="Поставить лайк"]',
     '[data-testid="player-like"]', '[data-testid="player-likes"]', '.player-controls__btn_like',
     `${LABEL('Нравится')}, ${LABEL('Убрать лайк')}, ${LABEL('Мне нравится')}, ${LABEL('Like')}, ${LABEL('Unlike')}`,
     '[class*="PlayerBar"] [class*="like"] button', '[class*="PlayerBar"] button[class*="like"]', '[class*="PlayerBar"] [class*="Like"]',
   ],
   dislike: [
+    'button[data-test-id="DISLIKE_BUTTON"]', 'button[data-test-id="DISLIKE_BUTTON_ACTIVE"]', 'button[data-test-id="TRACK_DISLIKE_BUTTON"]',
+    'button[aria-label="Снять дизлайк"]', 'button[aria-label="Поставить дизлайк"]',
     '[data-testid="player-dislike"]', '.player-controls__btn_dislike',
     `${LABEL('Не нравится')}, ${LABEL('Убрать дизлайк')}, ${LABEL('Dislike')}, ${LABEL('Не рекомендовать')}`,
     '[class*="PlayerBar"] [class*="dislike"] button', '[class*="PlayerBar"] button[class*="dislike"]', '[class*="PlayerBar"] [class*="Dislike"]',
@@ -169,35 +173,35 @@ const SPOTIFY: SiteLogic = {
 const YOUTUBE: SiteLogic = {
   roots: ['ytmusic-player-bar'],
   toggle: ['#play-pause-button'], previous: ['.previous-button'], next: ['.next-button'],
-  progress: ['#progress-bar'], like: ['ytmusic-like-button-renderer #button-shape-like button', 'ytmusic-like-button-renderer #like-button-renderer button', 'ytmusic-like-button-renderer #like-button-renderer:not(:has(button))'],
-  dislike: [], favorite: [], shuffle: ['.shuffle'], repeat: ['.repeat'],
-  title: ['.content-info-wrapper .title', '.middle-controls .title'],
+  progress: ['#progress-bar'], like: ['ytmusic-like-button-renderer #like-button button', 'ytmusic-like-button-renderer #like-button:not(:has(button))', 'ytmusic-like-button-renderer button[aria-label^="Like " i]', 'ytmusic-like-button-renderer button[aria-label^="Нравится" i]', '#like-button-renderer button[aria-pressed]:not([aria-label*="islike"]):not([aria-label*="Не нравится"])', 'ytmusic-like-button-renderer #button-shape-like button', 'ytmusic-like-button-renderer #like-button-renderer button', 'ytmusic-like-button-renderer #like-button-renderer:not(:has(button))'],
+  dislike: [], favorite: [], shuffle: ['.shuffle', '#shuffle', '#shuffle-button'], repeat: ['.repeat', '#repeat', '#repeat-button'],
+  title: ['.content-info-wrapper .title', '.middle-controls .title', '.content-info-wrapper yt-formatted-string.title', '.content-info-wrapper .title a'],
   artist: ['.byline a:first-child'], cover: ['img.image', '.thumbnail-image-wrapper img'],
   elapsed: [], remaining: [],
 };
 
 const SOUNDCLOUD: SiteLogic = {
-  roots: ['.playControls'],
+  roots: ['.playControls', '.playControls__inner', '.playControls__elements'],
   toggle: ['.playControl'], previous: ['.skipControl__previous'], next: ['.skipControl__next'],
-  progress: ['.playbackTimeline__progressWrapper'],
-  like: ['.playbackSoundBadge .sc-button-like'], dislike: [], favorite: [],
+  progress: ['.playbackTimeline__progressWrapper', '.playbackTimeline__progressBackground', '.playbackTimeline [role=slider]'],
+  like: ['.playbackSoundBadge__like', '.playbackSoundBadge .sc-button-like', 'button.playbackSoundBadge__like', '.playbackSoundBadge button[aria-label*="Like"]'], dislike: [], favorite: [],
   shuffle: ['button.shuffleControl'], repeat: ['button.repeatControl'],
   title: ['.playbackSoundBadge__titleLink span[aria-hidden="true"]', '.playbackSoundBadge__titleLink'],
   artist: ['.playbackSoundBadge__lightLink'], cover: ['.playbackSoundBadge__avatar .sc-artwork'],
-  elapsed: ['.playbackTimeline__timePassed span[aria-hidden="true"]'],
-  remaining: ['.playbackTimeline__duration span[aria-hidden="true"]'],
+  elapsed: ['.playbackTimeline__timePassed span[aria-hidden="true"]', '.playbackTimeline__timePassed'],
+  remaining: ['.playbackTimeline__duration span[aria-hidden="true"]', '.playbackTimeline__duration'],
 };
 
 const APPLE: SiteLogic = {
-  roots: ['.chrome-player', '.web-chrome-playback-lcd', '.web-chrome-playback-controls', '.web-chrome', 'amp-chrome-player'],
+  roots: ['.web-chrome-playback', '.web-chrome-playback-lcd__container', '.chrome-player', '.web-chrome-playback-lcd', '.web-chrome-playback-controls', '.web-chrome', 'amp-chrome-player'],
   toggle: ['.playback-play__play', '.playback-play__pause', 'button[data-testid="play-pause"]'],
   previous: ['.skip.previous .skip__button', '.playback-play__previous', 'button[data-testid="previous"]'],
   next: ['.skip.next .skip__button', '.playback-play__next', 'button[data-testid="next"]'],
-  progress: ['.player-lcd input[type="range"]', '.web-chrome-playback-lcd__scrubber input[type="range"]'],
-  like: ['button[data-testid="favorite-button"]', '.web-chrome-playback-lcd button[aria-label="Favorite"]', '.web-chrome-playback-lcd button[aria-label="Undo Favorite"]'],
-  dislike: [], favorite: [], shuffle: ['.playback-play__shuffle', 'button[data-testid="shuffle"]'],
-  repeat: ['.playback-play__repeat', 'button[data-testid="repeat"]'],
-  title: ['.player-lcd__song-name', '.player-lcd__song-name-scroll-inner', '.web-chrome-playback-lcd__song-name', '.web-chrome-playback-lcd__song-name-scroll-inner'],
+  progress: ['.web-chrome-playback-lcd input[type=range]', '.player-lcd [role=slider]', '.web-chrome-playback-lcd [role=slider]', '.player-lcd input[type="range"]', '.web-chrome-playback-lcd__scrubber input[type="range"]'],
+  like: ['.web-chrome-playback-lcd button[aria-label*="избран" i]', '.web-chrome-playback-lcd button[aria-label*="favorite" i]', 'button[data-testid="favorite"]', '.player-lcd button[aria-label="Add to Favorites"]', '.player-lcd button[aria-label="Remove from Favorites"]', '.player-lcd button[aria-label="Favorite"]', '.player-lcd button[aria-label="Undo Favorite"]', '.player-lcd button[aria-label*="избранно"]', 'button[data-testid="favorite-button"]', '.web-chrome-playback-lcd button[aria-label="Favorite"]', '.web-chrome-playback-lcd button[aria-label="Undo Favorite"]'],
+  dislike: [], favorite: [], shuffle: ['button[aria-label*="перемеш" i]', 'button[aria-label*="случайном"]', '.shuffle__button', 'button.shuffle', '.shuffle button', 'button[aria-label*="Shuffle"]', '.playback-play__shuffle', 'button[data-testid="shuffle"]'],
+  repeat: ['button[aria-label*="повтор" i]', '.repeat__button', 'button.repeat', '.repeat button', 'button[aria-label*="Repeat"]', '.playback-play__repeat', 'button[data-testid="repeat"]'],
+  title: ['.web-chrome-playback-lcd [data-testid=song-name]', '.web-chrome-playback-lcd__song-name-scroll-inner a', '.player-lcd [data-testid="song-name"]', '.player-lcd__song-name-scroll-inner a', '.player-lcd__song-name', '.player-lcd__song-name-scroll-inner', '.web-chrome-playback-lcd__song-name', '.web-chrome-playback-lcd__song-name-scroll-inner'],
   artist: ['.player-lcd__sub-copy a:first-child', '.web-chrome-playback-lcd__sub-copy a:first-child'], cover: ['.player-lcd img', '.web-chrome-playback-lcd img'],
   elapsed: [], remaining: [],
 };

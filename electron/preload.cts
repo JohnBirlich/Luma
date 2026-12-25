@@ -94,6 +94,7 @@ const bridge: DesktopBridge = {
     commandTracked: (id, action, fraction, request) => ipcRenderer.invoke('web-site:command-tracked', id, action, fraction, request),
     cancelCommand: (id, requestId) => ipcRenderer.invoke('web-site:command-cancel', id, requestId),
     pause: () => ipcRenderer.invoke('web-site:pause'),
+    repost: (id, link, ru) => ipcRenderer.invoke('web-site:repost', id, link, ru),
     shareLink: (id) => ipcRenderer.invoke('web-site:track-link', id),
     reset: (id) => ipcRenderer.invoke('web-site:reset', id),
     onState: (callback) => {

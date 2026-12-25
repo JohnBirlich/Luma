@@ -149,6 +149,7 @@ export interface DesktopBridge {
     cancelCommand(id: number, requestId: string): Promise<void>;
     /** Silences every open web guest, used when Luma's own playback takes over. */
     pause(): Promise<boolean>;
+    repost?(id: number, link: string, ru: boolean): Promise<boolean | 'cancelled'>;
     shareLink(id: number): Promise<string | undefined>;
     reset(id: number): Promise<boolean>;
     onState(callback: (id: number, state: WebSiteState) => void): () => void;

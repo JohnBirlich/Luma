@@ -34,6 +34,7 @@ import type { WebSiteController } from '../player/useWebSite';
 
 // The strip only keeps music: radio opens from the sidebar shortcut and updates
 // live in Settings, where the release screen already belongs.
+import { ServiceLogo } from './ServiceUI';
 import { readWebSite } from '../shared/web-site';
 
 const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Музыка', yandex: 'Яндекс Музыка', spotify: 'Spotify', youtube: 'YouTube Music', soundcloud: 'SoundCloud', apple: 'Apple Music' } as const;
@@ -169,7 +170,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
         onChange={(event) => setQuery(event.currentTarget.value)} onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)} />{query && <button type="button" className="icon-button" aria-label={t('Очистить поиск')} onClick={() => { setQuery(''); formInput.current?.focus(); }}><X size={14} /></button>}</div></div>}
       <div className="hub-topline"><nav aria-label={t('Разделы на главной')} className="hub-tabs" ref={tabStrip} data-glass-selection={activeTab ?? undefined}>
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((id) => <button type="button" key={id} data-home-tab={id} aria-current={activeTab === id ? 'page' : undefined} onClick={() => selectTab(id)}>{t(TABS[id])}</button>)}
+        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((id) => <button type="button" key={id} data-home-tab={id} aria-current={activeTab === id ? 'page' : undefined} onClick={() => selectTab(id)}><ServiceLogo id={id}/><span data-brand={id}>{t(TABS[id])}</span></button>)}
       </nav><div className="hub-top-actions">
         <button type="button" className="icon-button" disabled={props.busy} onClick={addMusic}
           aria-label={t('Добавить музыку')} title={t('Добавить музыку (Ctrl+O)')}><Plus size={18} aria-hidden="true" /></button>

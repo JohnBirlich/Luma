@@ -41,15 +41,15 @@ export function TitleBar({ openSettings, settingsActive, glass, addMusic, busy, 
     return api.onMaximized(setMaximized);
   }, [api]);
   const windowButtons = api && <div className="window-buttons">
-    <button type="button" onClick={api.minimize} title={t("Свернуть")} aria-label={t("Свернуть")}><Minus size={15} /></button>
-    <button type="button" onClick={api.toggleMaximize} title={maximized ? t("Восстановить окно") : t("Развернуть")} aria-label={maximized ? t("Восстановить окно") : t("Развернуть")}>
+    <button type="button" onClick={() => api.minimize()} title={t("Свернуть")} aria-label={t("Свернуть")}><Minus size={15} /></button>
+    <button type="button" onClick={() => api.toggleMaximize()} title={maximized ? t("Восстановить окно") : t("Развернуть")} aria-label={maximized ? t("Восстановить окно") : t("Развернуть")}>
       {maximized ? <Copy size={13} /> : <Square size={12} />}
     </button>
-    <button type="button" className="window-close" onClick={api.close} title={t("Закрыть окно")} aria-label={t("Закрыть окно")}><X size={16} /></button>
+    <button type="button" className="window-close" onClick={() => api.close()} title={t("Закрыть окно")} aria-label={t("Закрыть окно")}><X size={16} /></button>
   </div>;
   return (
     <header className={`title-bar${api ? ' native-title-bar' : ''}`}>
-      {glass && (windowButtons ?? <span className="mac-lights" aria-hidden="true"><i /><i /><i /></span>)}
+      {glass && windowButtons}
       <div className="wordmark" aria-label={APP_NAME}>
         <div className="brand-mark" aria-hidden="true"><AudioLines size={20} strokeWidth={2.05} /></div>
         <strong>{APP_NAME}</strong>
