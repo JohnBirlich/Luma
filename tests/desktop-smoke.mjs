@@ -1469,9 +1469,9 @@ async function smoke() {
         assert.equal(await run(`window.luma.openOnlineLink(${JSON.stringify(url)}).then(() => false, () => true)`), true);
       }
       // «Обновления» moved to Quick access and Radio opens from the sidebar shortcut,
-      // so the strip keeps the music sections: VK and the two guest web players.
+      // so the strip keeps the music sections: VK and all web players.
       assert.deepEqual(await run(`[...document.querySelectorAll('.hub-tabs button')].map(button => button.textContent)`),
-        ['Для вас', 'Моя музыка', 'VK Музыка', 'Яндекс Музыка', 'Spotify']);
+        ['Для вас', 'Моя музыка', 'VK Музыка', 'Яндекс Музыка', 'Spotify', 'YouTube Music', 'SoundCloud', 'Apple Music']);
       failSouthernFixture = false;
       await click('.catalog-request');
       await waitFor('Retry only retries the failed source and keeps the other results', () => run(`
