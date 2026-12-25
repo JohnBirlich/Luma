@@ -1,10 +1,10 @@
 import type { Repeat } from '../shared/queue.js';
 
 /**
- * The three services Luma drives. Their order is the order the registry falls back
+ * The services Luma drives. Their order is the order the registry falls back
  * to when two of them claim the stage at the same moment.
  */
-export const MUSIC_PROVIDERS = ['vk', 'yandex', 'spotify'] as const;
+export const MUSIC_PROVIDERS = ['vk', 'yandex', 'spotify', 'youtube', 'soundcloud', 'apple'] as const;
 export type MusicProviderId = typeof MUSIC_PROVIDERS[number];
 
 export const readMusicProvider = (value: unknown): MusicProviderId | undefined =>

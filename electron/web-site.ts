@@ -478,6 +478,9 @@ export class WebSites {
       return true;
     }
     if (command === 'browser') {
+      if (guest.site === 'youtube' || guest.site === 'soundcloud' || guest.site === 'apple') {
+        return shell.openExternal(webSiteHome(guest.site)).then(() => true, () => false);
+      }
       const current = contents.getURL();
       if (guest.site !== 'spotify' || this.resetting.has(guest.site) || (!webPlayerUrl(guest.site, current) && !spotifyAppHandoff(current))) return false;
       return shell.openExternal(spotifyBrowserUrl(current)).then(() => true, () => false);
@@ -522,6 +525,11 @@ export class WebSites {
           || (!before.controls.progress && before.mediaSeekable !== true)) return 'unconfirmed';
       }
       const mark = WEB_MARK[command];
+      if (command === 'like' && ['youtube', 'soundcloud', 'apple'].includes(guest.site)) {
+        const shown = guest.state.track;
+        const current = splitCredit(before.title, before.artist);
+        if (!shown || shown.title !== current.title || shown.artist !== current.artist || shown.liked !== before.liked) return 'unconfirmed';
+      }
       const mode = command === 'repeat' || command === 'shuffle';
       if ((mode && !before.controls[command]) || (mark && before[mark] === undefined)
         || (command === 'seek' && (before.duration === undefined || before.duration <= 0))) return 'unconfirmed';
@@ -536,7 +544,7 @@ export class WebSites {
       const script = `(() => { const live = (${snapshotScript}); if (!live) return false;
         if (${checkTrack} && (live.title !== ${JSON.stringify(rawTrack.title)} || live.artist !== ${JSON.stringify(rawTrack.artist)}
           || live.titleLink !== ${JSON.stringify(rawTrack.titleLink)})) return false;
-        if (${mode} && live[${JSON.stringify(mark)}] !== ${JSON.stringify(mark ? before[mark] : undefined)}) return false;
+        if (${mode || command === 'like'} && live[${JSON.stringify(mark)}] !== ${JSON.stringify(mark ? before[mark] : undefined)}) return false;
         if (${checkPlaying} && !live.playbackKnown && !(${command === 'play'} && live.mediaResume)) return false;
         if (${command === 'toggle'} && live.playing !== ${before.playing}) return false;
         if (${command === 'play' || command === 'pause'} && live.playing === ${command === 'play'}) return true;

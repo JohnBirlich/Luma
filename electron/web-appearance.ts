@@ -6,7 +6,7 @@ import type { WebSiteId } from '../src/shared/web-site.js';
  */
 const sheets: Record<WebSiteId, string> = {
   // Preserve the official Yandex overlays and their corresponding dialogs together.
-  yandex: '',
+  yandex: '', youtube: '', soundcloud: '', apple: '',
   spotify: `
     /* Standalone banners only: never hide an official prompt or its close button. */
     [data-testid="premium-banner"], [data-testid="upgrade-button"],

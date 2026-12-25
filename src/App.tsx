@@ -67,7 +67,7 @@ import { useMusicControl } from './player/useMusicControl';
 import { musicErrorText } from './music-control/types';
 import type { ProviderCommandRequest } from './shared/provider-command';
 import { musicCommandFor, servicePlaybackProps } from './player/musicControls';
-import { rememberWebListen, WEB_SITE_CONFIG, webTrackLink } from './shared/web-site';
+import { rememberWebListen, readWebSite, WEB_SITE_CONFIG, webTrackLink } from './shared/web-site';
 import type { WebSiteId } from './shared/web-site';
 import { initialWebPlaybackClock, observeWebSiteSession } from './shared/web-playback-stats';
 import type { WebPlaybackClock } from './shared/web-playback-stats';
@@ -154,7 +154,7 @@ export default function App() {
   const [spotifyChoosing, setSpotifyChoosing] = useState(false);
   const bindClaim = useRef(false);
   const spotify = useEdgeMedia(page === 'player' && homeTab === 'spotify' || spotifyBound ? spotifyBridge : undefined, t.language);
-  const webTab = homeTab === 'yandex' || homeTab === 'spotify' && !spotifyBridge ? homeTab : undefined;
+  const webTab = homeTab === 'spotify' && spotifyBridge ? undefined : readWebSite(homeTab);
   const leaveVkTab = useCallback(() => setHomeTab((tab) => tab === 'vk' ? 'home' : tab), []);
   const leaveWebTab = useCallback((site: NonNullable<typeof webTab>) => setHomeTab((tab) => tab === site ? 'home' : tab), []);
   const vkSite = useVkSite(leaveVkTab);
@@ -225,7 +225,7 @@ export default function App() {
       command: (action, ratio, request) => request ? vkSite.commandTracked(action, ratio, request) : vkSite.command(action, ratio),
       cancel: vkSite.cancelCommand,
       controllable: () => !!freshPlayerState(vkSite.view) },
-    web: { yandex: webPort('yandex'), spotify: spotifyBridge ? browserSpotifyPort : webPort('spotify') },
+    web: { yandex: webPort('yandex'), youtube: webPort('youtube'), soundcloud: webPort('soundcloud'), apple: webPort('apple'),  spotify: spotifyBridge ? browserSpotifyPort : webPort('spotify') },
     local: { playing: () => localTransport.current?.playing() ?? false, pause: () => localTransport.current?.pause() ?? true },
   });
   const { owner, sync: syncPlayback, prepare: prepareSource, prepareLocal, stopAll: stopPlayback } = music;
@@ -361,7 +361,7 @@ export default function App() {
   useEffect(() => {
     if (webTab && !webView && window.luma?.webSite && connected) openWebGuest(webTab);
   }, [webTab, webView, connected, openWebGuest]);
-  const webGuestSite = owner === 'spotify' || owner === 'yandex' ? owner : undefined;
+  const webGuestSite = readWebSite(owner);
   const webPlaybackView = webGuestSite ? webSite.sessions[webGuestSite] : undefined;
   const browserSpotifyActive = webGuestSite === 'spotify' && !!spotifyBridge;
   const webPlaybackState = browserSpotifyActive ? browserSpotifyState() : freshPlayerState(webPlaybackView);
@@ -377,7 +377,7 @@ export default function App() {
       return webRecent === data.webRecent ? data : { ...data, webRecent };
     });
   }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, webListenLink, playback.rememberRecent]);
-  const webStats = useRef<Record<WebSiteId, WebPlaybackClock>>({
+  const webStats = useRef<Record<'yandex' | 'spotify', WebPlaybackClock>>({
     yandex: initialWebPlaybackClock, spotify: initialWebPlaybackClock,
   });
   useEffect(() => {
@@ -471,7 +471,7 @@ export default function App() {
   const vkSnapshot = vkSite.view?.state;
   const spotifySnapshot = webSite.sessions.spotify?.state;
   const yandexSnapshot = webSite.sessions.yandex?.state;
-  useEffect(syncPlayback, [syncPlayback, player.playing, vkSnapshot, spotifySnapshot, yandexSnapshot]);
+  useEffect(syncPlayback, [syncPlayback, player.playing, vkSnapshot, spotifySnapshot, yandexSnapshot, webSite.sessions.youtube?.state, webSite.sessions.soundcloud?.state, webSite.sessions.apple?.state]);
   const vkStats = useRef(initialVkPlaybackStatistics);
   useEffect(() => {
     const { current, starts, milliseconds } = observeVkPlaybackStatistics(vkStats.current,

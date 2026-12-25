@@ -4,7 +4,7 @@ const { contextBridge } = electron;
 
 /** Observe standard media APIs only; no stream addresses, storage, Electron APIs or IPC. */
 function rememberGuestAudio() {
-  if (window.top !== window || location.protocol !== 'https:' || location.port || !['music.yandex.ru', 'music.yandex.com', 'open.spotify.com'].includes(location.hostname)) return;
+  if (window.top !== window || location.protocol !== 'https:' || location.port || !['music.yandex.ru', 'music.yandex.com', 'open.spotify.com', 'music.youtube.com', 'soundcloud.com', 'music.apple.com'].includes(location.hostname)) return;
   const playerPage = () => {
     let path: string;
     try { path = decodeURIComponent(location.pathname); } catch { return false; }

@@ -16,7 +16,8 @@ import { MusicStateManager } from './state-manager.js';
 import type { MusicStateEvent } from './state-manager.js';
 import { NO_CAPABILITIES, supportsFeature } from './types.js';
 import type { MusicCapabilities, MusicCommand, MusicFeature, MusicProviderId, MusicResult, MusicState } from './types.js';
-import type { WebSiteId } from '../shared/web-site.js';
+import { createWebAdapter } from './adapters/web.js';
+import { WEB_SITES, type WebSiteId } from '../shared/web-site.js';
 
 export interface MusicControlPorts {
   /** Present while a VK guest exists; the pane's own preload call is the only way out. */
@@ -75,14 +76,16 @@ export class MusicControl {
       this.detach('vk');
     }
     this.local = ports.local;
-    for (const site of ['spotify', 'yandex'] as const) {
+    for (const site of WEB_SITES) {
       const port = ports.web?.[site];
       if (port === this.web.get(site)) continue;
       this.detach(site);
       this.web.delete(site);
       if (port) {
         this.web.set(site, port);
-        this.registry.register(site === 'spotify' ? createSpotifyAdapter(port) : createYandexAdapter(port));
+        this.registry.register(site === 'spotify' ? createSpotifyAdapter(port)
+          : site === 'yandex' ? createYandexAdapter(port)
+          : createWebAdapter(site, port, ['play', 'pause', 'previous', 'next', 'seek', 'volume', 'mute', 'shuffle', 'repeat', 'like']));
       }
     }
   }

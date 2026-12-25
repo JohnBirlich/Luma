@@ -6,7 +6,7 @@ import type { PlaybackSource } from '../music-control/playback-coordinator';
 
 type Sources = MusicControlPorts;
 
-/** The three guests and the local deck stay independently addressable, even while parked. */
+/** The guests and the local deck stay independently addressable, even while parked. */
 export function useMusicControl(source: Sources) {
   const latest = useRef(source);
   latest.current = source;
@@ -14,7 +14,7 @@ export function useMusicControl(source: Sources) {
   const [owner, setOwner] = useState<PlaybackSource>('local');
 
   const [ports] = useState<MusicControlPorts>(() => {
-    const web = (site: 'spotify' | 'yandex') => ({
+    const web = (site: WebAdapterPort['site']) => ({
       site,
       state: () => latest.current.web?.[site]?.state(),
       command: (...args: Parameters<WebAdapterPort['command']>) =>
@@ -29,7 +29,7 @@ export function useMusicControl(source: Sources) {
         cancel: (requestId) => latest.current.vk?.cancel?.(requestId),
         controllable: () => latest.current.vk?.controllable() ?? false,
       },
-      web: { spotify: web('spotify'), yandex: web('yandex') },
+      web: { spotify: web('spotify'), yandex: web('yandex'), youtube: web('youtube'), soundcloud: web('soundcloud'), apple: web('apple') },
       local: { playing: () => latest.current.local?.playing() ?? false, pause: () => latest.current.local?.pause() ?? true },
     };
   });
