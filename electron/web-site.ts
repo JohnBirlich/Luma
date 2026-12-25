@@ -1,4 +1,4 @@
-import { session, shell, WebContentsView } from 'electron';
+import { dialog, session, shell, WebContentsView } from 'electron';
 import type { BrowserWindow, Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -334,6 +334,19 @@ export class WebSites {
     const guest = this.find(owner, id);
     if (!guest || guest.view.webContents.isDestroyed()) return false;
     const box = readWebBounds(bounds, guest.owner.webContents.getZoomFactor());
+    if (guest.site === 'youtube' && this.playerPage(guest)) {
+      const video = !!box && foreground !== false && (bounds as {video?:boolean})?.video === true && guest.state.video;
+      // Reuse the official player, including its controls. Never create a second stream.
+      void guest.view.webContents.executeJavaScript(`(() => {
+        if (location.hostname !== 'music.youtube.com') return;
+        document.getElementById('luma-stage-style')?.remove();
+        if (!${!!video} || !document.querySelector('ytmusic-player video, #movie_player video')) return;
+        const style = document.createElement('style');
+        style.id = 'luma-stage-style';
+        style.textContent = 'ytmusic-player-page:not([hidden]) ytmusic-player {position:fixed!important; inset:0!important; width:100vw!important; height:100vh!important; z-index:100!important; background:black}';
+        document.head.append(style);
+      })()`).catch(() => {});
+    }
     if (foreground === false || !box) {
       guest.shown = false;
       // Leaving the pane is not a pause: the service keeps its sound until the user stops it.
@@ -661,6 +674,27 @@ export class WebSites {
     } finally { this.resetting.delete(site); }
   }
 
+  async repost(owner: BrowserWindow, id: unknown, link: unknown, ru: unknown) {
+    const guest = this.find(owner, id);
+    if (!guest || guest.site !== 'soundcloud' || !this.playerPage(guest) || !link ||
+        guest.state.track?.link !== link || webTrackLink('soundcloud', link) !== link) return false;
+    const generation = guest.documentGeneration;
+    const answer = await dialog.showMessageBox(owner, {
+      type: 'question', message: ru === true ? 'Сделать репост в SoundCloud?' : 'Repost on SoundCloud?',
+      detail: String(link), buttons: ru === true ? ['Отмена','Репост'] : ['Cancel','Repost'], defaultId: 0, cancelId: 0
+    });
+    if (answer.response !== 1) return 'cancelled';
+    if (this.find(owner,id) !== guest || generation !== guest.documentGeneration || !this.playerPage(guest)) return false;
+    const script = `(() => {
+      const current = (${webInspectScript('soundcloud')});
+      if (!current?.titleLink) return false;
+      const url = new URL(current.titleLink);
+      if (url.origin + url.pathname.replace(/\\/$/, '') !== ${JSON.stringify(link)}) return false;
+      return (${webActionScript('soundcloud','repost')});
+    })()`;
+    return await guest.view.webContents.executeJavaScript(script, true).catch(() => false) === true;
+  }
+
   /** Re-check the current title link at copy time; never hand back the guest's tab URL. */
   async shareLink(owner: BrowserWindow, id: unknown) {
     const guest = this.find(owner, id);
@@ -733,7 +767,7 @@ export class WebSites {
       this.publishSite(guest);
       const cover = this.prepareCover(guest, result, { ...credit, link, duration: result.duration });
       // A new track and its placeholder or validated cover travel in the same IPC state.
-      this.publish(guest, { track, cover, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
+      this.publish(guest, { track, cover, queue: result.queue, video: result.video, playbackPlaying, playbackReadAt: Date.now(), playbackCanPause: canPause, sample });
       // A page that answers with a track is loaded, whatever an earlier event claimed.
       if (guest.state.phase !== 'ready') this.publish(guest, { phase: 'ready', error: undefined });
       return result;

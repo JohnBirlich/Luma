@@ -5,7 +5,8 @@ import { formatCount } from '../shared/customization';
 import type { ListeningStats } from '../player/preferences';
 import { webSessionStatus } from '../shared/web-playback-stats';
 import type { WebStatisticsSession } from '../shared/web-playback-stats';
-import type { WebSiteId } from '../shared/web-site';
+import { ServiceLogo } from './ServiceUI';
+import { WEB_SITES, WEB_SITE_CONFIG, type WebSiteId } from '../shared/web-site';
 
 const WEB_STATUS_LABEL = {
   closed: 'Сессия не открыта',
@@ -54,18 +55,16 @@ export function Statistics({ data }: { data: StatisticsData }) {
     const date = new Date(data.stats.since);
     return Number.isNaN(date.getTime()) ? undefined : new Intl.DateTimeFormat(t.language, { day: '2-digit', month: 'long', year: 'numeric' }).format(date);
   }, [data.stats.since, t.language]);
-  const total = data.stats.localListens + data.stats.vkListens + data.stats.yandexListens + data.stats.spotifyListens;
+  const total = data.stats.localListens + data.stats.vkListens + WEB_SITES.reduce((sum, id) => sum + data.stats[`${id}Listens`], 0);
   const groups: Array<{ icon: typeof Headphones; label: string; rows: Array<[string, string]> }> = [
     {
       icon: Headphones, label: t('Прослушано'), rows: [
         [t('Локальные треки'), number(data.stats.localListens)],
         [t('Треки из VK Музыки'), number(data.stats.vkListens)],
-        [t('Треки из Spotify'), number(data.stats.spotifyListens)],
-        [t('Треки из Яндекс Музыки'), number(data.stats.yandexListens)],
+        ...WEB_SITES.map((id): [string, string] => [t('Треки из {0}', id === 'yandex' ? t('Яндекс Музыки') : WEB_SITE_CONFIG[id].label), number(data.stats[`${id}Listens`])]),
         [t('Всего треков'), number(total)],
         [t('Время в плеере'), duration(seconds, t.language)],
-        [t('Время в Spotify'), duration(data.stats.spotifySeconds, t.language)],
-        [t('Время в Яндекс Музыке'), duration(data.stats.yandexSeconds, t.language)],
+        ...WEB_SITES.map((id): [string, string] => [t('Время в {0}', id === 'yandex' ? t('Яндекс Музыке') : WEB_SITE_CONFIG[id].label), duration(data.stats[`${id}Seconds`], t.language)]),
         ...(since ? [[t('Считаем с'), since] as [string, string]] : []),
       ],
     },
@@ -81,7 +80,7 @@ export function Statistics({ data }: { data: StatisticsData }) {
       icon: History, label: t('История'), rows: [
         [t('Записи локальной истории'), number(data.recentCount)],
         [t('Записи VK Музыки'), number(data.vkRecentCount)],
-        [t('Записи Яндекс Музыки и Spotify'), number(data.webRecentCount)],
+        [t('Записи веб-сервисов'), number(data.webRecentCount)],
       ],
     },
   ];
@@ -98,12 +97,12 @@ export function Statistics({ data }: { data: StatisticsData }) {
     <section className="statistics-group statistics-accounts" aria-label={t('Аккаунты')}>
       <header><UserRound size={17} aria-hidden="true" /><h3>{t('Аккаунты')}</h3></header>
       <dl>
-        <div><dt>{t('Аккаунт VK')}</dt><dd><span className={`account-state ${data.accounts.vk ? 'is-on' : 'is-off'}`}><i aria-hidden="true" />
+        <div><dt><ServiceLogo id="vk"/> <span data-brand="vk">VK</span></dt><dd><span className={`account-state ${data.accounts.vk ? 'is-on' : 'is-off'}`}><i aria-hidden="true" />
           {data.accounts.vk ? data.accounts.vkName ?? t('Подключено') : t('Не подключено')}</span></dd></div>
-        {(['spotify', 'yandex'] as const).map((site) => {
+        {WEB_SITES.map((site) => {
           const status = webSessionStatus(data.accounts.web[site]);
           return <div key={site}>
-            <dt>{t(site === 'spotify' ? 'Веб-сессия Spotify' : 'Веб-сессия Яндекс Музыки')}</dt>
+            <dt><ServiceLogo id={site}/> <span data-brand={site}>{t(WEB_SITE_CONFIG[site].label)}</span></dt>
             <dd><span className={`account-state ${status === 'failed' ? 'is-off' : 'is-later'}`}><i aria-hidden="true" />
               {t(WEB_STATUS_LABEL[status])}</span></dd>
           </div>;

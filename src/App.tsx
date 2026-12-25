@@ -29,6 +29,7 @@ import type { WebSiteState } from './shared/web-site';
 import type { WebAdapterPort } from './music-control/adapters/web';
 import { NowPlayingDialog } from './components/NowPlayingOptions';
 import { PlayerBar } from './components/PlayerBar';
+import { ServiceQueue } from './components/ServiceUI';
 import { QueuePanel } from './components/QueuePanel';
 import { containQueueFocus } from './player/queueFocus';
 import { SettingsPage } from './components/Settings';
@@ -67,7 +68,7 @@ import { useMusicControl } from './player/useMusicControl';
 import { musicErrorText } from './music-control/types';
 import type { ProviderCommandRequest } from './shared/provider-command';
 import { musicCommandFor, servicePlaybackProps } from './player/musicControls';
-import { rememberWebListen, readWebSite, WEB_SITE_CONFIG, webTrackLink } from './shared/web-site';
+import { rememberWebListen, readWebSite, WEB_SITE_CONFIG, WEB_SITES, webTrackLink } from './shared/web-site';
 import type { WebSiteId } from './shared/web-site';
 import { initialWebPlaybackClock, observeWebSiteSession } from './shared/web-playback-stats';
 import type { WebPlaybackClock } from './shared/web-playback-stats';
@@ -149,7 +150,8 @@ export default function App() {
   const [page, setPage] = useState<Page>(boot.playback.startPage === 'local' ? 'library' : boot.playback.startPage);
   const [homeTab, setHomeTab] = useState<HomeTab>('home');
   const [homeQuery, setHomeQuery] = useState('');
-  const spotifyBridge = window.luma?.edgeMedia;
+  const [spotifyEmbedded, setSpotifyEmbedded] = useState(false);
+  const spotifyBridge = spotifyEmbedded ? undefined : window.luma?.edgeMedia;
   const [spotifyBound, setSpotifyBound] = useState(false);
   const [spotifyChoosing, setSpotifyChoosing] = useState(false);
   const bindClaim = useRef(false);
@@ -377,16 +379,17 @@ export default function App() {
       return webRecent === data.webRecent ? data : { ...data, webRecent };
     });
   }, [webListening, webTrackTitle, webTrackArtist, webGuestSite, webListenCover, webListenLink, playback.rememberRecent]);
-  const webStats = useRef<Record<'yandex' | 'spotify', WebPlaybackClock>>({
+  const webStats = useRef<Record<typeof WEB_SITES[number], WebPlaybackClock>>({
     yandex: initialWebPlaybackClock, spotify: initialWebPlaybackClock,
+    youtube: initialWebPlaybackClock, soundcloud: initialWebPlaybackClock, apple: initialWebPlaybackClock,
   });
   useEffect(() => {
-    for (const site of ['spotify', 'yandex'] as const) {
+    for (const site of WEB_SITES) {
       const { clock, starts, milliseconds } = observeWebSiteSession(webStats.current[site], webSite.sessions[site]);
       webStats.current[site] = clock;
       if (!starts && !milliseconds) continue;
-      const listens = site === 'yandex' ? 'yandexListens' : 'spotifyListens';
-      const time = site === 'yandex' ? 'yandexSeconds' : 'spotifySeconds';
+      const listens = `${site}Listens` as const;
+      const time = `${site}Seconds` as const;
       const seconds = milliseconds / 1_000;
       setPreferences((data) => ({ ...data, stats: { ...data.stats,
         [listens]: data.stats[listens] + starts, [time]: data.stats[time] + seconds,
@@ -596,7 +599,7 @@ export default function App() {
   const playbackError = remoteEngaged ? '' : player.error;
   const queued = useMemo(() => queue.order.flatMap((id) => byId.get(id) ?? []), [queue.order, byId]);
   const queuedDuration = useMemo(() => queued.reduce((sum, track) => sum + track.duration, 0), [queued]);
-  const upcoming = useMemo(() => upcomingIds(queue).flatMap((id) => byId.get(id) ?? []), [queue, byId]);
+  const upcoming = useMemo(() => upcomingIds(queue).flatMap((id) => byId.get(id) ?? []).slice(0, 10), [queue, byId]);
   const visibleNotice = notice && (notice.error || playback.successNotices) ? notice : undefined;
   const noticeDetail = visibleNotice?.detail && noticeText(t, visibleNotice.detail);
 
@@ -1266,6 +1269,7 @@ export default function App() {
     if (browserSpotifyActive) void disconnectSpotify();
     else if (webGuestSite) webSite.closeFor(webGuestSite);
   };
+  const serviceId = remoteEngaged ? owner : undefined;
   const returnToSite = vkEngaged ? returnToVk : webEngaged ? showWebTab : returnToVk;
   const openRadio = useCallback(() => {
     navigate('player');
@@ -1425,6 +1429,13 @@ export default function App() {
     if (url) openVk(url);
   }, [openVk]);
   const openEqualizer = () => setShowEqualizer(true);
+  const remoteRows = vkEngaged ? vkSnapshot?.queue : webPlaybackView?.state.queue;
+  const serviceQueue = remoteEngaged ? <ServiceQueue rows={remoteRows ?? []} open={returnToSite}/> : undefined;
+  const repost = webEngaged && webGuestSite === 'soundcloud' && webLink && shareWebId !== undefined ? async () => {
+    const result = await window.luma?.webSite?.repost?.(shareWebId, webLink, t.language === 'ru').catch(() => false);
+    if (!result) setNotice({ message: t.language === 'ru' ? 'Кнопка репоста недоступна. Откройте трек в SoundCloud.' : 'Repost unavailable. Open the track in SoundCloud.' });
+  } : undefined;
+  const serviceShare = remoteEngaged && (vkLink || webLink) ? shareSite : undefined;
   const toggleQueue = () => setQueueOpen((open) => !open);
   const changeAppearance = (appearance: Appearance) => setPreferences((data) => ({
     ...data, appearance: appearance.theme === 'macos' && appearance.macosWidgetEffect === undefined
@@ -1531,7 +1542,7 @@ export default function App() {
       {!widget && <TitleBar glass={glass} openSettings={openSettings} settingsActive={page === 'settings'} addMusic={choose} busy={working || !ready}
         openRadio={openRadio} radioActive={radioActive} />}
       {!widget && (<Sidebar page={page} navigate={navigate} openRadio={openRadio} radioActive={radioActive} openUpdates={openUpdates} updatesActive={updatesActive} updateAvailable={updateAvailable} addMusic={choose} busy={working || !ready} count={collection.length} favoriteCount={favorites.length}
-        fullNumbers={appearance.fullNumbers} queued={queued.length} queueOpen={queueOpen} toggleQueue={toggleQueue} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
+        fullNumbers={appearance.fullNumbers} queued={remoteEngaged ? remoteRows?.length ?? 0 : queued.length} queueOpen={queueOpen} toggleQueue={toggleQueue} openEqualizer={openEqualizer} eqEnabled={preferences.equalizer.enabled}
         compact={appearance.compactSidebar} toggleCompact={toggleCompact} />)}
       <main className={`main-pane${vkVisible ? ' vk-pane' : ''}${webVisible ? ' web-pane' : ''}`} ref={scrollArea}
         data-dock-underlay={!widget && !vkVisible && !webVisible ? '' : undefined}
@@ -1547,18 +1558,18 @@ export default function App() {
             searchHistory={preferences.searchHistory} rememberSearch={rememberQuery} clearSearchHistory={clearSearchHistory}
             currentId={queue.currentId} playing={transportPlaying} connected={connected} motion={appearance.motion} visible={homeVisible}
             vkSite={vkVisible ? vkSite : undefined} closeVk={closeVk} searchVk={window.luma?.vkSite ? searchVk : undefined}
-            webSite={webSite.view ? webSite : undefined} closeWebSite={closeWebSite}
+            webSite={webVisible ? webSite : undefined} closeWebSite={() => { if (homeTab === 'spotify') setSpotifyEmbedded(false); closeWebSite(); }}
             busy={working || !ready} play={playTrack} playMix={playAll} playCatalog={playCatalog} chooseOnline={chooseOnline}
             stationIds={stationIds} saveStation={saveStation} tuneDiscoveredStation={tuneDiscoveredStation} loading={!!player.loading}
             playlists={preferences.playlists} playlistTracks={byId} savePlaylist={savePlaylist} removePlaylist={removePlaylist} openPlaylistImport={() => setImportPlaylist(true)}
             openLibrary={goToLibrary} addMusic={choose} openMusicLink={() => setMusicDialog({})}
             sharePlaylist={sharePlaylist} seedFavorites={seedFavorites} openFavorites={() => navigate('favorites')}
-            spotifySource={spotifyBridge && <SpotifySourcePicker model={spotify} choosing={spotifyChoosing}
+            spotifySource={spotifyBridge && <SpotifySourcePicker embedded={()=>setSpotifyEmbedded(true)} model={spotify} choosing={spotifyChoosing}
               open={() => void spotifyBridge.openSpotify().catch(() => setNotice({ message: 'Не удалось открыть Spotify.', error: true }))}
               select={() => void chooseSpotifyTrack()} disconnect={() => void disconnectSpotify()} />}
-            nowPlaying={<NowPlayingCard siteControls={remoteEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
+            nowPlaying={<NowPlayingCard serviceId={serviceId} siteControls={remoteEngaged ? displayControls : undefined} track={displayTrack} tint={tint} appearance={effectiveAppearance} disliked={dislikedIds} toggleDislike={toggleDislike}
               playing={remoteEngaged ? displayPlaying : player.playing} loading={!remoteEngaged && !!player.loading} position={queue.order.indexOf(current?.id ?? '') + 1}
-              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} shareSite={vkLink || webLink ? shareSite : undefined}
+              count={queue.order.length} toggle={togglePlayback} canToggle={displayControls.canToggle} shareTrack={shareTrack} repost={repost} shareSite={vkLink || webLink ? shareSite : undefined}
               closeSourceLabel={browserSpotifyActive ? (t.language === 'ru' ? 'Отключить управление Spotify' : 'Disconnect Spotify controls') : undefined} openVk={returnToSite} closeVk={vkEngaged ? closeVk : webEngaged ? closeWebPlayback : closeVk}
               favorite={!!current && (live ? stationIds : favoriteIds).has(current.id)} toggleFavorite={toggleFavorite} openAppearance={() => setShowAppearance(true)}
               openPresentation={showPresentation} openKaraoke={showKaraoke} sleepActive={sleepDeadline !== undefined} openSleepTimer={() => openSettings('playback')} sceneVisible={page === 'player' && !widget && !presentationOpen && !modalOpen}
@@ -1615,13 +1626,14 @@ export default function App() {
       </main>
       {!widget && (queueOpen || queueExiting) && <>
         <button type="button" className="queue-scrim" onClick={closeQueue} tabIndex={-1} aria-hidden="true" />
-        <QueuePanel exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queuedDuration} playing={player.playing} foreignPlayback={remoteEngaged}
+        <QueuePanel serviceQueue={serviceQueue} exiting={queueExiting} modal={queueModal} active={current} upcoming={upcoming} count={queued.length} fullNumbers={appearance.fullNumbers} duration={queuedDuration} playing={player.playing} foreignPlayback={remoteEngaged}
           close={closeQueue} play={(id) => playTrack(id, true)} remove={removeQueued} move={(from, to) => commit(moveUpcoming(queueRef.current, from, to))} goToLibrary={goToLibrary} />
       </>}
       {widget ? <DesktopWidget macos={glass} track={displayTrack} tint={sampledTone} appearance={effectiveAppearance} playing={displayPlaying} sample={remoteEngaged ? undefined : player.readSpectrum} controls={displayControls} pending={widgetPending} restore={() => { void changeWidget(false); }} />
-      : <PlayerBar {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock} glassOptics={liquid}
+      : <PlayerBar repost={repost} serviceId={serviceId} shareSite={serviceShare} {...displayControls} track={displayTrack} classic={!glass && appearance.classicDock} glassOptics={liquid}
         goToPlayer={() => { navigate('player'); scrollArea.current?.scrollTo({ top: 0 }); }} openPresentation={showPresentation} openKaraoke={showKaraoke} queueOpen={queueOpen} toggleQueue={toggleQueue} />}
-      {presentationKind && displayTrack && !widget && <FullscreenPlayer {...displayControls} karaoke={karaokeOpen} lyrics={lyrics} clock={player.playing ? position : undefined}
+      {presentationKind && displayTrack && !widget && <FullscreenPlayer repost={repost} serviceId={serviceId} shareSite={serviceShare} serviceQueue={serviceQueue}
+        videoView={webGuestSite === 'youtube' && webPlaybackView?.state.video ? {id:webPlaybackView.id,layout:webSite.layout} : undefined} {...displayControls} karaoke={karaokeOpen} lyrics={lyrics} clock={player.playing ? position : undefined}
         karaokeStyle={preferences.karaokeStyle} changeKaraokeStyle={(karaokeStyle) => setPreferences((data) => ({ ...data, karaokeStyle }))}
         toggleKaraoke={karaokeOpen ? showPresentation : showKaraoke} upcoming={upcoming} playUpcoming={playTrack} autoNext={playback.autoNext} stage={presentationStage} track={displayTrack} tint={tint} appearance={effectiveAppearance}
         sourceName={displayTrack && 'sourceName' in displayTrack ? displayTrack.sourceName : undefined}

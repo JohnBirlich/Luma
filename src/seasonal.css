@@ -1,0 +1,87 @@
+/* Keep platform labels legible against light and dark surfaces. */
+[data-brand=vk] { --ink:#67b4ff; --day:#0057ba }
+[data-brand=yandex] { --ink:#ffd443; --day:#875200 }
+[data-brand=spotify] { --ink:#36df80; --day:#006932 }
+[data-brand=youtube] { --ink:#ff7378; --day:#bc0021 }
+[data-brand=soundcloud] { --ink:#ff9058; --day:#ac3900 }
+[data-brand=apple] { --ink:#ffa0c4; --day:#a62769 }
+.app-shell [data-brand] { color:var(--ink,inherit) }
+.app-shell[data-theme=macos] [data-brand] { color:var(--day,inherit) }
+.app-shell [data-brand=apple] {
+  background:linear-gradient(110deg,var(--ink),#c6a9ff,#75daff);
+  background-clip:text; color:transparent;
+}
+.app-shell[data-theme=macos] [data-brand=apple] { background-image:linear-gradient(110deg,#b11e51,#753098,#005fa6); color:transparent }
+@media (forced-colors:active) { .app-shell [data-brand] { color:CanvasText!important } }
+.app-shell .hub-tabs button[aria-current]:has(.service-logo) { background:var(--raised-bg); border-color:var(--accent-border) }
+.statistics-accounts dt { display:flex; align-items:center; gap:6px }
+[data-theme=newyear], [data-theme-choice=newyear] { --vista:url('./assets/newyear.svg') }
+[data-theme=forest], [data-theme-choice=forest] { --vista:url('./assets/forest.svg') }
+[data-theme=galaxy], [data-theme-choice=galaxy] { --vista:url('./assets/galaxy.svg') }
+.theme-option:is([data-theme-choice=newyear],[data-theme-choice=forest],[data-theme-choice=galaxy]) .theme-option-preview>span:nth-child(2) {
+  background:var(--vista) right center/cover;
+}
+.app-shell:is([data-theme=newyear],[data-theme=forest],[data-theme=galaxy]) {
+  & .hub-hero, & .statistics-hero {
+    background:linear-gradient(90deg,#090e1dd9,transparent 95%),var(--vista) right center/cover;
+    color:#fff;
+  }
+  & .hub-hero>.scene-mix-flow { display:none }
+  & .sidebar { background:linear-gradient(var(--side-bg, var(--panel-bg)) 25%,#09121ac9),var(--vista) 80% bottom/auto 220px no-repeat }
+  & .hub-heading h1, & .immersive-meta h1 { font-family:var(--display) }
+  & .player-bar { border-top:1px solid var(--accent-border) }
+  & .nav-item[aria-current=page] { background:var(--accent-fill); color:var(--accent-light) }
+}
+.app-shell[data-theme=newyear] {
+  --display:'Trebuchet MS','Segoe UI',sans-serif;
+  background:radial-gradient(circle,#d4e8ff40 1px,transparent 1.6px) 0 0/54px 54px,radial-gradient(circle,#d4e8ff33 1px,transparent 2px) 22px 15px/83px 81px,linear-gradient(155deg,#254667,#0c1835 68%);
+  & .hub-heading h1 { font-style:italic; color:#fff1cf; text-shadow:0 3px #943548 }
+  & .hub-heading h1::after { content:' ❄'; color:#b5edff; font-size:.62em; text-shadow:none }
+  & :is(.hub-hero,.statistics-group,.home-pick,.hub-search) { border-radius:22px; box-shadow:inset 0 2px 0 #e1faff82,0 8px 20px #071a354d }
+  & .player-bar { background:linear-gradient(110deg,#152949,#233659 68%,#492640); border-top:2px solid #e8c78d }
+  & .play-button { background:linear-gradient(#ec536b,#a51232); color:white; box-shadow:0 0 0 2px #ffdb95,0 0 16px #ffb53b63 }
+  & .immersive-art>.artwork { outline:4px double #ffe2a8; outline-offset:6px }
+  & .nav-item[aria-current=page] { background:#912845; color:#fff6db; border-radius:20px }
+}
+.app-shell[data-theme=forest] {
+  --display:Georgia,'Times New Roman',serif;
+  background:radial-gradient(ellipse at 82% 0,#294936,transparent 58%),#0f211b;
+  & .hub-heading h1, & .immersive-meta h1 { font-weight:normal; letter-spacing:-.03em; color:#ffdfaf }
+  & :is(.hub-hero,.statistics-hero) { border-radius:12px 64px 12px 36px }
+  & :is(.home-pick,.statistics-group,.hub-search,.nav-item,.hub-tabs button) { border-radius:16px 3px; border-color:#cabe8436 }
+  & .player-bar { background:linear-gradient(100deg,#152a21,#233f31); box-shadow:inset 0 3px #152b22,inset 0 4px #aa995146 }
+  & .play-button { border-radius:50% 12% 50% 12%; box-shadow:0 4px 12px #05190e }
+  & .immersive-art>.artwork { box-shadow:0 0 0 6px #173a2d,0 0 0 7px #caa870,0 12px 50px #031b11 }
+  & .nav-item[aria-current=page] { border-left:3px solid #efc68b }
+}
+.app-shell[data-theme=galaxy] {
+  --display:'Bahnschrift','Segoe UI',sans-serif;
+  background:radial-gradient(circle,#cfaefe59 1px,transparent 1.5px) 0 0/67px 71px,radial-gradient(ellipse at 68% 0,#362158,transparent 60%),#0c0b21;
+  & :is(.overline,.nav-label,.hub-hero-kicker,.statistics-group h3) { font-family:Consolas,monospace; text-transform:uppercase; letter-spacing:.12em; color:#a0f4ff }
+  & :is(.hub-hero,.home-pick,.statistics-group,.nav-item,.hub-tabs button,.hub-search) { border-radius:3px; border-color:#917bea66 }
+  & .hub-hero { clip-path:polygon(0 0,95% 0,100% 24px,100% 100%,0 100%) }
+  & .hub-heading h1 { letter-spacing:.04em; text-shadow:0 0 24px #9770ff99 }
+  & .player-bar { background:linear-gradient(90deg,#17152f,#242047,#0c172d); box-shadow:0 -1px #8454ff,0 -8px 24px #713cff20 }
+  & .play-button { border-radius:12px; box-shadow:0 0 22px #53eaff7a }
+  & .immersive-art>.artwork { box-shadow:0 0 0 1px #a887ff,0 0 46px #8f55ff88 }
+  & .nav-item[aria-current=page] { box-shadow:inset 3px 0 #7fe6ff; background:linear-gradient(90deg,#20415f,#322450) }
+}
+
+/* Native controls need their entire hit targets excluded from the drag region. */
+.app-shell[data-layout=glass] .native-title-bar .window-buttons {
+  position:relative; isolation:isolate; z-index:4; pointer-events:auto; gap:0;
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+.app-shell[data-layout=glass] .window-buttons button {
+  -webkit-app-region:no-drag; app-region:no-drag; pointer-events:auto;
+  width:24px; height:30px; border:0; border-radius:0;
+  background:radial-gradient(circle,var(--signal,#ffbd2e) 6.5px,transparent 7px);
+}
+.app-shell[data-layout=glass] .window-buttons button::after { content:none }
+.app-shell[data-layout=glass] .window-buttons .window-close { --signal:#ff5f57 }
+.app-shell[data-layout=glass] .window-buttons button:nth-child(2) { --signal:#28c840 }
+.app-shell[data-layout=glass] .window-buttons button svg { pointer-events:none; opacity:1; color:#352222; stroke-width:3 }
+.app-shell[data-layout=glass] .window-buttons button:hover { filter:brightness(.88) }
+.service-queue ol { list-style:none; padding:0; margin:10px 0 }
+.service-queue li { display:flex; align-items:center; gap:12px; margin:0; padding:10px 4px; border-bottom:1px solid var(--line); font-weight:550 }
+.service-queue li span { color:var(--accent); font:12px Consolas,monospace }

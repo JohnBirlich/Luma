@@ -81,6 +81,17 @@ export function allowedWebCoverUrl(value: string, site: WebSiteId): boolean {
 /** Prefer a display-sized image for the same album, leaving all original URLs as fallbacks. */
 export function webCoverCandidates(values: readonly string[], site: WebSiteId): string[] {
   const allowed = [...new Set(values.filter((value) => allowedWebCoverUrl(value, site)))];
+  if (['apple', 'youtube', 'soundcloud'].includes(site)) {
+    const larger = allowed.flatMap(value => {
+      const url = new URL(value);
+      if (url.search || url.hash) return [];
+      if (site === 'soundcloud') url.pathname = url.pathname.replace(/-(?:large|small|t67x67|t200x200)\.(jpg|png)$/, '-t500x500.$1');
+      if (site === 'apple') url.pathname = url.pathname.replace(/\/\d{1,3}x\d{1,3}bb\.(jpg|png|webp)$/, '/1000x1000bb.$1');
+      if (site === 'youtube' && url.hostname === 'lh3.googleusercontent.com') url.pathname = url.pathname.replace(/=w\d{1,3}-h\d{1,3}(?=-|$)/, '=w800-h800');
+      return url.href !== value && allowedWebCoverUrl(url.href, site) ? [url.href] : [];
+    });
+    return [...new Set([...larger.slice(0,1), ...allowed])];
+  }
   if (site !== 'yandex' || !allowed.length) return allowed;
   const primary = new URL(allowed[0]);
   if (primary.search || primary.hash

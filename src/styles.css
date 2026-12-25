@@ -1563,3 +1563,19 @@ button.mode-button:not([aria-pressed])::after {
 @media (prefers-reduced-motion: reduce) { .account-state.is-on > i { animation: none; } }
 /* A badge inside a menu row sits before the chevron instead of pushing it away. */
 .menu-item > .update-dot { margin-left: 0; margin-right: 2px; }
+
+.service-logo { display:inline-block; flex:none; width:18px; height:18px; margin-inline-end:6px; object-fit:contain; vertical-align:middle; }
+.service-logo.soundcloud { width:23px; }
+.hub-tabs .service-logo { margin-block:-3px; }
+.service-queue { padding:14px; max-height:50vh; overflow:auto; overflow-wrap:anywhere; }
+.service-queue ol { padding-left:1.75rem; }
+.service-queue li { margin:.65rem 0; font-size:14px; }
+.service-queue p { font-size:13px; margin:12px 0; }
+.app-shell[data-layout='glass'] .menu-item .menu-item-icon { background:var(--accent-fill); color:var(--accent-light); border:0; border-radius:9px; box-shadow:none; width:36px; height:36px; }
+.app-shell[data-layout='glass'] .menu-item .menu-item-icon svg { width:19px; height:19px; stroke-width:1.75; }
+.player-bar[data-playback-source] .player-side-controls:has(.vk-like, .vk-dislike) { gap:2px; }
+.player-bar .player-side-controls .immersive-favorite { width:30px; height:32px; flex:none; }
+.player-bar .player-side-controls .immersive-favorite svg { width:17px; height:17px; }
+@media(max-width:1050px) {
+  .player-bar .player-side-controls:has(.vk-like,.vk-dislike) { flex-wrap:wrap; justify-content:flex-end; }
+}

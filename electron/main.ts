@@ -201,6 +201,7 @@ function bindIpc(library: DesktopLibrary, logs: DesktopDiagnostics, info: AppInf
   ipcMain.handle('web-site:command', (event, id, action, fraction) => webSites.command(appWindow(event), id, action, fraction));
   ipcMain.handle('web-site:command-tracked', (event, id, action, fraction, request) => webSites.commandTracked(appWindow(event), id, action, fraction, request));
   ipcMain.handle('web-site:command-cancel', (event, id, requestId) => webSites.cancelCommand(appWindow(event), id, requestId));
+  ipcMain.handle('web-site:repost', (event, id, link, ru) => webSites.repost(appWindow(event), id, link, ru));
   ipcMain.handle('web-site:track-link', (event, id) => webSites.shareLink(appWindow(event), id));
   ipcMain.handle('web-site:reset', (event, id) => webSites.reset(appWindow(event), id));
   // Luma's own playback (a local file or VK Music) took over: every web guest goes quiet.

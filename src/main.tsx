@@ -10,6 +10,7 @@ import './macos.css';
 import './liquid-glass.css';
 import './themes.css';
 import './track-art-scene.css';
+import './seasonal.css';
 
 startDiagnostics();
 createRoot(document.getElementById('root')!).render(<App />);

@@ -14,7 +14,7 @@ test('customization reads old profiles without altering queue, volume or equaliz
   };
   const { equalizer, ...rest } = decodePreferences(JSON.stringify(previous));
   const { equalizer: oldEqualizer, ...old } = previous;
-  assert.deepEqual(rest, { ...old, uiLanguage: 'ru', nativeFloat: false, appearance: defaultAppearance, playback: defaultPlayback, audioQuality: defaultAudioQuality, autoLyrics: false, karaokeStyle: defaultKaraokeStyle, autoCatalogSearch: true, searchHistory: [], localFallback: false, discord: { clientId: DISCORD_APP_ID, enabled: true }, exportLyrics: false, resumeRepeat: 'one', resumeShuffle: false, favorites: [], disliked: [], recent: [], vkRecent: [], webRecent: [], vkAccount: '', playlists: [], stationIds: [], onlineTracks: [], onlineRefs: [], stats: { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' } });
+  assert.deepEqual(rest, { ...old, uiLanguage: 'ru', nativeFloat: false, appearance: defaultAppearance, playback: defaultPlayback, audioQuality: defaultAudioQuality, autoLyrics: false, karaokeStyle: defaultKaraokeStyle, autoCatalogSearch: true, searchHistory: [], localFallback: false, discord: { clientId: DISCORD_APP_ID, enabled: true }, exportLyrics: false, resumeRepeat: 'one', resumeShuffle: false, favorites: [], disliked: [], recent: [], vkRecent: [], webRecent: [], vkAccount: '', playlists: [], stationIds: [], onlineTracks: [], onlineRefs: [], stats: { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' } });
   assert.equal(equalizer.enabled, oldEqualizer.enabled);
   assert.equal(equalizer.preset, oldEqualizer.preset);
   assert.equal(equalizer.preamp, oldEqualizer.preamp);
@@ -142,13 +142,13 @@ test('MacOS and every widget material round-trip while preserving artwork and mo
 
 test('listening statistics stay local, monotonic and bounded', () => {
   assert.deepEqual(readListeningStats({ localListens: 12, vkListens: 3.9, seconds: -5, since: '2026-02-03T10:00:00.000Z' }),
-    { localListens: 12, vkListens: 3, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '2026-02-03T10:00:00.000Z' });
+    { localListens: 12, vkListens: 3, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '2026-02-03T10:00:00.000Z' });
   assert.deepEqual(readListeningStats({ localListens: '9', vkListens: Infinity, seconds: 1e12, since: 'yesterday' }),
-    { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 10_000_000_000, since: '' });
-  assert.deepEqual(readListeningStats(null), { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' });
-  const restored = decodePreferences(JSON.stringify({ stats: { localListens: 4, vkListens: 2, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 91, since: '2026-01-02' } }));
-  assert.deepEqual(restored.stats, { localListens: 4, vkListens: 2, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 91, since: '2026-01-02' });
-  assert.deepEqual(decodePreferences(null).stats, { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' });
+    { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 10_000_000_000, since: '' });
+  assert.deepEqual(readListeningStats(null), { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' });
+  const restored = decodePreferences(JSON.stringify({ stats: { localListens: 4, vkListens: 2, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 91, since: '2026-01-02' } }));
+  assert.deepEqual(restored.stats, { localListens: 4, vkListens: 2, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 91, since: '2026-01-02' });
+  assert.deepEqual(decodePreferences(null).stats, { localListens: 0, vkListens: 0, yandexListens: 0, spotifyListens: 0, youtubeListens: 0, soundcloudListens: 0, appleListens: 0, youtubeSeconds: 0, soundcloudSeconds: 0, appleSeconds: 0, yandexSeconds: 0, spotifySeconds: 0, seconds: 0, since: '' });
 });
 
 test('track artwork is opt-in and its widget selection stays independent', () => {
@@ -161,4 +161,15 @@ test('track artwork is opt-in and its widget selection stays independent', () =>
   assert.equal(decodePreferences(JSON.stringify({appearance:{effect:'track-art'}})).appearance.widgetEffect,defaultAppearance.widgetEffect);
   assert.equal(decodePreferences(JSON.stringify({appearance:{effect:'cover'}})).appearance.effect,'off');
   assert.equal(defaultAppearance.effect,'aurora');
+});
+
+test('seasonal themes and streaming statistics survive a preferences round trip', () => {
+  for (const theme of ['newyear','forest','galaxy']) {
+    const stats = { youtubeListens: 7, soundcloudListens: 8, appleListens: 9, youtubeSeconds: 100, soundcloudSeconds: 45, appleSeconds: 77 };
+    const data = decodePreferences(JSON.stringify({ appearance: { theme, dayTheme: theme }, stats }));
+    assert.equal(data.appearance.theme, theme);
+    assert.equal(data.appearance.dayTheme, theme);
+    for (const key of Object.keys(stats) as (keyof typeof stats)[]) assert.equal(data.stats[key], stats[key]);
+    assert.equal(data.stats.spotifyListens, 0);
+  }
 });

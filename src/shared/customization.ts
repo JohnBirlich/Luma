@@ -5,6 +5,9 @@ export const THEMES = {
   ocean: { name: 'Океан', accent: '#8ecffc', chrome: '#101620', side: '#121a27', panel: '#162233', raised: '#1c2c41', glow: '#22354d', stage: '#121c2a' },
   violet: { name: 'Сирень', accent: '#ceb1fb', chrome: '#17111f', side: '#1a1424', panel: '#221a30', raised: '#2f233f', glow: '#362744', stage: '#1e172a' },
   pine: { name: 'Хвоя', accent: '#a4dfb4', chrome: '#111a17', side: '#131f1b', panel: '#182823', raised: '#20352e', glow: '#274237', stage: '#16241f' },
+  newyear: { name: 'Новый год', accent: '#ffda91', chrome: '#0b152d', side: '#102242', panel: '#142b4b', raised: '#213c60', glow: '#285679', stage: '#101f3c' },
+  forest: { name: 'Лесная', accent: '#efc68b', chrome: '#0e1917', side: '#122621', panel: '#18332a', raised: '#274439', glow: '#335541', stage: '#11251f' },
+  galaxy: { name: 'Галактика', accent: '#76eaff', chrome: '#090920', side: '#10102b', panel: '#181735', raised: '#29254b', glow: '#43296a', stage: '#100e28' },
   macos: { name: 'MacOS', accent: '#2058c4', chrome: '#ecf5ff', side: '#dfeaff', panel: '#f4f9ff', raised: '#e9f1ff', glow: '#c9dbff', stage: '#e0edff' },
 } as const;
 

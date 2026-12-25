@@ -14,6 +14,7 @@ export function Signal({ playing }: { playing: boolean }) {
 }
 
 interface QueuePanelProps {
+  serviceQueue?: React.ReactNode;
   modal?: boolean;
   exiting?: boolean;
   active: Track | null;
@@ -30,7 +31,7 @@ interface QueuePanelProps {
   goToLibrary(): void;
 }
 
-export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumbers, duration, playing, foreignPlayback, close, play, remove, move, goToLibrary }: QueuePanelProps) {
+export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumbers, duration, playing, foreignPlayback, serviceQueue, close, play, remove, move, goToLibrary }: QueuePanelProps) {
   const t = useText();
   const [drag, setDrag] = useState<string>();
   const [over, setOver] = useState<string>();
@@ -49,12 +50,13 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
     <aside ref={panel} className="queue-panel" id="play-queue" inert={exiting} data-exiting={exiting || undefined} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} tabIndex={modal ? -1 : undefined} aria-label={t("Очередь воспроизведения")}>
       <header className="queue-header">
         <div>
-          <p className="overline">{t(foreignPlayback ? 'Воспроизведение Luma' : 'Воспроизведение')}</p>
+          <p className="overline">{t(foreignPlayback ? 'Сейчас играет' : 'Воспроизведение')}</p>
           <h2>{t("Очередь")}</h2>
-          <p>{trackCount(count, fullNumbers, t.language)} <span className="middle-dot">·</span> {formatTime(duration)}</p>
+          {!serviceQueue && <p>{trackCount(count, fullNumbers, t.language)} <span className="middle-dot">·</span> {formatTime(duration)}</p>}
         </div>
         <button type="button" className="icon-button queue-close" onClick={close} aria-label={t("Закрыть очередь")} title={t("Закрыть очередь")}><X size={18} /></button>
       </header>
+      {serviceQueue ? <div className="queue-body">{serviceQueue}</div> : <>
       <div className="queue-body">
         {active ? <>
           <p className="overline queue-section active-label"><span />{playing ? t('Сейчас играет') : t(foreignPlayback ? 'Выбранный трек' : 'Текущий трек')}</p>
@@ -117,6 +119,7 @@ export function QueuePanel({ modal, exiting, active, upcoming, count, fullNumber
         </ol>}
       </div>
       <div className="queue-tip"><GripVertical size={15} /><span>{t("Перетащите трек, чтобы изменить порядок")}</span></div>
+      </>}
     </aside>
   );
 }

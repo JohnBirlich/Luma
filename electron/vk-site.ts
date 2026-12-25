@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { LEGACY_VK_SESSION } from '../src/shared/vk.js';
 import { proxyRules, vkMusicUrlFor } from '../src/shared/labs.js';
 import type { LabSettings } from '../src/shared/labs.js';
+import { cleanQueue, queueRows } from './guest-queue.js';
 import { VK_SITE_PARTITION, VK_TRANSPORT, readVkCollection, readVkCollectionName, readVkNowPlaying, readVkTrackId, rankVkArtwork, vkHistoryLink, vkMusicPage, vkSeekRatio, vkSignInPage, vkSignInUrl, vkSiteEntry, vkSiteUrl, vkViewBounds, withVkDomain } from '../src/shared/vk-site.js';
 import type { VkHistoryFeedbackResult, VkNowPlaying, VkPlaybackAction, VkSiteState } from '../src/shared/vk-site.js';
 import { mountGuestSurface, parkGuestSurface } from './guest-surface.js';
@@ -73,7 +74,7 @@ export class VkSite {
     active.cover = undefined;
   }
 
-  private publishTrack(active: VkView, track: VkNowPlaying | undefined, engaged: boolean | undefined, candidates: string[]) {
+  private publishTrack(active: VkView, track: VkNowPlaying | undefined, engaged: boolean | undefined, candidates: string[], queue: string[]) {
     const urls = engaged && track?.title ? candidates : [];
     const key = urls.length ? JSON.stringify([track?.title, track?.artist, urls]) : '';
     if (key !== (active.cover?.key ?? '')) {
@@ -84,7 +85,7 @@ export class VkSite {
         void this.loadCover(active, cover, urls);
       }
     }
-    this.publish(active, { track, engaged, playbackReadAt: Date.now(), cover: active.cover?.image ? `luma://app/media/vk-cover/${active.cover.id}` : undefined });
+    this.publish(active, { track, engaged, queue, playbackReadAt: Date.now(), cover: active.cover?.image ? `luma://app/media/vk-cover/${active.cover.id}` : undefined });
   }
 
   private async loadCover(active: VkView, cover: CurrentCover, urls: string[]) {
@@ -485,7 +486,7 @@ export class VkSite {
       let timer: number | ReturnType<typeof setTimeout> | undefined;
       const answer = await Promise.race([
         Promise.all([
-          contents.executeJavaScriptInIsolatedWorld(world, [{ code: inspectVkPlayer() }]),
+          contents.executeJavaScriptInIsolatedWorld(world, [{ code: `(() => { const r = ${inspectVkPlayer()}; if (r?.title) r.queue = (${queueRows.toString()})("vk",r.title); return r; })()` }]),
           contents.executeJavaScript(playback()).catch(() => undefined),
         ]),
         new Promise<undefined>((resolve) => { timer = setTimeout(resolve, 4_000); }),
@@ -540,7 +541,7 @@ export class VkSite {
       }
       const engaged = track?.playing ? true : active.state.engaged;
       if (!active.foreground && !engaged && !active.historyOperation) { this.dispose(active); return; }
-      this.publishTrack(active, track, engaged, candidates);
+      this.publishTrack(active, track, engaged, candidates, cleanQueue(snapshot?.queue));
       this.visibility(active);
     } catch {
       // Navigation can replace the frame before the read finishes.

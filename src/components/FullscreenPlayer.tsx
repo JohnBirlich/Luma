@@ -1,8 +1,10 @@
+import { Repeat2 } from 'lucide-react';
 import { APP_NAME } from '../shared/app-info';
 import { useText } from '../i18n/context';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
-import { AudioLines, ChevronDown, Globe2, ListMusic, MicVocal, Palette, SlidersHorizontal } from 'lucide-react';
+import { ServiceLogo, VideoSlot, type VideoView } from './ServiceUI';
+import { Share2, Video, AudioLines, ChevronDown, Globe2, ListMusic, MicVocal, Palette, SlidersHorizontal } from 'lucide-react';
 import type { TrackLyrics } from '../player/useTrackLyrics';
 import type { ReadSpectrum } from '../player/useAudio';
 import { liquidGlassEnabled } from '../shared/customization';
@@ -25,6 +27,11 @@ import { GlassDeckOptics, GlassHeaderOptics } from './GlassNavOptics';
 interface FullscreenPlayerProps extends PlaybackProps {
   track: TrackDisplay;
   sourceName?: string;
+  serviceId?: string;
+  repost?: () => void;
+  shareSite?: ()=>void;
+  serviceQueue?: React.ReactNode;
+  videoView?: VideoView;
   karaoke: boolean;
   karaokeStyle: KaraokeStyle;
   changeKaraokeStyle(style: KaraokeStyle): void;
@@ -64,7 +71,8 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
   const [karaokeQueue, setKaraokeQueue] = useState(false);
   const swipe = useRef<{ x: number; y: number } | undefined>(undefined);
   const [karaokeTools, setKaraokeTools] = useState<HTMLDivElement | null>(null);
-  const queueVisible = !site && (karaoke ? karaokeQueue : appearance.fullscreenQueue);
+  const [video, setVideo] = useState(false);
+  const queueVisible = site ? appearance.fullscreenQueue : (karaoke ? karaokeQueue : appearance.fullscreenQueue);
   function jumpToQueue() {
     const panel = ref.current?.querySelector<HTMLElement>('#immersive-upcoming');
     panel?.focus({ preventScroll: true });
@@ -104,8 +112,12 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
       {sharedGlassScene && (!karaoke || appearance.theme !== 'macos') && <GlassHeaderOptics />}
       <header className="immersive-header">
         <button type="button" className="icon-button immersive-collapse" onClick={close} title={t("Свернуть (Esc)")} aria-label={t("Свернуть полноэкранный плеер")}><ChevronDown size={24} /></button>
-        <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong>{site ? t(props.sourceName ?? 'VK Музыка') : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>
+        <div><p className="overline">{t(karaoke ? "Караоке" : "Сейчас играет")}</p><strong><ServiceLogo id={props.serviceId}/>{site ? <span data-brand={props.serviceId}>{t(props.sourceName ?? 'VK Музыка')}</span> : props.live ? t("Прямой эфир") : track.online ? t("Онлайн-трек") : track.demo ? t("Демотреки Luma") : t("Локальная медиатека")}</strong></div>
         <div className="immersive-header-actions">
+          {site && <button className="icon-button" aria-pressed={queueVisible} title={t('Очередь')} onClick={props.toggleQueue}><ListMusic size={20}/></button>}
+          {props.repost && <button type="button" className="icon-button" title={t.language === 'ru' ? 'Репост в SoundCloud' : 'Repost on SoundCloud'} onClick={props.repost}><Repeat2 size={17}/></button>}
+        {props.shareSite && <button className="icon-button" title={t('Поделиться треком')} onClick={props.shareSite}><Share2 size={20}/></button>}
+          {props.videoView && <button className="icon-button" title="YouTube Music · Video" aria-pressed={video} onClick={()=>setVideo(!video)}><Video size={20}/></button>}
           {site ? <button type="button" className="icon-button immersive-vk-return" onClick={props.openVk} aria-label={returnLabel} title={returnLabel}><Globe2 size={20} /></button> : <>
             <button type="button" className="icon-button immersive-karaoke-toggle" onClick={props.toggleKaraoke} disabled={!karaoke && (props.live || sessionCatalogId(track.id))}
               aria-pressed={karaoke} aria-label={t('Караоке')} title={t(karaoke ? 'Вернуться к обложке' : 'Караоке (L)')}><MicVocal size={20} /></button>
@@ -136,10 +148,10 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
           </div>
           <LyricsPanel key={track.id} state={props.lyrics} elapsed={props.elapsed} clock={props.clock} seek={props.seek} karaoke={{ style: props.karaokeStyle, change: props.changeKaraokeStyle, tools: karaokeTools }} demo={track.demo} />
         </div>
-        {queueVisible && <UpcomingTracks tracks={props.upcoming} repeat={props.repeat} autoNext={props.autoNext} fullNumbers={appearance.fullNumbers} play={props.playUpcoming} />}
+        {queueVisible && !site && <UpcomingTracks tracks={props.upcoming} repeat={props.repeat} autoNext={props.autoNext} fullNumbers={appearance.fullNumbers} play={props.playUpcoming} />}
       </div> : <div className={`immersive-main${queueVisible ? ' immersive-with-queue' : ''}`}>
         <div className="immersive-art">
-          {hero === 'vinyl' ? <VinylRecord track={track} animate={motion && playing && props.sceneVisible} /> : <Artwork track={track} />}
+          {video && props.videoView && props.sceneVisible ? <VideoSlot {...props.videoView}/> : hero === 'vinyl' ? <VinylRecord track={track} animate={motion && playing && props.sceneVisible} /> : <Artwork track={track} />}
         </div>
         <div className="immersive-content">
           <div className="immersive-meta">
@@ -164,7 +176,8 @@ export function FullscreenPlayer(props: FullscreenPlayerProps) {
             {appearance.showVolume && <VolumeControl {...props} />}
           </div>}
         </div>
-        {queueVisible && <UpcomingTracks tracks={props.upcoming} repeat={props.repeat} autoNext={props.autoNext} fullNumbers={appearance.fullNumbers} play={props.playUpcoming} />}
+        {queueVisible && site && <div id="immersive-upcoming">{props.serviceQueue}</div>}
+        {queueVisible && !site && <UpcomingTracks tracks={props.upcoming} repeat={props.repeat} autoNext={props.autoNext} fullNumbers={appearance.fullNumbers} play={props.playUpcoming} />}
       </div>}</div>
     </div>
   </dialog>;
