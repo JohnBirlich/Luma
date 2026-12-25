@@ -165,7 +165,46 @@ const SPOTIFY: SiteLogic = {
     '[data-testid="now-playing-widget"] img[src*="i.scdn.co"]'],
 };
 
-export const LOGIC: Record<WebSiteId, SiteLogic> = { yandex: YANDEX, spotify: SPOTIFY };
+
+const YOUTUBE: SiteLogic = {
+  roots: ['ytmusic-player-bar'],
+  toggle: ['#play-pause-button'], previous: ['.previous-button'], next: ['.next-button'],
+  progress: ['#progress-bar'], like: ['ytmusic-like-button-renderer #button-shape-like button', 'ytmusic-like-button-renderer #like-button-renderer button', 'ytmusic-like-button-renderer #like-button-renderer:not(:has(button))'],
+  dislike: [], favorite: [], shuffle: ['.shuffle'], repeat: ['.repeat'],
+  title: ['.content-info-wrapper .title', '.middle-controls .title'],
+  artist: ['.byline a:first-child'], cover: ['img.image', '.thumbnail-image-wrapper img'],
+  elapsed: [], remaining: [],
+};
+
+const SOUNDCLOUD: SiteLogic = {
+  roots: ['.playControls'],
+  toggle: ['.playControl'], previous: ['.skipControl__previous'], next: ['.skipControl__next'],
+  progress: ['.playbackTimeline__progressWrapper'],
+  like: ['.playbackSoundBadge .sc-button-like'], dislike: [], favorite: [],
+  shuffle: ['button.shuffleControl'], repeat: ['button.repeatControl'],
+  title: ['.playbackSoundBadge__titleLink span[aria-hidden="true"]', '.playbackSoundBadge__titleLink'],
+  artist: ['.playbackSoundBadge__lightLink'], cover: ['.playbackSoundBadge__avatar .sc-artwork'],
+  elapsed: ['.playbackTimeline__timePassed span[aria-hidden="true"]'],
+  remaining: ['.playbackTimeline__duration span[aria-hidden="true"]'],
+};
+
+const APPLE: SiteLogic = {
+  roots: ['.chrome-player', '.web-chrome-playback-lcd', '.web-chrome-playback-controls', '.web-chrome', 'amp-chrome-player'],
+  toggle: ['.playback-play__play', '.playback-play__pause', 'button[data-testid="play-pause"]'],
+  previous: ['.skip.previous .skip__button', '.playback-play__previous', 'button[data-testid="previous"]'],
+  next: ['.skip.next .skip__button', '.playback-play__next', 'button[data-testid="next"]'],
+  progress: ['.player-lcd input[type="range"]', '.web-chrome-playback-lcd__scrubber input[type="range"]'],
+  like: ['button[data-testid="favorite-button"]', '.web-chrome-playback-lcd button[aria-label="Favorite"]', '.web-chrome-playback-lcd button[aria-label="Undo Favorite"]'],
+  dislike: [], favorite: [], shuffle: ['.playback-play__shuffle', 'button[data-testid="shuffle"]'],
+  repeat: ['.playback-play__repeat', 'button[data-testid="repeat"]'],
+  title: ['.player-lcd__song-name', '.player-lcd__song-name-scroll-inner', '.web-chrome-playback-lcd__song-name', '.web-chrome-playback-lcd__song-name-scroll-inner'],
+  artist: ['.player-lcd__sub-copy a:first-child', '.web-chrome-playback-lcd__sub-copy a:first-child'], cover: ['.player-lcd img', '.web-chrome-playback-lcd img'],
+  elapsed: [], remaining: [],
+};
+
+export const LOGIC: Record<WebSiteId, SiteLogic> = {
+  yandex: YANDEX, spotify: SPOTIFY, youtube: YOUTUBE, soundcloud: SOUNDCLOUD, apple: APPLE,
+};
 
 /** Read-only view for tests and diagnostics. */
 export function siteSelectors(site: WebSiteId): Readonly<SiteLogic> {

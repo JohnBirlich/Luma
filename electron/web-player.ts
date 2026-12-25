@@ -32,10 +32,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const box = el.getBoundingClientRect();
     return box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
   };
-  const usable = (el: any) => !!el && !el.matches(':disabled')
+  const usable = (el: any) => !!el && !(logic.site === 'soundcloud' && el.classList.contains('disabled')) && !el.matches(':disabled')
     && !el.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]')
     && !['hidden', 'collapse'].includes(getComputedStyle(el).visibility)
     && getComputedStyle(el).display !== 'none';
+  const strictBar = ['youtube', 'soundcloud', 'apple'].includes(logic.site);
   const matchesInPlayer = (selectors: string[], allowUniqueUnscoped = true, transport = false) => {
     const matches = [...new Set(all(selectors))].filter(laidOut);
     const exact = transport ? all(logic.transportRoots ?? []).filter((root) => laidOut(root) && usable(root)) : [];
@@ -43,10 +44,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const visibleRoots = roots.filter(onScreen);
     const scoped = matches.filter((el) => (visibleRoots.length ? visibleRoots : roots).some((root) => root.contains(el)));
     if (roots.length) return scoped;
-    return allowUniqueUnscoped && matches.length === 1 ? matches : [];
+    return !strictBar && allowUniqueUnscoped && matches.length === 1 ? matches : [];
   };
   const find = (selectors: string[]) => {
-    return matchesInPlayer(selectors).find(usable) || null;
+    const hits = matchesInPlayer(selectors).filter(usable);
+    return strictBar && hits.length !== 1 ? null : hits[0] || null;
   };
   const labelOf = (el: any) => `${(el && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''}`.toLowerCase();
   const plays = (el: any): boolean | undefined => {
@@ -58,6 +60,14 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
       .map((value) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim());
     const pause = /^(?:пауза|поставить на паузу|приостановить(?: воспроизведение)?|остановить воспроизведение|pause(?: playback| track)?)$/u;
     const play = /^(?:воспроизведение|воспроизвести(?: трек| музыку)?|начать воспроизведение|возобновить воспроизведение|продолжить(?: воспроизведение| слушать)?|играть|слушать(?: трек)?|play(?: track| music)?|resume(?: playback)?|continue (?:playback|listening))$/u;
+    if (logic.site === 'soundcloud' && el.classList.contains('playControl')) {
+      if (labels.includes('play current')) return false;
+      if (labels.includes('pause current')) return true;
+    }
+    if (logic.site === 'apple' && el.closest('.chrome-player')) {
+      if (el.classList.contains('playback-play__play')) return false;
+      if (el.classList.contains('playback-play__pause')) return true;
+    }
     const canPause = labels.some((label) => pause.test(label));
     const canPlay = labels.some((label) => play.test(label));
     if (canPause && canPlay) return undefined;
@@ -81,7 +91,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     // Catalogue, promo and subscription buttons never qualify by label alone.
     const scoped = scopedToggles();
     const native = scoped.filter(nativeTransport);
-    const candidates = native.length ? native : scoped.filter(recognised);
+    const candidates = native.length ? native : scoped.filter(recognised).filter(el => {
+      if (logic.site !== 'apple') return true;
+      const style = getComputedStyle(el);
+      return style.opacity !== '0' && style.pointerEvents !== 'none';
+    });
     const visible = candidates.filter(onScreen);
     const eligible = visible.length ? visible : candidates;
     if (eligible.length === 1) return recognised(eligible[0]) ? eligible[0] : null;
@@ -101,6 +115,16 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     const aria = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
     if (aria === 'true') return true;
     if (aria === 'false') return false;
+    if (logic.site === 'soundcloud' && el.classList.contains('sc-button-like')) return el.classList.contains('sc-button-selected');
+    if (logic.site === 'youtube') {
+      const status = el.closest('ytmusic-like-button-renderer')?.getAttribute('like-status');
+      if (status === 'LIKE') return true;
+      if (status === 'INDIFFERENT' || status === 'DISLIKE') return false;
+    }
+    if (logic.site === 'apple') {
+      if (labelOf(el) === 'undo favorite') return true;
+      if (labelOf(el) === 'favorite') return false;
+    }
     const classes = [...el.classList].join(' ');
     const svg = [...el.querySelectorAll('svg')].map((node: any) => node.getAttribute('class') || '').join(' ');
     const text = labelOf(el);
@@ -126,6 +150,22 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     if (id === 'REPEAT_BUTTON_NO_REPEAT') return 'off';
     if (id === 'REPEAT_BUTTON_REPEAT_CONTEXT') return 'all';
     if (id === 'REPEAT_BUTTON_REPEAT_ONE') return 'one';
+    if (logic.site === 'soundcloud') {
+      if (el.classList.contains('m-one')) return 'one';
+      if (el.classList.contains('m-all')) return 'all';
+      if (el.classList.contains('m-none') || labelOf(el) === 'repeat') return 'off';
+    }
+    if (logic.site === 'youtube') {
+      const mode = el.getAttribute('repeat-mode') ?? el.closest('ytmusic-player-bar')?.getAttribute('repeat-mode');
+      if (mode === 'ONE') return 'one';
+      if (mode === 'ALL') return 'all';
+      if (mode === 'NONE') return 'off';
+      for (const label of modeLabels(el)) {
+        if (['repeat one', 'repeat song', 'повторять трек'].includes(label)) return 'one';
+        if (['repeat all', 'повторять все'].includes(label)) return 'all';
+        if (['repeat off', 'repeat is off', 'повтор выключен', 'повтор отключен', 'повтор отключён'].includes(label)) return 'off';
+      }
+    }
     const explicit = el.getAttribute('data-repeat');
     if (explicit === 'off' || explicit === 'all' || explicit === 'one') return explicit;
 
@@ -153,6 +193,11 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
   };
   const shuffleOf = (el: any): boolean | undefined => {
     const id = el.getAttribute('data-test-id');
+    if (logic.site === 'soundcloud' && el.classList.contains('shuffleControl')) return el.classList.contains('m-shuffling');
+    if (logic.site === 'youtube') {
+      if (el.hasAttribute('shuffle-on')) return true;
+      if (['shuffle', 'перемешать'].includes(labelOf(el)) && controlPressed(el) === undefined) return false;
+    }
     if (id === 'SHUFFLE_BUTTON_ON') return true;
     if (id === 'SHUFFLE_BUTTON_OFF') return false;
     const pressed = controlPressed(el);
@@ -187,6 +232,10 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     return true;
   };
   const click = (el: any) => {
+    if (logic.site === 'youtube' && el.matches('yt-icon-button')) {
+      const button = el.querySelector('button');
+      if (button && usable(button)) el = button;
+    }
     const send = (type: string) => {
       const Ctor = type.startsWith('pointer') ? (window as any).PointerEvent : (window as any).MouseEvent;
       const box = el.getBoundingClientRect();
@@ -214,7 +263,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     ? detached && !detached.ended ? detached : media.length === 1 && !media[0].ended ? media[0] : undefined
     : undefined;
   const transportHook = (window as any).__lumaWebTransport;
-  const mediaHandlers = logic.site === 'yandex' && typeof transportHook === 'function' ? transportHook() : undefined;
+  const mediaHandlers = (logic.site === 'yandex' || strictBar) && typeof transportHook === 'function' ? transportHook() : undefined;
   const canResumeWithHandler = () => mediaHandlers?.play === true && !scopedToggles().some(el => nativeTransport(el) && !usable(el));
   const seekableMedia = (seconds?: number) => {
     const ranges = scopedMedia?.seekable;
@@ -265,6 +314,7 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
 
   // Some releases use substring class selectors for thumbs. Never guess which of
   // two overlapping selectors describes a control that changes the user's library.
+  if (strictBar && bars.like && pressedOf(bars.like) === undefined) delete bars.like;
   if (bars.like && bars.dislike && (bars.like.contains(bars.dislike) || bars.dislike.contains(bars.like))) delete bars.like;
 
   if (action === 'volume' || action === 'mute') {
@@ -402,6 +452,8 @@ function guestPage(action: string | null, ratio: number | null, logic: any) {
     .filter((anchor) => anchor && laidOut(anchor) && key(anchor.textContent ?? '') === key(title))
     .map((anchor) => anchor.href as string);
   const titleLink = rendered ? rendered.link : [...new Set(links)].length === 1 ? links[0] : undefined;
+  // Do not associate a stale Media Session with a different song's heart.
+  if (strictBar && (!playerTitle || key(title) !== key(playerTitle))) delete bars.like;
   const artwork: string[] = [];
   const artworkUrl = (src: string): string | undefined => {
     if (!src || src.length > 2048) return undefined;

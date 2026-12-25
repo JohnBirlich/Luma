@@ -7,7 +7,7 @@ import { readMusicLink } from './music-links.js';
  * credentials, page scripts or media addresses.
  */
 
-export const WEB_SITES = ['yandex', 'spotify'] as const;
+export const WEB_SITES = ['yandex', 'spotify', 'youtube', 'soundcloud', 'apple'] as const;
 export type WebSiteId = typeof WEB_SITES[number];
 
 export const readWebSite = (value: unknown): WebSiteId | undefined =>
@@ -32,6 +32,27 @@ export interface WebSiteConfig {
 }
 
 export const WEB_SITE_CONFIG: Record<WebSiteId, WebSiteConfig> = {
+  youtube: {
+    label: 'YouTube Music', partition: 'persist:luma-youtube-site',
+    home: 'https://music.youtube.com/', login: 'https://music.youtube.com/',
+    hosts: ['music.youtube.com', 'accounts.google.com', 'consent.youtube.com', 'consent.google.com'],
+    player: ['music.youtube.com'], auth: ['accounts.google.com', 'consent.youtube.com', 'consent.google.com'],
+    artwork: ['lh3.googleusercontent.com', 'lh3.ggpht.com', 'i.ytimg.com', 'i1.ytimg.com'],
+  },
+  soundcloud: {
+    label: 'SoundCloud', partition: 'persist:luma-soundcloud-site',
+    home: 'https://soundcloud.com/', login: 'https://soundcloud.com/',
+    hosts: ['soundcloud.com', 'secure.soundcloud.com', 'accounts.soundcloud.com'],
+    player: ['soundcloud.com'], auth: ['secure.soundcloud.com', 'accounts.soundcloud.com'],
+    artwork: ['i1.sndcdn.com', 'i2.sndcdn.com'],
+  },
+  apple: {
+    label: 'Apple Music', partition: 'persist:luma-apple-site',
+    home: 'https://music.apple.com/', login: 'https://music.apple.com/',
+    hosts: ['music.apple.com', 'idmsa.apple.com', 'account.apple.com', 'appleid.apple.com'],
+    player: ['music.apple.com'], auth: ['idmsa.apple.com', 'account.apple.com', 'appleid.apple.com'],
+    artwork: ['is1-ssl.mzstatic.com', 'is2-ssl.mzstatic.com', 'is3-ssl.mzstatic.com', 'is4-ssl.mzstatic.com', 'is5-ssl.mzstatic.com'],
+  },
   yandex: {
     label: 'Яндекс Музыка',
     partition: 'persist:luma-yandex-site',
@@ -252,7 +273,7 @@ export function webTrackLink(site: WebSiteId, value: unknown): string | undefine
     if (url.hostname !== 'open.spotify.com') return;
     const id = /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?track\/([a-z\d]{22})\/?$/iu.exec(url.pathname)?.[1];
     if (id) return `https://open.spotify.com/track/${id}`;
-  } else if (['music.yandex.ru', 'music.yandex.com'].includes(url.hostname)) {
+  } else if (site === 'yandex' && ['music.yandex.ru', 'music.yandex.com'].includes(url.hostname)) {
     if (/^\/album\/[1-9]\d{0,14}\/track\/[1-9]\d{0,14}\/?$/u.test(url.pathname)) {
       return url.origin + url.pathname.replace(/\/$/u, '');
     }

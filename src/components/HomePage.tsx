@@ -34,7 +34,9 @@ import type { WebSiteController } from '../player/useWebSite';
 
 // The strip only keeps music: radio opens from the sidebar shortcut and updates
 // live in Settings, where the release screen already belongs.
-const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Музыка', yandex: 'Яндекс Музыка', spotify: 'Spotify' } as const;
+import { readWebSite } from '../shared/web-site';
+
+const TABS = { home: 'Для вас', mine: 'Моя музыка', vk: 'VK Музыка', yandex: 'Яндекс Музыка', spotify: 'Spotify', youtube: 'YouTube Music', soundcloud: 'SoundCloud', apple: 'Apple Music' } as const;
 export type HomeTab = keyof typeof TABS | 'radio';
 interface HomeProps extends CatalogSearchPreferences, SearchHistoryProps {
   tab: HomeTab;
@@ -94,7 +96,7 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
   const t = useText();
   const { tracks, recent, disliked, favorites, saved, visible, connected, currentId, playing, play, playMix, addMusic, openLibrary, playCatalog } = props;
   const { tab, query, setQuery, selectTab, vkSite, closeVk, webSite, closeWebSite } = props;
-  const webTab = tab === 'yandex' || tab === 'spotify' ? tab : undefined;
+  const webTab = readWebSite(tab);
   const vkTab = tab === 'vk' || !!webTab;
   const [composing, setComposing] = useState(false);
   const [tune, setTune] = useState(false);
@@ -116,6 +118,9 @@ export const HomePage = memo(function HomePage(props: HomeProps) {
     const strip = tabStrip.current;
     const active = strip?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
     if (!strip || !active) return;
+    if (active.offsetLeft < strip.scrollLeft || active.offsetLeft + active.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+    }
     const measure = () => {
       strip.style.setProperty('--hub-glass-x', `${active.offsetLeft}px`);
       strip.style.setProperty('--hub-glass-y', `${active.offsetTop}px`);
