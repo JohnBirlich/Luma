@@ -1443,7 +1443,10 @@ async function smoke() {
       await go('Главная');
       await waitFor('merged Home keeps discovery and now-playing together', () => run(`!!document.querySelector('.home-page .hub-hero') && !!document.querySelector('.home-page .home-now')`));
       assert.equal(await run(`!!document.querySelector('nav [aria-label="Музыка"]')`), false);
-      assert.equal(await run(`!!document.querySelector('iframe, [data-home-tab="youtube"]') || 'clearLegacyVkSession' in window.luma`), false);
+      assert.equal(await run(`!!document.querySelector('iframe') || 'clearLegacyVkSession' in window.luma`), false);
+      for (const service of ['youtube', 'soundcloud', 'apple']) {
+        assert.equal(await run(`document.querySelectorAll('[data-home-tab="${service}"]').length`), 1, service);
+      }
       assert.ok(window.contentView.children.every((view) => view.webContents?.session !== legacyVk));
       assert.equal(BrowserWindow.getAllWindows().length, 1);
       assert.equal(await run(`document.querySelector('${onlineAudio}').paused`), false, 'entering Home leaves online playback alone');
