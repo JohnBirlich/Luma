@@ -105,7 +105,7 @@ export function SpotifySourcePicker({ model, choosing, open, select, disconnect,
         onChange={event=>model.setTarget(event.currentTarget.valueAsNumber)}
         onPointerUp={event=>void model.run('seek',event.currentTarget.valueAsNumber)}
         onKeyUp={event=>{if(event.key.startsWith('Arrow') || ['Home','End'].includes(event.key)) void model.run('seek',event.currentTarget.valueAsNumber);}}/>}
-      <div className="edge-media-actions">
+      <div className="edge-media-seek">
         <button className="edge-media-button" disabled={locked || !state.previous} onClick={()=>void model.run('previous')}>{text('Назад','Previous')}</button>
         <button className="edge-media-button" disabled={locked || !(state.status==='playing'?state.pause:state.play)}
           onClick={()=>void model.run(state.status==='playing'?'pause':'play')}>{state.status==='playing'?text('Пауза','Pause'):text('Играть','Play')}</button>
